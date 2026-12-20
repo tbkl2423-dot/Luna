@@ -1,0 +1,446 @@
+"""Luna System (2026-12-15): el panel de Ajustes de Norbanner, parchado, trabaja con Luna.
+
+Pedidos del usuario:
+  - "la página de rendimiento de Norbanner la debe usar Luna para que se ajusten sus configuraciones y también
+    poder diseñar el escritorio" → rendimiento en ambos sentidos + página "Luna" en el panel (plan → Aplicar).
+  - "como Luna tiene sensores y registros, que use un sistema de rendimiento AUTOMÁTICO; esos sistemas deben
+    adaptarse a Luna" → modo automático (encendido de fábrica): Luna elige el perfil con sus sensores.
+
+Rendimiento automático (cada vuelta de la vigía, solo código, sin IA):
+  - juego o stream abiertos (los detecta la vigía)            → "max"
+  - carga alta sostenida (CPU o GPU, promedio de ~1 min)       → "max"
+  - temperatura alta sin juego (CPU ≥ 90 °C o GPU ≥ 85 °C)     → "balanced" (menos efectos, menos calor)
+  - uso normal                                                  → tu perfil base (el último que elegiste a mano)
+  Un cambio solo se aplica si la decisión se sostiene ESTABLE_S segundos (sin parpadeos), se anota en la bitácora
+  (registro) y Norbanner lo relee sin reiniciarse. El plan de energía de Windows va con el perfil
+  (max = Máximo rendimiento; los demás = tu plan normal), salvo en juego/stream, que ya lo maneja la vigía.
+Si eliges un perfil a mano en la página Rendimiento, ése pasa a ser tu perfil base.
+Con el automático apagado: sincronización simple en ambos sentidos (perfil ↔ plan de energía).
+
+Página "Luna" del panel (luna.rs llama a `python -m luna panel-luna ...`):
+  plan <petición>  → Luna arma el plan (validado y revisado por el verificador) SIN aplicar nada; lo guarda.
+  aplicar <id>     → el usuario le dio Aplicar: se vuelve a validar y se aplica (historial y deshacer normales).
+  estado | auto on|off
+La última línea de salida empieza con MARCA y trae la respuesta en JSON.
+"""
+import json
+import secrets
+import time
+from collections import deque
+
+MARCA = "@@LUNA@@"
+PERFILES = ("max", "balanced", "visual")
+NOMBRES = {"max": "Rendimiento máximo", "balanced": "Equilibrado", "visual": "Visual"}
+PERFIL_A_PLAN = {"max": "juego", "balanced": "normal", "visual": "normal"}
+CARGA_ALTA = 75  # % de CPU o GPU (promedio)
+CPU_CALIENTE, GPU_CALIENTE = 90, 85  # °C
+ESTABLE_S = 30
+VENTANA = 12  # lecturas que se promedian (la vigía da una cada ~5 s: ~1 min)
+CADUCA_S = 15 * 60  # un plan del panel sin aplicar caduca
+
+REPOSO, REPOSO_PICO = 10, 40  # % promedio y pico máximo de carga para considerar la PC "sin hacer nada"
+REPOSO_LECTURAS = 40  # ~10 min con la vigía cada 15 s
+PLANES = {"juego": "Máximo rendimiento", "normal": "Equilibrado", "ahorro": "Economizador", "otro": "otro plan"}
+
+_cargas = deque(maxlen=VENTANA)
+_largas = deque(maxlen=REPOSO_LECTURAS)
+_candidato = {"perfil": None, "desde": 0.0}
+_plan_candidato = {"plan": None, "desde": 0.0}
+
+
+def _carpeta():
+    from .herramientas import diseno
+    return diseno.CARPETA
+
+
+def _ruta_estado():
+    return _carpeta() / "rendimiento_luna.json"
+
+
+def _ruta_pendiente():
+    return _carpeta() / "panel_pendiente.json"
+
+
+def leer_estado():
+    try:
+        return json.loads(_ruta_estado().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"automatico": True, "perfil_base": "balanced"}
+
+
+def guardar_estado(est):
+    _ruta_estado().parent.mkdir(parents=True, exist_ok=True)
+    _ruta_estado().write_text(json.dumps(est, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def perfil_norbanner():
+    from .herramientas import norbanner
+    try:
+        p = norbanner.leer().get("appearance", {}).get("performance", "balanced")
+    except (OSError, ValueError):
+        return None
+    return p if p in PERFILES else "balanced"
+
+
+def modo_plan(cfg):
+    """'juego' (Máximo rendimiento), 'normal' o 'otro', según el plan de energía activo."""
+    from .herramientas import optimizacion
+    c = cfg["acciones"]["perfil_juego"]
+    guid = (optimizacion.plan_activo() or "").lower()
+    if guid == c["plan_juego"].lower():
+        return "juego"
+    if guid == c["plan_normal"].lower():
+        return "normal"
+    return "ahorro" if guid == (c.get("plan_ahorro") or "").lower() else "otro"
+
+
+def decidir_plan(lectura, perfil, largas):
+    """El plan de energía de Windows con el automático (2026-12-16, "si la computadora no esta recibiendo trabajos
+    fuertes su uso de energia debe ser bajo o equilibrado"). None = no tocarlo (juego/stream: lo maneja la vigía).
+    largas = cargas de los últimos ~10 min."""
+    if lectura.get("juego") or lectura.get("stream"):
+        return None
+    if perfil == "max":
+        return "juego"
+    serie = list(largas)
+    if len(serie) >= REPOSO_LECTURAS and sum(serie) / len(serie) < REPOSO and max(serie) < REPOSO_PICO:
+        return "ahorro"
+    return "normal"
+
+
+def decidir(lectura, perfil_base, cargas=None):
+    """(perfil, motivo) con los sensores. lectura: juego, stream, cpu_pct, gpu_pct, cpu_c, gpu_c (None = sin dato).
+    cargas = lecturas recientes de max(CPU, GPU) % para el promedio (registro de ~1 min)."""
+    if lectura.get("juego") or lectura.get("stream"):
+        return "max", f"{'juego' if lectura.get('juego') else 'stream'} abierto ({lectura.get('juego') or lectura.get('stream')})"
+    serie = list(cargas) if cargas else [max(lectura.get("cpu_pct") or 0, lectura.get("gpu_pct") or 0)]
+    promedio = sum(serie) / len(serie)
+    if len(serie) >= 3 and promedio >= CARGA_ALTA:
+        return "max", f"carga alta sostenida ({promedio:.0f} %)"
+    if (lectura.get("cpu_c") or 0) >= CPU_CALIENTE or (lectura.get("gpu_c") or 0) >= GPU_CALIENTE:
+        return "balanced", f"temperatura alta (CPU {lectura.get('cpu_c')} °C, GPU {lectura.get('gpu_c')} °C)"
+    return perfil_base, "uso normal"
+
+
+def poner_perfil(perfil):
+    from .herramientas import norbanner
+    d = norbanner.leer()
+    d.setdefault("appearance", {})["performance"] = perfil
+    norbanner.recargar(d)
+
+
+def _poner_plan(cfg, modo, origen, al_cambiar_plan):
+    from . import herramientas
+    herramientas.ejecutar(cfg, {}, {"herramienta": "plan_energia", "args": {"modo": modo}}, origen=origen)
+    if al_cambiar_plan is not None:
+        al_cambiar_plan(cfg["acciones"]["perfil_juego"][f"plan_{modo}"])
+
+
+def tick(cfg, lectura, avisar=print, ahora=None, *, al_cambiar_plan=None):
+    """Una vuelta de la vigía. Devuelve el texto de lo que cambió, o None."""
+    from .herramientas import norbanner, sistema
+    if not norbanner.RUTA.is_file():
+        return None
+    from . import luces
+    if luces.escritorio_limpio():  # Limpio ya dejó plan, ventiladores y pantalla en bajo
+        return None
+    ahora = time.monotonic() if ahora is None else ahora
+    est = leer_estado()
+    perfil = perfil_norbanner()
+    if perfil is None:
+        return None
+    texto = None
+    if est.get("visto") and perfil != est["visto"]:
+        # Lo cambiaste tú (página Rendimiento del panel): ése es tu perfil base.
+        est["perfil_base"] = perfil
+        texto = f"Elegiste {NOMBRES[perfil]} en el panel."
+        if not (lectura.get("juego") or lectura.get("stream")):
+            plan = PERFIL_A_PLAN[perfil]
+            if modo_plan(cfg) != plan:
+                _poner_plan(cfg, plan, "Luna System (perfil elegido)", al_cambiar_plan)
+                texto += f" Puse el plan de energía {plan}."
+        sistema.bitacora("rendimiento", "aplicado", {"perfil": perfil, "por": "usuario"}, None, texto, "Luna System")
+        _candidato.update(perfil=None, desde=0.0)
+    elif est.get("automatico", True):
+        carga = max(lectura.get("cpu_pct") or 0, lectura.get("gpu_pct") or 0)
+        _cargas.append(carga)
+        _largas.append(carga)
+        quiere, motivo = decidir(lectura, est.get("perfil_base", "balanced"), _cargas)
+        if quiere == perfil:
+            _candidato.update(perfil=None, desde=0.0)
+        elif _candidato["perfil"] != quiere:
+            _candidato.update(perfil=quiere, desde=ahora)
+        elif ahora - _candidato["desde"] >= ESTABLE_S:
+            poner_perfil(quiere)
+            texto = f"Rendimiento automático: {NOMBRES[perfil]} → {NOMBRES[quiere]} ({motivo})."
+            sistema.bitacora("rendimiento", "aplicado", {"perfil": quiere, "antes": perfil, "motivo": motivo},
+                             None, texto, "Luna System (automático)")
+            perfil = quiere
+            _candidato.update(perfil=None, desde=0.0)
+        # El plan de energía va por su lado: Equilibrado normalmente, Economizador tras ~10 min casi sin uso,
+        # Máximo rendimiento solo con trabajo fuerte. Salir del ahorro es inmediato (vuelves a usar la PC).
+        plan_quiere = decidir_plan(lectura, perfil, _largas)
+        plan_hoy = modo_plan(cfg)
+        if plan_quiere is None or plan_quiere == plan_hoy:
+            _plan_candidato.update(plan=None, desde=0.0)
+        elif _plan_candidato["plan"] != plan_quiere:
+            _plan_candidato.update(plan=plan_quiere, desde=ahora)
+        if (plan_quiere and plan_quiere != plan_hoy and _plan_candidato["plan"] == plan_quiere
+                and (plan_hoy == "ahorro" or ahora - _plan_candidato["desde"] >= ESTABLE_S)):
+            _poner_plan(cfg, plan_quiere, "Luna System (automático)", al_cambiar_plan)
+            aviso = f"Plan de energía: {PLANES[plan_hoy]} → {PLANES[plan_quiere]}."
+            sistema.bitacora("energia", "aplicado", {"plan": plan_quiere, "antes": plan_hoy}, None, aviso,
+                             "Luna System (automático)")
+            texto = f"{texto} {aviso}" if texto else aviso
+            _plan_candidato.update(plan=None, desde=0.0)
+    else:
+        # Sin automático: si Luna (u otro) cambió el plan de energía, el perfil lo sigue.
+        plan = modo_plan(cfg)
+        if est.get("plan") and plan != est["plan"] and plan != "otro":
+            quiere = "max" if plan == "juego" else est.get("perfil_base", "balanced")
+            if quiere != perfil:
+                poner_perfil(quiere)
+                texto = f"Cambió el plan de energía a {plan}: Norbanner pasa a {NOMBRES[quiere]}."
+                perfil = quiere
+        est["plan"] = plan
+    # Ventiladores: siempre según lo que haces (aunque el rendimiento automático esté apagado).
+    aviso = _ventiladores(est, lectura, perfil, modo_plan(cfg), ahora)
+    if aviso:
+        texto = f"{texto} {aviso}" if texto else aviso
+    est["visto"] = perfil
+    guardar_estado(est)
+    if texto:
+        avisar(texto)
+    return texto
+
+
+_fan_candidato = {"perfil": None, "desde": 0.0}
+
+
+def _fanctrl_corriendo():
+    import subprocess
+    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq FanControl.exe", "/NH"], capture_output=True)
+    return r.returncode == 0 and b"fancontrol.exe" in r.stdout.lower()
+
+
+def _ventiladores(est, lectura, perfil, plan, ahora):
+    """Ventiladores (2026-12-16, "la velocidad de los ventiladores que la determine luna"): Juego al instante con
+    juego/stream o trabajo fuerte; Silencio con el Economizador; Normal el resto (30 s estable). Solo si FanControl
+    corre y las tareas de Luna existen. Devuelve el aviso o None."""
+    from . import ventiladores
+    from .herramientas import sistema
+    if not ventiladores.EXE.is_file() or est.get("ventiladores_fijo"):  # fijo: lo pediste tú (herramienta)
+        return None
+    quiere = ventiladores.decidir(lectura, perfil, plan)
+    if quiere == est.get("ventiladores") or quiere == est.get("ventiladores_falla"):
+        _fan_candidato.update(perfil=None, desde=0.0)
+        return None
+    if _fan_candidato["perfil"] != quiere:
+        _fan_candidato.update(perfil=quiere, desde=ahora)
+    if quiere != "juego" and ahora - _fan_candidato["desde"] < ESTABLE_S:
+        return None
+    if not _fanctrl_corriendo():
+        return None
+    try:
+        aviso = ventiladores.cambiar(quiere)
+    except (RuntimeError, OSError) as e:
+        est["ventiladores_falla"] = quiere  # avisa una vez, no cada vuelta
+        return f"No pude cambiar los ventiladores: {e}"
+    antes = est.get("ventiladores")
+    est["ventiladores"] = quiere
+    est.pop("ventiladores_falla", None)
+    _fan_candidato.update(perfil=None, desde=0.0)
+    sistema.bitacora("ventiladores", "aplicado", {"perfil": quiere, "antes": antes}, None, aviso,
+                     "Luna System (automático)")
+    return aviso
+
+
+def estado(cfg):
+    est = leer_estado()
+    perfil = perfil_norbanner() or "balanced"
+    plan = modo_plan(cfg)
+    auto = est.get("automatico", True)
+    texto = (f"Perfil {NOMBRES[perfil]} · plan de energía {PLANES[plan]}. "
+             + (f"Automático: Luna lo ajusta con sus sensores (juego, carga, temperatura): Equilibrado en uso normal, "
+                f"Economizador tras ~10 min sin uso, Máximo rendimiento con juego o trabajo fuerte; tu perfil base es "
+                f"{NOMBRES[est.get('perfil_base', 'balanced')]}." if auto else "Automático apagado: sincronización simple."))
+    return {"perfil": perfil, "plan": plan, "automatico": auto, "texto": texto}
+
+
+# ---------------- Página "Luna" del panel: plan → Aplicar ----------------
+
+class _Capturado(Exception):
+    pass
+
+
+def _acciones_para_mostrar(plan):
+    from . import herramientas
+    salida = []
+    for a in plan.get("acciones", []):
+        h = herramientas.HERRAMIENTAS.get(a.get("herramienta"), {})
+        salida.append({"herramienta": a.get("herramienta"), "args": a.get("args") or {},
+                       "descripcion": h.get("descripcion", ""), "revertir": h.get("revertir", "")})
+    return salida
+
+
+def planear(cfg, peticion):
+    from . import chat_registros, prueba_entorno, prueba_escritorios, prueba_musica, prueba_stream
+
+    diagnostico = (prueba_entorno.atajo(peticion, cfg) or prueba_escritorios.atajo(peticion, cfg)
+                   or prueba_musica.atajo(peticion) or prueba_stream.atajo(peticion, cfg))
+    respuesta = {"tipo": "respuesta", "texto": diagnostico} if diagnostico else _planear(cfg, peticion)
+    texto = respuesta.get("texto") or respuesta.get("explicacion") or ""
+    if texto:
+        try:
+            chat_registros.anexar_luna(chat_registros.carpeta_compartida() / "panel-Luna.txt", peticion, texto)
+        except (OSError, TimeoutError):
+            pass
+    return respuesta
+
+
+def _planear(cfg, peticion):
+    """Corre la petición como siempre, pero en el primer '¿Ejecutar esta acción?' se detiene: nada se aplica."""
+    from . import dominios
+    from .agentes import windows
+    from .cadena import atender
+    windows._ctx.pop("entregando", None)
+    capturado = {}
+
+    def confirmar(*_):
+        capturado["plan"] = windows._ctx.get("entregando")
+        capturado["solo"] = windows._ctx.get("solo")
+        raise _Capturado
+
+    try:
+        r = atender(peticion, cfg, confirmar)
+    except _Capturado:
+        plan = capturado.get("plan")
+        if not plan or not plan.get("acciones"):
+            return {"tipo": "respuesta", "texto": "Esto necesita confirmarse paso a paso: pídeselo a Luna en la terminal."}
+        pendiente = {"id": secrets.token_hex(8), "peticion": peticion, "dominio": dominios.clasificar(peticion) or "diseno",
+                     "plan": plan, "solo": list(capturado["solo"]) if capturado.get("solo") else None,
+                     "hora": time.time()}
+        _ruta_pendiente().parent.mkdir(parents=True, exist_ok=True)
+        _ruta_pendiente().write_text(json.dumps(pendiente, ensure_ascii=False), encoding="utf-8")
+        return {"tipo": "plan", "id": pendiente["id"], "explicacion": plan.get("explicacion", ""),
+                "acciones": _acciones_para_mostrar(plan)}
+    texto = r.get("respuesta", "")
+    if not r.get("aprobado") and r.get("intentos"):
+        texto = "El verificador no aprobó la propuesta. No se aplicó nada.\n" + texto
+    return {"tipo": "respuesta", "texto": texto}
+
+
+def aplicar(cfg, ident):
+    from . import nucleo
+    from .agentes import windows
+    try:
+        p = json.loads(_ruta_pendiente().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        p = None
+    if not p or not isinstance(ident, str) or p.get("id") != ident:
+        return {"tipo": "error", "texto": "Ese plan ya no existe: vuelve a preguntarle a Luna."}
+    if time.time() - p.get("hora", 0) > CADUCA_S:
+        return {"tipo": "error", "texto": "Ese plan caducó (más de 15 minutos): vuelve a preguntarle a Luna."}
+    _ruta_pendiente().unlink(missing_ok=True)  # un plan se aplica una sola vez
+    with nucleo.turno_ollama():
+        windows._ctx.clear()
+        windows._ctx.update(windows.preparar(p["peticion"], cfg, p["dominio"]))
+        if p.get("solo"):
+            windows._ctx["solo"] = tuple(p["solo"])
+        respuesta = json.dumps(p["plan"], ensure_ascii=False)
+        error = windows.validar(respuesta, cfg)  # se vuelve a validar con el estado de AHORA
+        if error:
+            return {"tipo": "error", "texto": f"No lo apliqué: {error}"}
+        texto = windows.entregar(respuesta, cfg, lambda *_: True, origen="Luna System (panel)")
+    return {"tipo": "aplicado", "texto": texto}
+
+
+def luces_panel(args):
+    """Tarjeta Luces del panel (2026-12-16, "agrega la configuracion de luces en el panel de luna"). Son los botones y
+    deslizadores del usuario: se aplican directo, sin IA.
+      luces                      -> estado
+      luces modo vivo|pantalla|apagar|soltar
+      luces modo fijo #RRGGBB
+      luces ajustes {"silencio": 8, ...}"""
+    from . import luces
+    texto = ""
+    if args[:1] == ["modo"] and len(args) >= 2:
+        modo = args[1]
+        if modo == "soltar":
+            texto = luces.detener()
+        elif modo == "fijo" and len(args) == 3:
+            luces.guardar_ajustes({"color": args[2]})
+            texto = luces.iniciar("fijo", args[2])
+        elif modo in ("vivo", "pantalla", "apagar"):
+            texto = luces.iniciar(modo)
+        else:
+            return {"tipo": "error", "texto": "Modo de luces desconocido."}
+    elif args[:1] == ["ajustes"] and len(args) == 2:
+        luces.guardar_ajustes(json.loads(args[1]))
+        texto = "Ajustes guardados."
+    elif args:
+        return {"tipo": "error", "texto": "Uso: luces | luces modo <modo> [#color] | luces ajustes <json>"}
+    est = luces.leer_estado()
+    vivo = luces.corriendo()
+    return {"tipo": "luces", "texto": texto, "modo": est.get("modo") if vivo else "ninguno",
+            "openrgb": luces.OPENRGB.is_file(), "ajustes": luces.leer_ajustes(), "rangos": luces.RANGOS}
+
+
+def _gpu_ventilador():
+    """Temperatura y ventilador de la RTX (nvidia-smi, un instante). None si no se puede."""
+    import subprocess
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu,fan.speed", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=5, creationflags=0x08000000)
+        temp, fan = (x.strip() for x in r.stdout.splitlines()[0].split(","))
+        return {"temp": int(temp), "fan": int(fan) if fan.isdigit() else None}
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+def ventiladores_panel(args):
+    """Tarjeta Ventiladores del panel (2026-12-16, "agrega los ventiladores al panel de luna").
+      ventiladores                               -> estado
+      ventiladores modo auto|silencio|normal|juego"""
+    from . import ventiladores
+    from .herramientas import _ventiladores
+    texto = ""
+    if args[:1] == ["modo"] and len(args) == 2:
+        if args[1] not in ("auto",) + ventiladores.PERFILES:
+            return {"tipo": "error", "texto": "Modo de ventiladores desconocido."}
+        texto, _ = _ventiladores(args[1])
+    elif args:
+        return {"tipo": "error", "texto": "Uso: ventiladores | ventiladores modo auto|silencio|normal|juego"}
+    est = leer_estado()
+    return {"tipo": "ventiladores", "texto": texto, "modo": est.get("ventiladores_fijo") or "auto",
+            "activo": est.get("ventiladores"), "fancontrol": ventiladores.EXE.is_file() and _fanctrl_corriendo(),
+            "gpu": _gpu_ventilador(),
+            "curvas": {p: {k: (v[1] if isinstance(v, tuple) else v) for k, v in c.items()}
+                       for p, c in ventiladores.CURVAS.items()}}
+
+
+def responder(datos):
+    print(MARCA + json.dumps(datos, ensure_ascii=False), flush=True)
+
+
+def main(args, cfg):
+    orden, *resto = args or ["estado"]
+    try:
+        if orden == "plan" and resto:
+            return responder(planear(cfg, " ".join(resto)))
+        if orden == "aplicar" and len(resto) == 1:
+            return responder(aplicar(cfg, resto[0]))
+        if orden == "estado":
+            return responder(estado(cfg))
+        if orden == "luces":
+            return responder(luces_panel(resto))
+        if orden == "ventiladores":
+            return responder(ventiladores_panel(resto))
+        if orden == "auto" and resto[:1] in (["on"], ["off"]):
+            est = leer_estado()
+            est["automatico"] = resto[0] == "on"
+            guardar_estado(est)
+            return responder(estado(cfg))
+        return responder({"tipo": "error", "texto": "Uso: panel-luna plan <petición> | aplicar <id> | estado | auto on|off"})
+    except Exception as e:  # noqa: BLE001 - el panel siempre recibe una respuesta, nunca un silencio
+        return responder({"tipo": "error", "texto": f"{type(e).__name__}: {e}"})

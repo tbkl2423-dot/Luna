@@ -1,0 +1,14 @@
+comtypes==1.5.0
+ddgs==9.16.1
+filelock==4.3.3
+imageio-ffmpeg==0.8.2
+mem0ai==2.2.1
+ollama==0.6.5
+pillow==13.0.0
+psutil==7.2.2
+pydantic==2.12.5
+pytest==9.2.0
+pywin32==312
+pywinauto==0.6.9
+qdrant-client==1.14.3
+requests==2.34.2

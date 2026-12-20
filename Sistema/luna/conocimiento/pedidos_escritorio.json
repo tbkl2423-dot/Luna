@@ -1,0 +1,1805 @@
+{
+ "nota": "Lo que el usuario le pidió a Claude para el escritorio (2026-12-15), con sus palabras, para que Luna lo sepa hacer sola. 'plan' = lo que Luna debe proponer; 'atajo' = lo resuelve el código sin IA; 'sabe' = cómo lo hace Luna (para explicarlo). Cada ejemplo tiene su prueba en tests/test_pedidos.py.",
+ "pedidos": [
+  {
+   "frase": "en todas las partes del escritorio debe estar así la configuración",
+   "sabe": "Todo lo que pone la herramienta norbanner queda FIJO en todos los escritorios (norbanner_fijos.json); el centinela lo regresa si algo lo cambia. Los widgets sí cambian con cada escritorio."
+  },
+  {
+   "frase": "deja la barra a la izquierda y centrada, en la barra solo las apps abiertas y el usuario, sin marco en la pantalla y sin iconos en el escritorio",
+   "plan": [
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "lado": "izquierda",
+      "centrada": true,
+      "mostrar": [
+       "apps",
+       "usuario"
+      ],
+      "marco": false,
+      "iconos": false
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "a la barra de tareas quítale la parte de abajo, solo déjale el óvalo de los programas y el del usuario; el botón de usuario debe sacar el menú en la parte izquierda",
+   "plan": [
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "fondo": false,
+      "menu": "izquierda",
+      "usuario_abre": "menu"
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "fuerza a quitar esa pestaña, solo deja el óvalo de los programas",
+   "sabe": "La rayita del borde la dibuja Norbanner con tema oscuro. Se quitó con un Norbanner parchado (E:\\Luna\\Fuentes\\Norbanner); con fondo=false ya no sale. Si una actualización la regresa, el centinela (norbanner_parche) lo avisa y hay que volver a compilarlo. El tema claro también la quita pero pone todo el escritorio gris: al usuario no le gustó."
+  },
+  {
+   "frase": "haz que todo sea modificable",
+   "sabe": "norbanner.ajustes cambia cualquier ajuste de shell.json por su ruta con puntos, con el mismo tipo de valor."
+  },
+  {
+   "frase": "en norbanner haz que el menú de apps muestre 9 resultados",
+   "tambien": [
+    "que el menú de aplicaciones enseñe más apps"
+   ],
+   "plan": [
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "ajustes": {
+       "launcher.maxShown": 9
+      }
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "haz que el reloj de la barra muestre los segundos",
+   "plan": [
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "ajustes": {
+       "bar.clock.showSeconds": true
+      }
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "quiero que se oculte la barra de tareas",
+   "atajo": "norbanner_atajo",
+   "plan": [
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "ocultar": true
+     }
+    }
+   ],
+   "sabe": "Ocultar = se esconde sola y sale al pasar el mouse por el borde (el usuario lo confirmó), no quitarla para siempre."
+  },
+  {
+   "frase": "quita la pantalla de carga y cuando se apaga la computadora",
+   "tambien": [
+    "quita la animación de inicio y la de apagado",
+    "sin animación al arrancar ni al apagar"
+   ],
+   "plan": [
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "ajustes": {
+       "appearance.startupAnimation": false,
+       "appearance.shutdownAnimation": false
+      }
+     }
+    }
+   ],
+   "sabe": "Son las animaciones de Norbanner al arrancar y al apagar. La pantalla de arranque de Windows (logo y círculo) es otra cosa y Luna todavía no la quita."
+  },
+  {
+   "frase": "pon el wallpaper que está en videos minecraft_misty_forest_1920x1080_60fps",
+   "atajo": "fondo_atajo",
+   "sabe": "Busca el video en Videos, Imágenes, Descargas y Escritorio; instala Lively si falta y pone el video con fondo_video. Norbanner deja ver el fondo real (desktop.wallpaper=false) y toma los colores del video."
+  },
+  {
+   "frase": "listo ya está lo del wallpaper pero no sale, revísalo",
+   "tambien": [
+    "el wallpaper de video no se ve",
+    "no se ve el fondo de video"
+   ],
+   "plan": [
+    {
+     "herramienta": "reparar",
+     "args": {
+      "problemas": [
+       "fondo_tapado"
+      ]
+     }
+    }
+   ],
+   "sabe": "Lively (aquí de la Microsoft Store, sin Livelycu.exe) reproducía el video, pero Norbanner dibujaba su propio fondo encima. Arreglo: desktop.wallpaper=false (queda fijo). El centinela lo detecta y lo arregla solo (fondo_tapado)."
+  },
+  {
+   "frase": "ve qué tiene de nuevo o qué es lo que agrega eso (la actualización de norbanner)",
+   "tambien": [
+    "qué trae la nueva versión de norbanner",
+    "novedades de norbanner"
+   ],
+   "atajo": "norbanner.novedades",
+   "sabe": "Solo lectura y sin IA: notas oficiales en español de cada versión más nueva que la instalada, más lo que significa aquí (si el parche de la línea se puede volver a poner y qué ajustes nuevos trae). Nunca actualiza sola."
+  },
+  {
+   "frase": "si ya tenemos norbanner clonado en la pc solo hay que hacer que luna clone las actualizaciones para que no dañe los parches",
+   "tambien": [
+    "actualiza norbanner",
+    "instala la nueva versión de norbanner"
+   ],
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "ultima"
+     }
+    }
+   ],
+   "sabe": "Atajo sin IA. Baja el código del tag nuevo junto al viejo (E:\\Luna\\Fuentes\\Norbanner\\Norbanner-<versión>), le pone el parche de la línea (se detiene sin tocar nada si ya no cabe), compila, respalda lo instalado, instala la oficial y encima la barra parchada, y verifica."
+  },
+  {
+   "frase": "cada vez que aya una actualisacion nueva de norbanner luna debe escanearlo y instalarlo al final debe dejar un noctificacion de lo nuevo que tiene la actualisacion",
+   "tambien": [
+    "actualiza norbanner sola",
+    "avisame qué trae cada versión nueva de norbanner",
+    "cómo sabe luna que hay norbanner nuevo"
+   ],
+   "sabe": "Automático (luna/norbanner_auto.py): la vigía revisa GitHub cada 6 h (config vigia.norbanner_auto_h), nunca jugando ni en stream. Si hay versión estable nueva: lee sus novedades, la instala con actualizar_norbanner (parches + Luna System, queda en el historial para deshacer) y deja una notificación 'Norbanner actualizado' con lo nuevo; el texto completo queda en E:\\Luna\\Datos\\Windows\\norbanner_novedades.txt. Si no cabe el parche, avisa una sola vez y reintenta al día siguiente. Se apaga con vigia.norbanner_auto = false."
+  },
+  {
+   "frase": "luna le instale la ultima vercion de GMini en llama debe poder parchar las nuevas actualisaciones sola",
+   "tambien": [
+    "adapta tú los parches de norbanner",
+    "qué pasa si el parche de norbanner ya no cabe"
+   ],
+   "sabe": "norbanner_adaptar.py (dentro de actualizar_norbanner): si un ancla ya no está en la versión nueva, el modelo de config norbanner_ia.modelo (qwen3.8:27b en Ollama) propone ancla y texto nuevos viendo la zona del código viejo y del nuevo; el código revisa que el ancla sea única, que siga lo que agrega Luna y que no borre código del autor (si no, le dice por qué y reintenta, 3 veces). El juez es cargo: si no compila, el modelo ve el error y corrige (2 rondas). Si al final no compila, el código se regresa limpio y no se instala nada. Lo adaptado se guarda en norbanner_parches_adaptados.json para la siguiente versión. Jugando o en stream espera. Se apaga con norbanner_ia.activo = false."
+  },
+  {
+   "frase": "cyando no aya musica q las luces resplandescan al 100% y que brillen de la paleta de colores que estoy viendo en pantalla pon 4tos de led de color diferente opara que el arcoiris se vea mejor",
+   "tambien": [
+    "sin música las luces al máximo",
+    "divide las tiras en cuartos de colores"
+   ],
+   "sabe": "luces.py modo vivo: Pulso sube suave (~1 s) a luces_ajustes sin_musica (100) cuando no hay sonido ~3 s y sin destello blanco; con música pulsa como antes (silencio = brillo entre golpes). paleta_pantalla: los 4 tonos que más se ven en pantalla (grupos de 30°; si hay menos, vecinos ±30/60° del principal), ordenados como arcoíris y emparejados para que no salten. cuartos(): cada zona (JRAINBOW1/2 de 60, ONBOARD 6, tarjeta 4) en 4 cuartos de color con mezcla corta en el borde, girando cada vuelta_s. Cambiar el brillo sin música: guardar_ajustes({'sin_musica': N})."
+  },
+  {
+   "frase": "se supone que tenemos norbanner en luna por eso reescribimos su codigo luna adapto norbanner en su codigo fuente las actualisaciones son solo para ayudar a luna a corregir errores de norbanner por que luna ya optimisa la computadora pero no la disena",
+   "tambien": [
+    "toma los arreglos de norbanner",
+    "no instales el diseño del autor de norbanner",
+    "qué arreglos tomó luna de norbanner"
+   ],
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "ultima"
+     }
+    }
+   ],
+   "sabe": "El Norbanner es DE LUNA (su código: la carpeta del exe parchado, Norbanner-0.1.90). La versión del autor nunca se instala. norbanner_luna.tomar_arreglos: clasifica con la IA los puntos de las notas (arreglo / optimizacion / diseno; el usuario eligió tomar arreglos + optimizaciones), calcula el diff del autor (código limpio de sus zips, pedazos finos, nunca versión ni actualizador), la IA solo ELIGE los pedazos de cada arreglo, se copian tal cual con al menos 1 línea igual arriba y abajo; si no entra limpio o no compila, ese arreglo se salta. Instala con prueba de humo y deshacer. Revisa sola cada 6 h (norbanner_auto) y avisa qué tomó; detalle en norbanner_novedades.txt. Estado en norbanner_luna.json (revisada, tomados, saltados)."
+  },
+  {
+   "frase": "las luces como se dibiden los leds por cuartos el cambio de color debe ser por degradados lentos por eso dividimos los leds para un degradado mas bonito y detallado",
+   "tambien": [
+    "degradado más suave en las luces",
+    "que las luces cambien de color más lento"
+   ],
+   "sabe": "luces.cuartos: cada cuarto es un degradado COMPLETO (smoothstep) hacia el color del siguiente; cada cuarto empieza en su color puro (la tarjeta de 4 LEDs = 4 colores puros). La paleta cambia lento: acercar(dt, transicion_s) con transicion_s = 3 s (ajuste 0.5-10), en decimales para que no se atore. Cambiar: guardar_ajustes({'transicion_s': N})."
+  },
+  {
+   "frase": "si tengo 4 leds cada led es un color diferente en forma de degradado y aqui tengo 3 ventiladores y cada uno con leds diferentes el degradado es de arriba hacia abajo el mas brillante arriba y se va cambiando de color hasta abajo y se cambia el ciclo a otro color",
+   "tambien": [
+    "degradado de arriba hacia abajo en los ventiladores",
+    "cuántos leds tienen mis ventiladores"
+   ],
+   "sabe": "Calibrado con el usuario 2026-12-16 (luces_ventiladores.json / luces.VENTILADORES): 3 ventiladores en cadena al principio de JRAINBOW1, 6 LEDs cada uno (confirmado poniendo 6 colores); mirando de frente el LED 1 está a la derecha un poco arriba de la mitad (30°) y el LED 2 arriba: sentido antihorario. luces.ventilador(): cada LED por su altura en el anillo (4 alturas con 6 LEDs) toma un color de la paleta de la pantalla en degradado suave, brillo 100 % arriba a 35 % abajo; los colores bajan con el tiempo (una vuelta cada vuelta_s) y el ciclo pasa al siguiente color. El resto de las zonas, en cuartos. Los LEDs ARGB no dicen cuántos son: se averigua con una prueba que el usuario mira."
+  },
+  {
+   "frase": "en los leds deja el brillo al 100% pero el ciclo mas lento por eso dividimos los leds para un degradado mas uniforme",
+   "tambien": [
+    "luces mas lentas",
+    "todos los leds al mismo brillo"
+   ],
+   "plan": [
+    {
+     "herramienta": "ajustar_luces",
+     "args": {
+      "cambios": {
+       "brillo": 100,
+       "abajo": 100,
+       "vuelta_s": 18
+      }
+     }
+    }
+   ],
+   "sabe": "2026-12-16 lo hizo LUNA sola (Claude solo supervisó): ajustar_luces con brillo 100, abajo 100 (los LEDs de abajo del ventilador igual que los de arriba) y vuelta_s 6 → 18. 'Más lento' = vuelta_s MAYOR que el de ahora; el código lo revisa (_ajustar_luces_valido) porque el 9B propuso el mismo valor. 'lento' ya NO dispara optimizar la PC si se habla de luces o ventiladores. Regla del usuario: todo lo que haga el panel lo debe hacer Luna (tests/test_panel_es_luna.py)."
+  },
+  {
+   "frase": "cada led es de un color diferente para que el degradado sea mas uniforme",
+   "tambien": [
+    "un color en cada led del ventilador",
+    "6 colores en cada ventilador"
+   ],
+   "plan": [
+    {
+     "herramienta": "ajustar_luces",
+     "args": {
+      "cambios": {
+       "cada_led": 1
+      }
+     }
+    }
+   ],
+   "sabe": "2026-12-16 lo hizo LUNA sola al primer intento: cada_led = 1 → cada uno de los 6 LEDs del ventilador toma su propio lugar en el degradado (de arriba hacia abajo; a la misma altura, primero el de la derecha), 6 colores en vez de 4 por altura."
+  },
+  {
+   "frase": "que las actualizaciones se generen cada mes y luna debe leer el codigo sin tu ayuda por que no todas las computadoras tienen claude",
+   "tambien": [
+    "luna diagnostica el estado del equipo y decide si le conviene al equipo o no",
+    "luna mete sola los arreglos de norbanner"
+   ],
+   "sabe": "2026-12-16: la vigía revisa el Norbanner del autor una vez al mes (vigia.norbanner_auto_dias 30; si falla, al otro día). Con norbanner_ia.meter_sola = true Luna lo hace SIN Claude (norbanner_luna.tomar_solo): 1) detecta arreglos/optimizaciones y deja fuera el diseño; 2) conviene(): con los sensores (escritorio/laptop, GPU, RAM, carga) decide si le sirve a ESTA PC (sin batería → nada de la batería, comprobado en código); 3) elige el código (palabras → filtro en código → elección → segunda opinión; o Qwen Code si elegidor = qwen_code); 4) lo mete tal cual, o junto a la vecina única si solo agrega líneas; 5) compila y agrega lo que el compilador diga que falta; 6) prueba de humo, deshacer y notificación. Prueba real: el arreglo de la música entró y compiló solo."
+  },
+  {
+   "frase": "que el diseno entre pero copiando el codigo para no afectar el parche y que sea modificable",
+   "tambien": [
+    "que al actualizar luna te diga que es lo nuevo del diseno que se puede mejorar y como mejorarlo",
+    "que entre el diseño del autor de norbanner"
+   ],
+   "sabe": "2026-12-16 el usuario eligió 'dentro, ya encendido' (norbanner_ia.diseno_autor = true): cada mes la versión del autor se instala COMPLETA y encima se vuelven a poner los parches de Luna (norbanner_update.actualizar; si un parche ya no cabe, norbanner_adaptar lo adapta; las adaptaciones revisadas quedan en norbanner_parches_adaptados.json); compila, prueba de humo, si truena regresa sola; se puede deshacer. Después mejoras_diseno(): de las notas del autor toma las de diseño + los ajustes nuevos de su configuración + cómo está tu Norbanner, y avisa qué es nuevo, qué se puede mejorar y cómo pedírselo a Luna (aviso 'Norbanner: lo nuevo del diseño que se puede mejorar' y norbanner_novedades.txt). Con diseno_autor = false solo entran arreglos/optimizaciones (meter_sola)."
+  },
+  {
+   "frase": "la pantalla completa no me da pantalla completa, dile a luna que lo arregle",
+   "tambien": [
+    "las ventanas maximizadas dejan un hueco a la izquierda",
+    "maximizar no llena la pantalla"
+   ],
+   "plan": [
+    {
+     "herramienta": "reparar",
+     "args": {
+      "problemas": [
+       "hueco_pantalla"
+      ]
+     }
+    }
+   ],
+   "sabe": "Había dos causas. (1) La barra de Windows estaba a la IZQUIERDA (StuckRects3 byte 12 = 0, del diseño viejo de MiSistema); Windows 11 no lo soporta y el Explorador quitaba 'ocultar automáticamente', así que apartaba 48 px. Se arregla con la barra de Windows abajo + ocultar en el registro y reiniciando el Explorador. (2) workarea-original de Norbanner tenía guardado el hueco. Reiniciar el Explorador cierra el video de Lively, así que Luna lo vuelve a poner (fondo_perdido)."
+  },
+  {
+   "frase": "la parte del panel de control de norbanner hay que modificarla para que lo use luna, ya que tiene un modo rendimiento y lo podemos usar para que se ajusten las configuraciones de luna y también poder diseñar el escritorio",
+   "tambien": [
+    "instala luna system",
+    "vuelve a poner los parches de norbanner"
+   ],
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ],
+   "sabe": "El usuario eligió: rendimiento en AMBOS sentidos y una página 'Luna' con cuadro de texto en el panel (plan → Aplicar/Cancelar). Luna compila el panel parchado (luna/norbanner_panel: LunaPage.tsx + luna.rs) y lo mantiene en cada actualización."
+  },
+  {
+   "frase": "quita el logo de norbanner del panel de control y su nombre ahora va a ser luna system",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ],
+   "sabe": "Parches del panel en norbanner_update.PARCHES_PANEL: sin logo en el menú ni en Acerca de, 'Luna System' como nombre y título de la ventana. 'Acerca de' conserva 'Basado en Norbanner (licencia MIT)'. Su aviso 'Actualizar' se quitó porque borraría los parches."
+  },
+  {
+   "frase": "como luna tiene sensores y registros, que use un sistema de rendimiento automático; esos sistemas deben adaptarse a luna",
+   "tambien": [
+    "apaga el rendimiento automático",
+    "rendimiento automático"
+   ],
+   "sabe": "panel_luna.tick en cada vuelta de la vigía. Juego o stream: max. Carga promedio ≥75 % por ~1 min: max. Calor (CPU ≥90 °C, GPU ≥85 °C): balanced. Si no, el perfil base (el último que eligió a mano). Cambia solo si se sostiene 30 s, lo anota en la bitácora, Norbanner lo relee sin reiniciarse y el plan de energía va con el perfil. Se apaga con `luna panel-luna auto off`."
+  },
+  {
+   "frase": "deshaz el último cambio de norbanner",
+   "sabe": "deshacer con el índice de la última acción de norbanner que no esté deshecha (ver el historial)."
+  },
+  {
+   "frase": "pon norbanner en tema oscuro",
+   "plan": [
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "tema": "oscuro"
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "ayudale a luna a seguir disenando windwos lo que a hora falta agrega una grafica para la GPU, quita el widget de mi perfil y pon ahi solo la hora en 12h y donde esta el relog pon ahi los habitos",
+   "tambien": [
+    "pon la gpu en el tablero de norbanner",
+    "quita mi perfil del tablero y pon la hora",
+    "pon mis habitos en el tablero",
+    "el tablero de arriba con hora en 12 horas"
+   ],
+   "sabe": "Es el tablero (dashboard) de Norbanner, que es código, no shell.json: parche PARCHES_TABLERO en norbanner_update.py con el código de luna/norbanner_panel/tablero_luna.rs. Arriba la hora en 12 h (en lugar del perfil), donde estaba el reloj la lista de hábitos (clic = palomear con habitos_panel.py marcar n) y una cuarta barra GPU (nvidia-smi, uso % y VRAM). Los hábitos los escribe asistente.tablero_norbanner en %LOCALAPPDATA%\\Norbanner\\luna_habitos.txt cada minuto y al palomear. Se mantiene en cada actualización con actualizar_norbanner; se abre con `norbanner.exe shell drawers open dashboard`."
+  },
+  {
+   "frase": "en la parte de arriva agrega la opcion de la flechita de los iconos del sistema",
+   "tambien": [
+    "pon la flechita de iconos ocultos en el panel de volumen",
+    "agrega la bandeja del sistema al panel de volumen",
+    "quiero ver los iconos ocultos desde el panel del volumen",
+    "pero los iconos deben salir donde esta la flechita"
+   ],
+   "sabe": "Es el panel de volumen/brillo del borde derecho (osd.rs), código y no shell.json: parche PARCHES_BANDEJA en norbanner_update.py con luna/norbanner_panel/bandeja_luna.rs. Arriba va el botón ^ (Action::LunaBandeja) que abre la burbuja de iconos ocultos AL LADO del panel, como el mezclador, y sigue abierta mientras el panel lo esté. La burbuja normal solo vive con el mouse sobre el botón 'tray' de la barra (apagado aquí). Para probar: teclas de volumen muestran el panel. Corrección del usuario: 'pero los iconos deben salir donde esta la flechita': la burbuja NO va centrada en el panel; arranca a la altura del botón ^ (arriba del panel) y cuelga hacia abajo."
+  },
+  {
+   "frase": "a hora conecta a luna con las luces led de la computadora para que cambien de color de acuerdo a lo queestoy viendo en pantalla",
+   "tambien": [
+    "pon las luces como ambilight",
+    "que las luces sigan la pantalla",
+    "luces rgb segun la pantalla"
+   ],
+   "plan": [
+    {
+     "herramienta": "luces",
+     "args": {
+      "modo": "pantalla"
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "ya cambian de color, funciona pero me gustaria que tubieran un efecto que me recomiendas ponerle",
+   "tambien": [
+    "ponle un efecto a las luces",
+    "que las luces se muevan con la musica",
+    "efecto vivo en las luces"
+   ],
+   "plan": [
+    {
+     "herramienta": "luces",
+     "args": {
+      "modo": "vivo"
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "que pulse mas fuerte y el silencio mas oscuro las subidas de sonido que brille todo",
+   "tambien": [
+    "las luces mas oscuras en silencio",
+    "que las luces peguen mas con la musica"
+   ],
+   "sabe": "Efecto vivo de luces.py: Pulso(base=0.08, sube=0.9, baja=0.12, ganancia=2.2) y destello() acerca los colores al blanco cuando el brillo pasa de 0.85. Se aplica reiniciando las luces: luces modo vivo."
+  },
+  {
+   "frase": "quiero que los cambios de sonido sean mas claros no solo en fuertes y bajos tambien en sub tonos",
+   "tambien": [
+    "que las luces noten los sonidos medianos",
+    "mas detalle en el pulso de las luces"
+   ],
+   "sabe": "Pulso de luces.py con rango AUTOMÁTICO: piso (percentil 10) y techo (percentil 95) del volumen de los últimos ~3 s se reparten en todo el brillo; el sonido se lee a 30 por segundo en el hilo principal y la pantalla en otro hilo. Silencio de verdad = oscuro. Se aplica con luces modo vivo."
+  },
+  {
+   "frase": "okey agrega la configuracion de luces en el panel de luna",
+   "tambien": [
+    "quiero controlar las luces desde el panel",
+    "pon las luces en luna system"
+   ],
+   "sabe": "Ya está: tarjeta Luces en la página Luna del panel Luna System (LunaPage.tsx TarjetaLuces + luna.rs luna_luces -> `python -m luna panel-luna luces ...`). Modos Vivo/Pantalla/Color fijo/Apagadas/Libres y deslizadores (silencio, destello, velocidad de la ola, brillo máximo) que se guardan en %LOCALAPPDATA%\\Luna\\luces_ajustes.json; el efecto vivo los relee cada segundo. Se mantiene en cada actualización (PARCHES_PANEL)."
+  },
+  {
+   "frase": "si la computadora no eta recibiendo atrabajos fuertes su uso de energia debe ser bajo o equilibrado",
+   "tambien": [
+    "la pc gasta mucha energia sin hacer nada",
+    "pon el plan de energia en ahorro cuando no la uso"
+   ],
+   "sabe": "Defecto corregido 2026-12-16: config acciones.perfil_juego.plan_normal era Alto rendimiento; ahora Equilibrado y plan_ahorro = Economizador. panel_luna.decidir_plan (automático): Equilibrado en uso normal, Economizador tras ~10 min con carga promedio <10 % y sin picos ≥40 %, Máximo rendimiento con carga fuerte sostenida; en juego/stream lo maneja la vigía. Salir del ahorro es inmediato. plan_energia acepta modo ahorro."
+  },
+  {
+   "frase": "la velocidad de los ventiladores q la determine luna ya que tiene perfiles de juegos y de que se esta haciendo",
+   "tambien": [
+    "que luna maneje los ventiladores",
+    "ventiladores en automatico",
+    "que los ventiladores se ajusten solos segun lo que hago"
+   ],
+   "plan": [
+    {
+     "herramienta": "ventiladores",
+     "args": {
+      "modo": "auto"
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "pon los ventiladores en silencio",
+   "tambien": [
+    "baja los ventiladores",
+    "que los ventiladores no hagan ruido"
+   ],
+   "plan": [
+    {
+     "herramienta": "ventiladores",
+     "args": {
+      "modo": "silencio"
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "pon los ventiladores al maximo para jugar",
+   "tambien": [
+    "sube los ventiladores",
+    "ventiladores en modo juego"
+   ],
+   "plan": [
+    {
+     "herramienta": "ventiladores",
+     "args": {
+      "modo": "juego"
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "agrega los ventiladores al panel de luna",
+   "tambien": [
+    "quiero ver los ventiladores en el panel",
+    "pon los ventiladores en luna system"
+   ],
+   "sabe": "Ya está (2026-12-16): tarjeta Ventiladores al final de la página Luna del panel Luna System (LunaPage.tsx TarjetaVentiladores + luna.rs luna_ventiladores -> `python -m luna panel-luna ventiladores [modo auto|silencio|normal|juego]`, panel_luna.ventiladores_panel). Muestra el perfil activo, la temperatura y ventilador de la RTX (nvidia-smi) y las mini curvas del perfil; se refresca cada 10 s. Los ventiladores automáticos ya no dependen del interruptor de rendimiento automático. Se mantiene en cada actualización (PARCHES_PANEL)."
+  },
+  {
+   "frase": "en lo widgets agregame las temperaturas",
+   "tambien": [
+    "pon las temperaturas en el tablero",
+    "quiero ver la temperatura del procesador y la tarjeta de video en el dashboard"
+   ],
+   "sabe": "Ya está (2026-12-16): en el tablero de Norbanner, los medidores CPU y GPU tienen una fila de temperatura debajo de los GB (en rojo desde 85 °C el procesador y 80 °C la GPU). Parche en PARCHES_TABLERO (track_top) + tablero_luna.rs: luna_cpu_temp lee la última fila del CSV de LibreHardwareMonitor (carpeta en %LOCALAPPDATA%\\Norbanner\\luna_sensores.txt, la escribe asistente.tablero_norbanner) y luna_gpu pide temperature.gpu a nvidia-smi. Necesita LibreHardwareMonitor abierto con el registro de sensores activado. Si se cambia tablero_luna.rs, el bloque viejo en el código ya parchado hay que reemplazarlo (no se duplica solo)."
+  },
+  {
+   "frase": "en la parte de abajo del escritorio al asercar el mouse quiero que se muestre la ventana de los distintos escritorios que hay",
+   "tambien": [
+    "muestrame los escritorios virtuales abajo",
+    "panel de escritorios en el borde de abajo"
+   ],
+   "sabe": "Ya está (2026-12-16): cajón nuevo de Norbanner en el borde de abajo (PARCHES_ESCRITORIOS en norbanner_update.py; código en norbanner_panel/escritorios_luna.rs, insertado en window_list.rs). Al acercar el mouse abajo (sin el lanzador abierto) sale una tarjeta por escritorio virtual con los íconos de sus apps abiertas; el actual va resaltado. Clic en la tarjeta = cambiar a ese escritorio (desktops::go_to); clic en un ícono = trae esa app; + = escritorio nuevo (Win+Ctrl+D); el botón de cuadritos = Vista de tareas de Windows. Si se cambia escritorios_luna.rs, hay que reemplazar el bloque viejo en window_list.rs del código ya parchado (no se duplica solo) y recompilar."
+  },
+  {
+   "frase": "hay archivos en el disco de ia que no se usan asi que elimina todo lo que no se usa y el disco ponle de nombre Luna y organisa bien ese disco ya que la configuracion que tenemos es la que quiero que tenga luna en las computadoras con todo y programs que luna ocupa",
+   "tambien": [
+    "instala luna en otra computadora",
+    "donde esta cada cosa de luna",
+    "como llevo luna a otra pc"
+   ],
+   "sabe": "Hecho 2026-12-16: el disco E: se llama Luna y todo lo de Luna está en E:\\Luna (ver E:\\Luna\\LEEME.md): Sistema (código, .venv, config.json), Programas (Ollama, FanControl, OpenRGB, LibreHardwareMonitor, Lively-cli, Instaladores\\PawnIO), Modelos (OLLAMA_MODELS), Datos (Asistente, Memoria, Sensores, Windows), Fuentes (Norbanner), Respaldos, Instalar. luna/rutas.py saca todo de dónde está el código (sin letra fija) y config.json usa {luna}. Para otra PC: copiar la carpeta Luna y correr Instalar\\Instalar-Luna.ps1 (luna/instalar.py: tareas, PawnIO, sensores, FanControl, Norbanner). A mano en cada PC: instalar Norbanner + 'actualiza norbanner', calibrar FanControl, zonas de OpenRGB. Los respaldos del disco D: viejo se movieron a D: (lo repetido se borró; lo distinto quedó en D:\\Respaldos\\diferentes)."
+  },
+  {
+   "frase": "como maneja luna los ventiladores",
+   "tambien": [
+    "donde estan los perfiles de ventiladores"
+   ],
+   "sabe": "2026-12-16: FanControl V289 (E:\\Luna\\Programas\\FanControl, driver PawnIO) con la calibración del usuario en Configurations\\userConfig.json. luna/ventiladores.py genera Luna_Silencio/Normal/Juego.json (curvas por temperatura: CPU Fan con Core Tctl/Tdie, System Fan #1 con CPU o GPU en Juego, los 2 de la RTX 4060 Ti con su temperatura; todas llegan a 100 % antes de 90 °C) y cambia con las tareas \\MiSistema\\Luna Ventiladores <Perfil> (con privilegios, sin aviso) que corren `FanControl.exe -c <config>`. panel_luna.tick (vigía): Juego al instante con juego/stream o trabajo fuerte, Silencio con Economizador, Normal el resto. FanControl arranca con Windows (tarea \\FanControl) y recuerda el último perfil. Si cambias la calibración en FanControl: guarda userConfig y corre ventiladores.generar()."
+  },
+  {
+   "frase": "luna al instalar debe escanear la computadora o laptop, drivers, apps que ocupa, diseno de norbanner, optimizar con los perfiles, duplicados, reorganizar archivos, desinstalar lo que perjudica, quitar procesos y diagnosticar con una pantalla de carga con porcentaje y tiempo estimado; si es laptop no descarga cosas de PC de escritorio y viceversa",
+   "sabe": "Lo hace luna primer-arranque (lo llama Instalar-Luna.ps1): equipo.py (laptop/escritorio), apps_para por tipo, drivers oficiales (Windows Update; NVIDIA de nvidia.com tras investigar sus fallos en internet), perfil optimizacion_unica, inicio, diseno de Norbanner por equipo, ordenar.py (sueltos de la carpeta del usuario, deshacer con luna primer-arranque deshacer), duplicados y programas se aprueban al final. Punto de restauracion primero."
+  },
+  {
+   "frase": "los drivers de nvidia descargalos desde nvidia; antes de descargar los drivers luna investiga si son buenos o tienen fallos",
+   "sabe": "drivers.nvidia(): lista oficial de nvidia.com, busca fallos de cada version nueva en internet, la IA elige INSTALAR una version de la lista o ESPERAR; sin internet no instala; revisa la firma de NVIDIA antes de instalar. Windows Update nunca instala el de video NVIDIA."
+  },
+  {
+   "frase": "el limpio es el escritorio principal ese se llama home y el de obs es el limpio en el que no hay nada",
+   "atajo": "pedido_exacto",
+   "sabe": "Voy a renombrar Limpio a Home y OBS a Limpio. El nuevo Limpio quedará vacío.",
+   "plan": [
+    {
+     "herramienta": "ordenar_escritorios",
+     "args": {
+      "renombrar": {
+       "Limpio": "Home",
+       "OBS": "Limpio"
+      },
+      "vaciar": [
+       "Limpio"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "frase": "a hora pasemos al diseno que luna lo aga tu solo le ayudas y verificas agrega al escritorio graficas de los habitos y para agregar habitos, agrega graficas del sistema Gpu,CPU,RAM,Los discos,Ventiladores,etc, tambien agrega un chat que te abia dicho donde se juntan los ajentes incluyecndo luna si no tiene agentes el usuario solo luna, agrega un menu de las aplicaciones separado por juegos,internet,redes,etc",
+   "atajo": "pedido_exacto",
+   "tambien": [
+    "pon los cuatro widgets de luna en home"
+   ],
+   "sabe": "Voy a poner en Home las gráficas de hábitos y del sistema, el chat de agentes y el menú de aplicaciones.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Home",
+      "poner": [
+       "habitos",
+       "sistema",
+       "chat",
+       "apps"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "frase": "el color en los widgets del escritorio debe cambia de color por el fondo de pantalla no por lo que este videndo",
+   "atajo": "fondo_atajo",
+   "sabe": "Norbanner sacaba los colores fotografiando la pantalla cada 10 s (con las ventanas abiertas, y escondiendo los widgets: parpadeaban). Luna saca un cuadro del video de Lively, lo deja como fondo de Windows (Lively lo tapa) y apaga desktop.sampleScreen: los colores salen del fondo y solo cambian al cambiar de fondo.",
+   "plan": [
+    {
+     "herramienta": "reparar",
+     "args": {
+      "problemas": [
+       "colores_fondo"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "frase": "a este fondo ocupo que la barra de tareas la pases enmedio del escritorio y el relog y el clima ariva, abajo pon el calendario y los ajustes de brillo, sonido y la pestana de los iconos del sistema",
+   "sabe": "Voy a poner la barra abajo al centro (apps, sonido, iconos del sistema y usuario) y en medio de Home: arriba el reloj con el clima; abajo el calendario y los controles de brillo, sonido y la pestaña de los iconos del sistema.",
+   "plan": [
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "lado": "abajo",
+      "centrada": true,
+      "ocultar": false,
+      "mostrar": [
+       "apps",
+       "estado",
+       "bandeja",
+       "usuario"
+      ]
+     }
+    },
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Home",
+      "poner": [
+       "reloj",
+       "calendario",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ],
+   "atajo": "pedido_exacto",
+   "tambien": [
+    "pon la barra en medio con el reloj y el clima arriba y abajo el calendario, brillo y sonido"
+   ]
+  },
+  {
+   "frase": "el relog dejalo enmedio y mas grande sin findo y el clima solo los grados abajo del relog, el calendario el fondo debe ser transparente como los demas widgets, el volumen y brillo deben estar en vertical y los iconos deben estar igual en vertical sin la felchita, la barra de tareas fuerzala a que este enmedio del escritorio y solo salgan las apps abiertas y el menu sin las carpetas ni demas configuraciones",
+   "atajo": "pedido_exacto",
+   "sabe": "Recompilo tu Norbanner (el reloj grande sin fondo con solo los grados, el calendario con el vidrio de los demás, brillo y sonido en vertical con los iconos del sistema en columna, y el menú en la lista de apps sin carpetas ni botones de configuración); dejo la barra fija abajo en medio solo con las apps abiertas y el botón del menú, y acomodo los widgets: el reloj al centro arriba, el calendario a la izquierda de la barra y los controles a su derecha.",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    },
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "lado": "abajo",
+      "centrada": true,
+      "mostrar": [
+       "apps",
+       "usuario"
+      ]
+     }
+    },
+    {
+     "herramienta": "reparar",
+     "args": {
+      "problemas": [
+       "widgets_encimados"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "frase": "en el escritorio home me quitas esto y la barra de tareas lo dejas en la izquierda, tambien lively tubo un error",
+   "atajo": "pedido_exacto",
+   "sabe": "'Esto' eran (capturas del usuario) el tablero de Norbanner que baja de arriba al pasar el mouse (clima, reloj, calendario, rendimiento, música) y la barrita vertical de volumen y brillo de la orilla (el OSD; salía también con los botones del widget). Los apago, regreso la barra a la izquierda y acomodo los widgets al espacio nuevo y al final vuelvo a poner el video de Lively (Lively toma cada arranque de Norbanner por un Explorador caído; dos en 30 s y cierra el video, por eso Norbanner ya nunca se abre dos veces en 30 s).",
+   "plan": [
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "lado": "izquierda",
+      "ajustes": {
+       "dashboard.showOnHover": false,
+       "osd.enabled": false
+      }
+     }
+    },
+    {
+     "herramienta": "reparar",
+     "args": {
+      "problemas": [
+       "widgets_encimados",
+       "fondo_perdido"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "frase": "quita esto de la barra de tareas y as que se oculte los escritorios ponlos en la parte de arriva y el relog ponlo en medio del escritorio tambien disena bien los widgets se ve un desorden en el escritorio",
+   "atajo": "pedido_exacto",
+   "sabe": "'Esto' (captura) era el + de 'carpeta de apps nueva' de la barra: recompilo Norbanner sin él (y con el − de volumen y brillo dibujado, que salía como cuadrito). La barra se oculta sola y sus escritorios van arriba (no centrada). Los widgets en una cuadrícula pareja: dos columnas iguales a la misma distancia de las orillas, el reloj en medio de la pantalla y abajo, centrados, el calendario (ya cabe completo) y los controles. Al final reviso el video de Lively.",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    },
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "lado": "izquierda",
+      "centrada": false,
+      "ocultar": true
+     }
+    },
+    {
+     "herramienta": "reparar",
+     "args": {
+      "problemas": [
+       "widgets_encimados",
+       "fondo_perdido"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "frase": "la barra de tareas ponla en la parte de enmedio del lado izquierdo y esto ponlo enmedio de la parte de arriva recuerda que estos cambios los tiene que hacer luna tu solo le ayudas",
+   "atajo": "pedido_exacto",
+   "sabe": "'Esto' (captura) era el panel de escritorios virtuales (Escritorio 1 con sus apps, + y la Vista de tareas), que salía del borde de abajo: recompilo Norbanner para que salga arriba en medio al acercar el mouse. La barra a la izquierda, centrada (sigue ocultándose sola). Al final acomodo los widgets y reviso el video de Lively.",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    },
+    {
+     "herramienta": "norbanner",
+     "args": {
+      "lado": "izquierda",
+      "centrada": true
+     }
+    },
+    {
+     "herramienta": "reparar",
+     "args": {
+      "problemas": [
+       "widgets_encimados",
+       "fondo_perdido"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "frase": "en los habitos agrega una grafica por mes no por semana tambien agregale animaciones a los widgets",
+   "atajo": "pedido_exacto",
+   "sabe": "Recompilo Norbanner con la gráfica de hábitos por mes (una barra por día del mes, la de hoy resaltada) y animaciones: al aparecer, las barras crecen en cascada y las filas entran deslizándose; los valores (hábitos, discos, volumen, brillo) cambian suavemente. Luego vuelvo a poner los hábitos en Home para que lleguen los datos del mes, y reviso el video de Lively.",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    },
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Home",
+      "poner": [
+       "habitos"
+      ]
+     }
+    },
+    {
+     "herramienta": "reparar",
+     "args": {
+      "problemas": [
+       "widgets_encimados",
+       "fondo_perdido"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "frase": "continuemos con el diseno del escritorio pasemos al escritorio de musica: minimal abajo, reproductor de vidrio, con la letra sincronizada, el visualizador, el reloj y los controles de volumen",
+   "tambien": [
+    "el escritorio de musica minimal abajo",
+    "en musica deja el centro libre y abajo el reproductor, la onda y la letra"
+   ],
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "reloj",
+       "controles"
+      ],
+      "quitar": [
+       "reloj_digital"
+      ]
+     }
+    }
+   ],
+   "sabe": ""
+  },
+  {
+   "frase": "los widgets ponlos en transparente y el efecto de ondas de la musica ponlas de este estilo [imagen: mármol líquido en semitono, cintas crema de puntos sobre negro], el widget de los iconos del sistema no salen todos y no me deja cerrarlos",
+   "tambien": [
+    "el visualizador de la musica como liquido de puntos",
+    "los iconos del sistema no salen todos"
+   ],
+   "sabe": "Atajo musica_estilo_atajo: si el exe no trae la marca del visualizador líquido, primero actualizar_norbanner version actual (luna_widgets.rs liquido + PARCHES_MUSICA: estilo en WIDGET_STYLES, clic derecho en iconos de la bandeja = menú con Cerrar, iconos en columnas); luego widgets_luna en Música, que deja todo con fondo none y el visualizer con estilo liquido.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "la idea es que el efecto liquido sea en toda la pantalla y que tenga los colores del fondo de pantalla pero en desbancido algo asi [videos: Abstract Fire Motion / Red Glow mood lights]",
+   "tambien": [
+    "las luces liquidas en toda la pantalla",
+    "el efecto liquido con los colores del fondo"
+   ],
+   "sabe": "Atajo musica_estilo_atajo: el visualizer 'liquido' ahora son manchas de luz difuminadas con la paleta del fondo (marca luces_liquidas_luna_v3; si falta, primero actualizar_norbanner actual). En Música el visualizer es capa de fondo a pantalla completa (primero en la lista, no cuenta para encimados) y el tema va sin hoverEffect.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "que las luces se vean más fuertes y con más colores que se distingan las ondas tambien hay un error con msi center y las luces led a hora si quiero que cada color sea una nota musical en este escruitorio tanto las hondas como las luces led",
+   "tambien": [
+    "cada color una nota musical",
+    "msi center apaga las luces led"
+   ],
+   "sabe": "Atajo musica_estilo_atajo: recompila si falta la marca luces_notas_luna_v4 (luna_notas.rs: notas de lo que suena, 12 manchas por nota y ondas en los golpes); si se menciona MSI y Mystic_Light_Service corre, servicios lo desactiva (su AI Engine manda 'Mystic Light:Off' en cada cambio de escenario); si se mencionan los LED, luces modo vivo (en Música los colores son los de las notas, leídos de luna_notas.txt).",
+   "plan": [
+    {
+     "herramienta": "luces",
+     "args": {
+      "modo": "vivo"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "si cambian los led, hazlas de este estilo [Image #2] y con colores del fondo de pantalla",
+   "tambien": [
+    "ondas estilo mármol líquido",
+    "efecto de mármol con los colores del fondo"
+   ],
+   "sabe": "La imagen era mármol líquido morado (bandas claras y oscuras que se tuercen, brillos finos en las orillas). Atajo musica_estilo_atajo: si falta la marca marmol_liquido_luna_v9 recompila (luna_widgets.rs liquido: domain warping con senos en una imagen 160x90 estirada a toda la pantalla, colores de la paleta del fondo, la música acelera y tuerce, golpes = onda clara). Los LED se quedan por nota (no se reinician: 'si cambian los led' es que ya funcionan).",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "se ve pixeleado y no avarca toda la pantalla",
+   "tambien": [
+    "se pixeleado quiero que este en mejor calidad como en vector"
+   ],
+   "sabe": "El mármol (visualizador liquido de Música): se calcula en una imagen de 960x540 (la mitad exacta de 1920x1080) en un hilo aparte (8 hilos por filas, senos rápidos) y se dibuja con DrawBitmap cúbico (image_fit) sobre TODA la pantalla (bounds, no el área segura: parche MEJORA en widgets.rs). Marca marmol_liquido_luna_v9; si falta, el atajo recompila.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "se tiene que ver el video de atras las ondas se tienen que ver como parte del video de atras",
+   "tambien": [
+    "el escritorio de musica esta pensado solo para escuchar musica no para usarlo con otros programas"
+   ],
+   "sabe": "El mármol NO tapa el video de fondo: relleno de las bandas 15-40 % (tinte), brillos y orillas oscuras hasta 90 %. Marca marmol_liquido_luna_v9. El escritorio Música es solo para escuchar música: ahí se vale gastar más CPU (2-3 núcleos).",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "no importa el wallpaper las ondas y las luces leds deben combinar con el wallpaper cada vez que lo cambie le dire a luna que ponga otro wallpaper para que no este escaneando constantemente el wallpaper",
+   "sabe": "Colores del fondo: se sacan UNA vez cuando Luna pone el fondo (fondo.colores_del_fondo: cuadro del video → paleta de Norbanner + luces.guardar_paleta_fondo → %LOCALAPPDATA%\\Luna\\paleta_fondo.json). Ondas (mármol) = paleta de Norbanner. LED en escritorio Música: sin capturar pantalla, colores del fondo; cada nota = un tono de esos 4 (notas_del_fondo). Para aplicarlo a los LED corriendo: luces modo vivo.",
+   "plan": [
+    {
+     "herramienta": "luces",
+     "args": {
+      "modo": "vivo"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "los colores de las ondas cambian dependiendo el laas notas musicales de la cancion pero sin llegar a blanco o negro apsoluto deben ser degradados de los colores del wallpaper",
+   "sabe": "Mármol (luna_widgets.rs liquido): 12 tonos por nota sacados de primary/secondary/tertiary/primary_container de Norbanner (paleta del fondo, saturada); va del tono de la nota más fuerte al de la segunda (suave ~0.3 s); oscuro = tono mezclado 55 % hacia negro, brillo = tono 45 % hacia blanco: nunca negro ni blanco absolutos. Marca marmol_notas_fondo_luna_v10; el atajo recompila si falta.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "tambien los leds aplican la regla de color del marmol igual cada nota es un color en degradado",
+   "sabe": "LED en escritorio Música (luces.py efecto_vivo): degradado_notas(tono nota 1, tono nota 2) con los tonos del fondo (notas_del_fondo), suave 0.15 por cuadro, sin destello blanco. Para aplicarlo a los LED corriendo: luces modo vivo.",
+   "plan": [
+    {
+     "herramienta": "luces",
+     "args": {
+      "modo": "vivo"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "el relog en todos los escritorios debe ser asi [Image #4], la barra de musica no se debe poder mover y en un espacio abajo de la line de tiempo ponle el control del volumen, en la parte derecha pon un widget que se esconda donde este el control de brillo y los iconos del sistema, revisa la letra de las canciones dependiendo el genero sera el estilo de la letra algo asi [Image #5]",
+   "tambien": [
+    "debe haceptar estilos propios por eso replicamos el codigo",
+    "pero se se usan programas como apple music, spotify el genero y la letra lo tienen"
+   ],
+   "sabe": "Imagen 4 = reloj de pantalla de bloqueo del iPhone (fecha chica arriba, hora enorme de vidrio): luna_reloj en todos los escritorios (en Juego se cambia el clock de Norbanner por reloj). Imagen 5 = carteles de tipografía: lyrics estilo luna_genero (gigante/escalera/repetido/letras/diagonal/circulo/espejo según género). Género: el que manda el reproductor a Windows (Apple Music sí; parche media.rs) o luna/genero.py en la vigía (memoria por artista, si no la IA local una vez). Reproductor de vidrio fijo (no se arrastra) con el volumen abajo (ALTO_VOLUMEN 44); luna_control estilo luna_lateral = panel que se esconde en la orilla derecha con brillo e iconos. Norbanner parchado respeta estilos propios (luna_*). Marca musica_genero_luna_v1.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Juego",
+      "poner": [
+       "reloj"
+      ],
+      "quitar": [
+       "reloj_digital"
+      ]
+     }
+    },
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "no me deja interactuar con la linea del tiempo y el de volumen, esta muy separado este widget [Image #6 panel derecho], quita esto [Image #7 rayita de la orilla], aqui debe de decir musica [Image #8 panel de escritorios: Escritorio 1], y no sale la letra de la cancion",
+   "sabe": "El escritorio de Norbanner no manejaba barras que se arrastran: parche desk.rs (PARCHES_BARRAS) + luna_widgets::volumen dibuja abajo del reproductor la línea de tiempo (Slider::MediaSeek) y el volumen arrastrables; el reproductor de Música va sin su línea (parts cover/title/artist/controls, franja 80 px). Panel derecho luna_lateral: del ancho justo, sin la rayita. Panel de escritorios: sin nombre de Windows, el actual muestra el diseño puesto (Música). Letra: Apple Music manda «Artista — Álbum» en el artista; media.rs lo separa y lrclib la encuentra. Marca musica_genero_luna_v2.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "tambien as que el control de volumen sea un boton no me des el slider asta que apriete el boton algo asi [Image #9 cápsula de vidrio: bocina + barra azul]",
+   "sabe": "Volumen del reproductor de Música: cerrado = botón redondo de vidrio con la bocina (Accion::Volumen); abierto = cápsula de vidrio con la bocina (clic = silencio) y la barra arrastrable; se cierra al sacar el mouse. Además music_glass respeta parts (sin progress no dibuja su línea de tiempo: solo queda la que se arrastra). Marca musica_genero_luna_v4.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "agrega la lista de canciones tambien en boton y que despliegue la lista de canciones asi luna le das tiempo de escanear que canciones bienen que estilo son, etc",
+   "tambien": [
+    "pero si el usuario usa una app de musica luna puede escanear esa app y transcribir la letra y ver el genero"
+   ],
+   "sabe": "Windows no da la fila del reproductor; Apple Music sí deja leer su ventana (UI Automation, solo lectura): luna/fila_musica.py (vigía, cada 20 s, solo con Música puesto) toma las 8 que siguen a la que suena, les pone el estilo que ya sabe del artista y pregunta a la IA local por los nuevos antes de que suenen; escribe luna_fila.txt. Norbanner: botón de lista (tres rayas) junto al volumen; despliega 'A continuación' con título, artista y estilo (rap/rock/pop...). Marca musica_genero_luna_v5.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "acomoda bien esta parte [Image #10 reproductor desacomodado], y la lista de canciones ponle este diseno [Image #11 cartel 'my recent favs': medio vinilo, carteles en abanico numerados, funda de papel con 01 título]",
+   "sabe": "Reproductor de Música propio (luna_widgets::reproductor, parche en widgets.rs antes del brazo con_volumen): vidrio, fila 1 portada 64 + título y artista, fila 2 línea de tiempo arrastrable, fila 3 botón volumen | anterior-play-siguiente | botón lista; alto 194 (VOLUMEN_REPRODUCTOR 0). Lista: papel claro, título 'LO QUE viene', medio disco negro con surcos, hasta 5 carteles en abanico (colores del fondo, título en Bahnschrift, estilo abajo) numerados 1-5, funda de papel con '01  título' en Consolas. Marca musica_genero_luna_v6.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "a la linea de musica ponle un diseno asi [Image #12 dos tarjetas encimadas: atrás gris con la línea de tiempo, adelante blanca con vinilo saliendo a la izquierda, corazón, ◀◀ ▶ ▶▶ y volumen] adaptado a lo que te e pedido",
+   "sabe": "luna_widgets::reproductor: tarjeta de atrás vidrio oscuro (título · artista + línea de tiempo arrastrable); tarjeta de adelante vidrio claro; vinilo (fn vinilo) saliendo por la izquierda con la portada de etiqueta y brillo que gira mientras suena; controles: botón de lista (en lugar del corazón), anterior-play-siguiente, botón de volumen (cápsula). Marca musica_genero_luna_v7.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "[Image #13 la lista tapada por la letra y el disco saliéndose] la lista de canciones debe quedar arriva de todo, el disco no debe salir del cuadro, me debe dejar poder cambiar de cancion o ver que cancion sigue, a cada cancion agregale su portada y su nombre, dale una animacion de giro al disco para ver que cancion sigue despues de la 5ta",
+   "sabe": "Lista: la letra (letra_genero) no se dibuja mientras está abierta; panel recortado con ui.p.clip; carteles con la portada (jpg de %LOCALAPPDATA%\\\\Luna\\\\portadas, del catálogo de Apple iTunes Search: solo título y artista; también da el género real, guardado en catalogo.json) y el nombre; flechas ◀ ▶ giran el disco (animado) para ver más de 5 (Luna lee 15); clic en cartel o renglón = salta (tecla multimedia siguiente n veces). Reggae/ska/dancehall/dub = estilo círculo (provisional). Marca musica_genero_luna_v8.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "mejor vamos hacer esto https://pin.it/3slJDQucr [Player-animation.gif, en Descargas: MOCEAN _ Are_na.gif] pero al darle click que salga algo asi [Image #14 vinilo con portadas, funda con lista y reproductor compacto oscuro]",
+   "tambien": [
+    "esta en descargas el gift"
+   ],
+   "sabe": "Reproductor de Música = tarjeta cuadrada clara (TARJETA_MUSICA 380x320, la tarjeta 320 centrada): portada en disco que asoma desde arriba y gira, centro plateado, barritas, artista, título, rayita de avance, '1 : 15 / 2:26'; al pasar el mouse la portada crece hasta llenar la tarjeta. Clic = panel_lista: papel, medio vinilo con las portadas de lo que viene (numeradas, ◀ ▶ giran), funda con '01 título', reproductor_mini oscuro encima (portada, título, línea de tiempo, anterior-play-siguiente, volumen). Marca musica_genero_luna_v9.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "[Image #15 la tarjeta] solo debe salir el disco girando y enmedio la portada al darle click el disco se hace hacia arriva y saca la lista de canciones y el reproductor con los botones de audio y la linea del tiempo [Image #16 el panel de papel] quitale el fondo a todo",
+   "sabe": "Reproductor de Música = solo un vinilo girando (fn disco) con la portada redonda de etiqueta, sin tarjeta. Clic: el disco sube y se achica (radio 110); abajo, sin fondos y con letras blancas con sombra (con_sombra): la lista (01, portada, título, artista, estilo; clic = saltar; ◀ ▶ a los lados del disco giran) y el reproductor (título · artista, línea de tiempo, anterior-play-siguiente, volumen sin fondo). Marca musica_genero_luna_v10.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "el disco debe estar en gande y a la mitad de la parte de abajo",
+   "sabe": "Cerrado: disco de radio 300 con el centro en la orilla de abajo de la pantalla (solo asoma la mitad de arriba); abierto sube y se achica igual. Brillos del disco en arcos finos. Marca musica_genero_luna_v11.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "no sube del todo el disco solo un poco ya que esta grande en su alrededor deben salir las canciones que siguen",
+   "sabe": "Abierto: el disco (radio 300) sube 110 px; las que siguen salen en arco alrededor (órbita radio+62: portada 70 girada con el arco, número arriba, título abajo; clic = saltar; ◀ ▶ en las puntas giran). Sobre lo negro del disco, arriba de la portada: título, artista, línea de tiempo, anterior-play-siguiente y volumen. Clic en la portada del centro = cerrar. Marca musica_genero_luna_v12.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "que salgan mas canciones a su alrededor del disco",
+   "sabe": "9 canciones visibles en el arco alrededor del disco (paso 0.33 rad, portadas de 64, flechas en ±1.56 rad); Luna lee 25 (fila_musica.CUANTAS). Marca musica_genero_luna_v13.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "pero enmedio pon la cancion que esta y astras de ella las canciones que ya pasaron enfrente las que todabia no salen",
+   "sabe": "Arco alrededor del disco: en medio la que suena; a la izquierda las que ya pasaron, a la derecha las que siguen (recorrido_vinilo lee luna_vinilo.txt que escribe fila_musica.py con anteriores + actual + siguientes). Clic en una anterior = tecla multimedia 'anterior'; en una siguiente = 'siguiente'. Flechas giran hacia cualquier lado (GIRO_VINILO). Marca musica_genero_luna_v15.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "el diseno que hizo esta mal [vinilo de Codex] / la idea esta bien pero la ejecuto mal / el disco tambien esta cortado le dejo un borde / y el relog no esta enmedio",
+   "sabe": "Se queda la idea (medio vinilo a la derecha, próximas arriba, historial abajo, brillo e iconos en el cajón de escritorios). Bien hecho: portada en el CENTRO del disco y girando (centro del disco ENTRA_VINILO=107 px adentro de la orilla para verla entera); el vinilo SIN clip al widget (el widget no llega justo a la orilla y dejaba un borde); título arriba y línea de tiempo/botones/volumen abajo de la portada; historial sin la que suena ni repetidas y con portada del catálogo (ruta_en_catalogo; Luna las baja con fila_musica.portadas_historial); sin portada = mini vinilo; flechas al final del arco; cajón sin fondo, ancho de los escritorios, brillo en un renglón e iconos abajo; reloj centrado en la pantalla (plan_musica, DISCO_MIN=580) con el disco a su derecha y la letra abajo a la izquierda. Parches de Codex con nombre PARCHES_VINILO. Marca musica_genero_luna_v21. La flecha de abajo del arco = EXPAND_LESS girada 180° (expand_more no existe en la fuente: salía un cuadrito). Marca v22.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "reloj",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "pero esta mal puesto esto [título y botones del vinilo corridos a la izquierda de la portada]",
+   "sabe": "Título/artista, línea de tiempo, anterior-play-siguiente y volumen van en la COLUMNA de la portada (mx = cx), arriba y abajo de ella, de ancho 2*(ENTRA_VINILO-10). ENTRA_VINILO=150 para que quepan sin cortarse; DISCO_MIN=620. El volumen abre su barra hacia la derecha sin pasar la orilla. Marca musica_genero_luna_v23.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "reloj",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "tambien las flechar arreglalas",
+   "sabe": "Flechas del arco del vinilo: EXPAND_LESS (expand_more no existe en la fuente) girada hacia donde corre el arco, al final de cada lado (ángulo ±(por_lado+0.85)*paso; giro = a para las que siguen, π+a para las que pasaron). Marca musica_genero_luna_v24.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "reloj",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "la animacion del disco ya no debeser hacia arriva sino salir de la derecha hacia la izquierda",
+   "sabe": "Al abrir (clic en la portada) el vinilo ya no sube: se desliza DESLIZA_VINILO=90 px de la derecha a la izquierda (cx = cx_cerrado - 90*p, cy fijo) y las canciones salen alrededor. Escala cuenta ese recorrido; DISCO_MIN=680 en plan_musica (el reloj se achica un poco). Marca musica_genero_luna_v25.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "reloj",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "pero el disco solo debe asomar la mitad",
+   "sabe": "Cerrado: centro del vinilo EN la orilla derecha (solo asoma la mitad; la portada también se ve a medias), título en la mitad visible. Abierto: se desliza DESLIZA_VINILO=ENTRA_VINILO=150 px a la izquierda y la portada, título y botones se ven enteros. DISCO_MIN vuelve a 620. Marca musica_genero_luna_v26.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "reloj",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "cuando el disco esta oculto no pongas el nombre de la cancion, los colores de cada nota deben ser diferentes solo las leds deben tener difuminado",
+   "sabe": "Disco cerrado: sin título ni artista (salen al abrir, con la opacidad p). Notas: 12 colores DISTINTOS = rueda de color desde el tono del color principal del fondo (do = ese tono, +30° por semitono, viveza ≥0.65, luz 0.42–0.6): color_nota en luna_widgets.rs = luces.notas_del_fondo. Mármol de la pantalla: un solo color, el de la nota que más suena (sin degradado a la segunda). LED: degradado entre las 2 notas más fuertes. Marcas musica_genero_luna_v27 y marmol_notas_fondo_luna_v11.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "reloj",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "agregale mas cosas a la pantalla para tener una experiencia musical mas visual",
+   "sabe": "vinilo_vivo (luna_widgets.rs), alrededor del medio vinilo y en el color de la nota que más suena (color_nota): halo radial que respira con el golpe; anillo de ecualizador con las 48 bandas en espejo (graves a la altura de la portada, más corto con la lista abierta); chispas (8 por golpe, viven 2.4 s, suben flotando; 1 de cada 3 en el color de la 2.ª nota); el disco late 2.5 % con el golpe. Solo mientras suena. Marca musica_genero_luna_v28.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "reloj",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "los colores deben ser los que estan de fondo de pantalla",
+   "sabe": "Después de 'cada nota diferente' la rueda de color sacaba rojos/azules ajenos al fondo. Ahora: nota n = color del fondo n%4 (primary, secondary, tertiary, primary_container; en luces.py los 4 de paleta_fondo.json) en luz [0.34, 0.5, 0.66][n/4], viveza 0.35–0.85: 12 distintos y todos del fondo. Igual en color_nota (Rust) y luces.notas_del_fondo. Marcas musica_genero_luna_v29 y marmol_notas_fondo_luna_v12.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "reloj",
+       "controles"
+      ],
+      "quitar": []
+     }
+    }
+   ]
+  },
+  {
+   "frase": "cada vez que se reprodusca una cancion de donde sea el disco lo pones a la mitad de pantalla, quitas el relog, pones del color del albun o el video de la cancion de fondo de pantalla y el disco lo rodeas como de slime goteando, alrededor del disco pones la letra de la cancion dependiendo del genero, el disco debe palpitar como corazon y al darle click sale rodeado de las canciones pasadas y de las canciones que faltan por pasar y la forma de recorrerlo es con la ruedita del raton y si no se re produce nada dejas el escritorio como esta a horita, las luces las cambias dependiendo las notas musicales",
+   "sabe": "MODO DISCO (music style luna_disco a pantalla completa, encima del visualizer liquido; plan_musica sin luna_reloj). Con música (musica_activa: suena o sonó hace <4 s): disco al centro r=300, latido lub-dub en cada golpe (70 lpm si no hay golpes), slime (anillo grumoso + 9 gotas que se estiran y caen) en el color de la nota, anillo_letra = la línea que se canta alrededor según estilo_de (gigante/repetido/letras/diagonal/circulo/espejo/escalera), halo+ecualizador+chispas; fondo = portada en 12x12 estirada (color del álbum) + mármol con colores del álbum (colores_actuales). Clic en la portada: aro completo, pasadas a la izquierda y las que faltan a la derecha; la ruedita (brazo GirarVinilo en el parche de la rueda de desk.rs, dentro de PARCHES_VINILO) gira el aro. LED: Norbanner escribe luna_paleta_album.txt y luces.paleta_album la usa. El video de la canción NO (solo el color del álbum).",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": [
+       "reloj"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "frase": "mejor si no se escucah ninguna cancion quitas todo menos el disco y abajo pones el relog",
+   "sabe": "Sin música (modo disco): no se dibuja el mármol ni nada más; solo el disco (r=230, 150 px más arriba, clic = play/pausa) y abajo el reloj de Luna (reloj() dentro del reproductor). Borra luna_paleta_album.txt.",
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Música",
+      "poner": [
+       "reproductor",
+       "visualizador",
+       "letra",
+       "controles"
+      ],
+      "quitar": [
+       "reloj"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "frase": "hay algunos errores el fondo de pantalla debe ser del color del albul o el video pero en pantalla completa y las canciones deber rodear todo el disco tambien los botones no funcionan muy bien",
+   "sabe": "Modo disco arreglado: (1) el fondo del álbum se dibuja con image() en un cuadro del lado mayor (cubre; image_fit dejaba franjas). (2) Aro: hasta 16 lugares en la vuelta completa (angulo_aro, centrado entre pasadas y siguientes; con <16 da la vuelta al girar). titulo_real quita «Sin reproducción»; si la que suena no está en luna_vinilo.txt se usa toda la fila. (3) Botones: ui.scroll de la ruedita se registra ANTES de los botones (desk_action_at busca el último hit que contiene el punto y un Scroll encima devolvía None; desk_wheel solo busca Scroll). Video de fondo: no (solo color del álbum).",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "el disco solo dejale el efecto de slime algo asi",
+   "sabe": "Imagen: vinilo negro que se derrite. slime() = 15 chorros del negro del disco (0.05,0.05,0.06) de las 4 a las 8 del reloj, dibujados ANTES del disco (tapa la unión), cuerpo redondeado + punta en bola, respiran y crecen con el golpe, algunos sueltan gota. Se quitaron vinilo_vivo (halo, ecualizador, chispas). Se queda: latido, letra alrededor, fondo del álbum.",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "la linea del tiempo se traba al adelantar o atrasar no se ve fluido, los colores de las led deben ser las mismas que las ondas, falta agregar la letra de lacancion en diferente estilo y ritmo dependiendo el genero y cancion",
+   "sabe": "(1) tiempo_visto: al arrastrar la línea de tiempo se enseña la posición del mouse y, al soltar, el punto pedido corre hasta que la app lo alcanza (<5 s). (2) avisar_ondas escribe la paleta del mármol en luna_color_ondas.txt (ms + 4 colores, 10/s); luces.leer_ondas + leds_de_ondas ([tono, medio, tono, brillo]) la usan en vez del degradado de notas; hay que reiniciar las luces (acción luces). (3) Letra: Arco.pulso (crece con el golpe), la palabra cantada +22 %, rebote/temblor con el golpe; semilla del título da sentido, velocidad, tamaño y latido por canción; sin letra sincronizada da la vuelta título · artista.",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    },
+    {
+     "herramienta": "luces",
+     "args": {
+      "modo": "vivo"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "algo asi me imagino las letras (6 pines de Pinterest: I WAS OUT OF MY MIND, MAKES IT HARD TO BREATHE, RUMBLE, SMASH, YOU, CHN MSCHN CHN)",
+   "sabe": "Tipografía cinética (letra_cinetica + armar_cartel): rap/gigante = bloque justificado con palabras <=3 letras giradas 90° y la más larga en color; pop/escalera = cartel con cada fila de un color del álbum y chicas en otro; rock/letras = 3 trazos que tiemblan 8 cuadros/s + rayones; electrónica/repetido = palabra entre su cola recortada sobre bloque de color, tinta negra; tranquila/circulo = una palabra gigante con brillo y franjas de falla de video; balada/indie = pincel en color del álbum con raya en la palabra cantada. Cada palabra entra grande al cantarse; las que faltan al 13 %; late con el golpe.",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "tambien usa la parte de arriva y abajo",
+   "sabe": "anillo_letra pone cada línea en un lugar distinto: izquierda, arriba, derecha, abajo (el orden empieza según la semilla de la canción); arriba y abajo son cajas anchas (más palabras por fila); la anterior se desvanece 0.45 s en su lugar. La letra se dibuja antes del slime (los chorros caen encima).",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "mejora el diseno del slime se ve muy basico aslo como las ondas con curvas",
+   "sabe": "slime orgánico: orilla de abajo abultada en ondas que se mueven (120 círculos), 13 chorros curvos (camino con vaivén), anchos al nacer y angostos en medio, gota con cuello y bola, gotas que se sueltan; brillos finos: arcos en la orilla, línea por el lado de cada chorro y reflejo en cada gota.",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "el efecto de slime se tiene que ver asi https://mx.pinterest.com/pin/1055460862686142309/",
+   "sabe": "Referencia: líquido negro brillante tipo aceite/vidrio fundido. slime(): orilla abultada con filo de luz; 14 chorros largos y delgados (50-380 px) con filo blanco a la izquierda (tornasol tenue según la altura) y gris a la derecha (círculos de luz más grandes dibujados ANTES del negro), cuello antes de la gota, reflejos internos (línea tenue y hilo brillante), gotas en lágrima con reflejo cuadrado y punto de luz, gotas sueltas. brillo_iridiscente() encima del disco: 6 manchas radiales verde/azul/morado que se mueven en la mitad de abajo. Para ver imágenes de Pinterest sin sesión: widgets.pinterest.com/v3/pidgets/pins/info/?pin_ids=ID.",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "los reflejos deben ser del reflejo que proyecta el efecto de luz",
+   "sabe": "Los brillos del slime no son blancos: reflejan la luz de las ondas. Filo izquierdo = color de la nota más fuerte aclarado 45 %, pasando al de la segunda a lo largo del chorro; filo derecho = segunda nota; más brillo con el golpe. brillo_iridiscente usa colores_actuales (álbum) y la nota fuerte (brillante, l=0.55).",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "el disco sigue teniendo desface de cancion y letra y mejora la calidad del slime, al cambiar cancion pasa por todas las canciones en lugar de saltarla eso provoca que la cancion no coincida con la imagen / lo que me interesa de la letra es que salga justo cuando se escucha",
+   "sabe": "(1) Saltar: Accion::SaltarA(distancia, título, artista) → widgets_accion saltar_apple: busca el renglón en la lista de Apple Music (ListItem 'Pista…' o PlayQueueListView) y hace su DefaultAction 'Hacer doble clic' (sirve minimizada); si no está, teclas multimedia como antes. (2) Letra a tiempo: widgets_accion posicion_apple (lo arranca Norbanner, mutex LunaPosicionAppleMusic) lee LCDScrubber (segundos enteros) cada 0.2 s y anota el instante del cambio en luna_posicion_apple.txt; posicion_apple() en Rust la usa (+80 ms) si está fresca, es de la misma duración y se mueve. Palabras no cantadas con opacidad 0; entran en 0.06 s. (3) Slime: núcleo con un punto cada 1.5 px, filos como trazos finos en la orilla (no círculos de luz que se acumulaban), arcos en las gotas, trazo por el borde de la orilla.",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "siguen los mismos errores (desfase de letra; al cambiar canción pasa por todas)",
+   "sabe": "Probado en vivo: Apple Music NO reproduce una fila de su lista ni de su Fila con Invoke, LegacyIAccessible DoDefaultAction ni Enter por PostMessage (necesita clic real). Aleatorio estaba activado: el orden de la playlist no es el que suena, por eso el aro no coincidía. Arreglo: fila_musica abre el panel Fila (PlayQueueToggleButton, Toggle; sirve minimizada) y lee PlayQueueListView (artista viene 'Artista — Álbum'); saltar_apple calla (VK_VOLUME_MUTE, si no estaba silenciado), aprieta siguiente/anterior y espera a que cambie el título (hasta 1.5 s) antes de la siguiente, hasta llegar; Norbanner (SALTO/saltando) enseña la canción destino y no dibuja letra mientras. posicion_apple lee CurrentValue cada 50 ms (duración y botón cada 1 s).",
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "diseña el apartado de música, el diseño de los subtítulos de las letras quiero que me los hagas con efectos visuales o motion graphics, el tablero de pinterest BKL_Grafics/musica es la idea pero créalos de acuerdo a mi lista de canciones favoritas de apple music",
+   "tambien": [
+    "ponle motion graphics a la letra",
+    "efectos visuales en los subtítulos de las canciones",
+    "actualiza los efectos de la letra con mis canciones favoritas",
+    "puedes cambiar los efectos visuales y reglas que tiene luna sobre el escritorio de musica"
+   ],
+   "atajo": "letra_motion_atajo",
+   "sabe": "luna_letra_motion.rs: 10 efectos, cada uno de un pin del tablero: parpadeo (FLICKERING TEXT, black metal depresivo), repeticion (NO NO NO, industrial/gótico), cinta (What's new, regional/banda), tunel (MOTIONDSGN espiral, psicodelia/ambient), eco (GREIGHT, trap), onda (SLAM, reggae), semitono (Time to shine, funk/soul), cartel (BRAND BY HAND/HARDER, metal/rock), mixta (Until you forget to save, pop latino/trova), glitch (RGB, J-rock/anime). luna/letra_motion.py lee de Apple Music los renglones 'Se agregó a Favoritos' (solo lee), los suma en Datos\\Musica\\favoritas.json y escribe %LOCALAPPDATA%\\Norbanner\\luna_letra_motion.json (canción → efecto + variante; artista → efecto). Las demás canciones: estilo por género → efecto (gigante=eco, repetido=glitch, letras=cartel, diagonal=semitono, circulo=tunel, espejo=parpadeo, escalera=mixta). La vigía relee las Favoritas cada 2 min en Música. Marca musica_genero_luna_v39 / letra_motion_favoritas_v1."
+  },
+  {
+   "frase": "cuando no suena nada de musica conserva el wallpaper que tengo no dejes una pantalla en negro y hay un error con las luces led creo que viene de MSI Center",
+   "tambien": [
+    "sin música se queda la pantalla negra",
+    "las luces led se apagan solas por msi center"
+   ],
+   "atajo": "musica_estilo_atajo",
+   "sabe": "Sin música, liquido() ya no pinta el rectángulo oscuro de pantalla completa (solo si el video de la canción sigue en pantalla, VIDEO_MUSICA): se ve el fondo de Lively con el disco y el reloj encima. Marca musica_genero_luna_v41. LED: Mystic_Light_Service ya estaba deshabilitado, pero LightKeeperService (MSI Center\\Mystic Light) volvía a abrir LEDKeeper2, que escribe al mismo controlador que OpenRGB; el AI Engine de MSI Center ('Intelligent Entertainment', 'Mystic Light:Off') apagaba o pisaba los colores. servicios_opcionales tiene LightKeeperService: Disabled y EXTRA_SERVICIO cierra LEDKeeper2. Atajo msi_luces_atajo (solo LED+MSI) = servicios que sigan corriendo + luces vivo."
+  },
+  {
+   "frase": "msi tiene control de luces y rendimiento quitaselo o vinculalo con luna por ahora las luces tienen dos funciones una con musica y otra sin musica con musica reflejan el color del album o cancion sin musica el color que estoy viendo en pantalla en arcoiris cada led reflejando un color distinto",
+   "tambien": [
+    "quítale a msi center el control del rendimiento",
+    "que las luces con música tomen el color del álbum y sin música la pantalla en arcoíris"
+   ],
+   "atajo": "msi_luces_atajo",
+   "sabe": "MSI no deja vincularse con Luna: Luna apaga MSI_Center_Service (núcleo: AI Engine y User Scenario cambiaban solos rendimiento/ventiladores) y MSI_Case_Service; Luna se queda con rendimiento automático y FanControl; True Color y Game Highlights siguen. LED (luces.efecto_vivo): ya no depende del escritorio Música sino de hay_musica (luna_posicion_apple.json fresco, o canción + sonido). Con música: paleta_album (Norbanner, en Música) o paleta_portada (portada del catálogo, otros escritorios). Sin música: arcoiris(pantalla, 12) = los colores de la pantalla unidos por la rueda de color, cada LED un tono distinto (ventiladores cada_led)."
+  },
+  {
+   "frase": "es generar 1 efecto de motion graphics por cancion o sea hacer 63 ediciones como unravel o como joaquin sabina que este interactuando la letra con los efectos de motion graphics, dejar las ondas y el estilo de las letras como estaban para canciones que no esten en mis favoritos",
+   "tambien": [
+    "sin norbanner lo tienes que crear tu por tu cuenta luego lo pones forzado en norbanner",
+    "investiga la atmosfera de la cancion y pon el edit ya preestablecido para que luna solo ponga la cancion de fondo",
+    "que el disco interactue con los edits",
+    "saca las letras de otro lado"
+   ],
+   "atajo": "letra_motion_atajo",
+   "sabe": "Un edit YA RENDERIZADO por favorita (luna/ediciones): recetas.py = 63 recetas a mano con su atmósfera investigada (paleta, fuente, composición, entrada, capas); letras.py = lrclib y si no NetEase (cloudsearch/pc + song/lyric, nombre exacto); render.py = PIL+numpy a 1920x1080 30 fps -> ffmpeg h264_nvenc en Datos\\Musica\\Ediciones\\Artista - Título.mp4 + .json de golpes; deja hueco al disco (radio 300 al centro). letra_motion.publicar escribe {ediciones} en luna_letra_motion.json; Norbanner (video_musica) lo pone de fondo sincronizado, sin oscurecer ni ondas ni letra encima (edit_sonando), y el disco tiembla y se enciende con el color del edit en cada golpe (luna_letra_motion::reaccion). Favorita nueva: recetas.generica por género + render en segundo plano. No favoritas: ondas y letra de siempre. Marca MUSICA2 v42."
+  },
+  {
+   "frase": "pon el escritorio de juegos",
+   "tambien": [
+    "pon el escritorio de juego",
+    "cambia al escritorio de juegos",
+    "escritorio para jugar"
+   ],
+   "plan": [
+    {
+     "herramienta": "escritorio",
+     "args": {
+      "nombre": "Juego"
+     }
+    }
+   ],
+   "sabe": "windows._pide_escritorio acepta el nombre del escritorio en singular o plural (juegos -> Juego); antes de 2026-12-18 'juegos' no coincidía y el 9B recibía todo el catálogo y se pasaba de contexto."
+  },
+  {
+   "frase": "voy a estar en stream dile a luna q aga un test de stream y de juegos en general",
+   "tambien": [
+    "haz un test de stream",
+    "prueba el directo",
+    "revisa que todo esté bien para el stream"
+   ],
+   "sabe": "luna/prueba_stream.py, sin el 9B (antes proponía cambiar plan de energía y ventiladores en vez de probar): SOLO LEE. Red (cable/wifi, latencia/variación/pérdida), bitrate de OBS vs subida (máx ~75 %), codificador (NVENC), salida, escena al aire y captura de juego, avisos de red de OBS, audios silenciados en la escena, temperaturas/uso/RAM, modo juego de la vigía y plan de energía. FPS reales: «mide fps» con el juego abierto."
+  },
+  {
+   "frase": "termine el stream dime los resultados",
+   "tambien": [
+    "como me fue en el stream",
+    "resultados del directo"
+   ],
+   "sabe": "prueba_stream.resultados: del último log de OBS saca inicio/fin, cuadros enviados y perdidos por red, render y codificación, y reconexiones; con las muestras de la vigía de ese rato da CPU/GPU/RAM. Menos de 0.5 % perdido = excelente. Primer directo medido (18/12, 3 h 52 min): 0.07 % red, 0.01 % render, 0.02 % codificación, 0 reconexiones."
+  },
+  {
+   "frase": "que use audio y videos para ver que tan desfasado esta la letra y ver que botones o luces no salen o se traban",
+   "tambien": [
+    "cambiemos al escritorio de muscia y hay que testearlo",
+    "vamos a testearlo hasta que diga que pares, pondre canciones y movere cosas como un usuario normal",
+    "esto ya debe estar contemplado para que lo revises",
+    "haz un test del escritorio de musica",
+    "resultados del test de musica",
+    "para el test de musica"
+   ],
+   "sabe": "luna/prueba_musica.py, sin el 9B (antes el verificador rechazaba todo plan: 'tu plan no cambia nada'). SOLO LEE, en segundo plano hasta 90 min o 'para el test de música' (parar.txt): video de la pantalla a ~20 cuadros/s, pico del audio de Windows a 100/s, reloj de la letra (luna_posicion_apple.json), clics, LED por el SDK de OpenRGB (solo lectura) y salud de Norbanner/Lively/Apple Music. Mide: reloj vs audio en pausas/arranques; letra vs pantalla (cada renglón de lrclib/NetEase contra el cambio brusco del video más cercano, mediana = desfase); pantalla o disco quietos con música; clics sin respuesta cerca del clic; LED fijos o apagados con música. Informe cada minuto en Datos\\Pruebas\\Musica\\<fecha>\\informe.txt + clips .mp4 de cada problema. El usuario NO tiene que avisar la hora de los fallos: Luna los detecta sola."
+  },
+  {
+   "frase": "corrige todo y revisa clip por clip y lo de las letras dale sensores a norbanner para que escuche la letra de la cancion y la que le sigue para disminuir el desfase las primeras canciones seran desfasadas pero al pasar el tiempo norbanner aprendera a poner las letras justo donde van",
+   "tambien": [
+    "que norbanner escuche la voz para sincronizar la letra",
+    "que la letra aprenda donde va",
+    "el disco se queda con la portada de la cancion anterior"
+   ],
+   "plan": [
+    {
+     "herramienta": "actualizar_norbanner",
+     "args": {
+      "version": "actual"
+     }
+    }
+   ],
+   "sabe": "Oído de la letra: luna_notas.rs (oir_voz) anota cada entrada de voz (flujo espectral 250–3500 Hz sobre su promedio ×1.8, cada ≥180 ms) en luna_voz.txt; luna_widgets::exportar_letra escribe los renglones que usa en luna_letra_actual.json; luna/letra_oido.py (hilo de la vigía en Música, cada 2 s) pasa las entradas a tiempo de canción con luna_posicion_apple.json y, por renglón ya pasado, toma la entrada más fuerte y cercana (±0.8 s) a lo esperado: aprende por renglón (promedio que se afina, ruido >0.6 s fuera tras 2 escuchas), por canción (mediana: corrige también los renglones que siguen) y una base para canciones nuevas (mediana de ≥3). luna_letra_aprendida.json -> posicion_de_letra (corregir_ms: estira el tiempo entre renglones). Memoria en %LOCALAPPDATA%\\Luna\\letra_oido.json. Portada: Apple Music avisa el título antes que la imagen; ahora va primero la portada del catálogo de Luna y la de Windows solo si no es la misma imagen de la canción anterior. Marca musica_genero_luna_v43."
+  },
+  {
+   "frase": "agregale la gpu y los distintos tipos de discos, agrega el widget de iconos del sistema y el chat de luna para pedirle test",
+   "atajo": "pedido_exacto",
+   "tambien": [
+    "en el escritorio de juego pon el widget de sistema de luna, los iconos del sistema y el chat",
+    "pon el chat de luna en el escritorio de juego"
+   ],
+   "plan": [
+    {
+     "herramienta": "widgets_luna",
+     "args": {
+      "escritorio": "Juego",
+      "poner": [
+       "sistema",
+       "controles",
+       "chat"
+      ],
+      "quitar": [
+       "sistema_norbanner"
+      ]
+     }
+    }
+   ],
+   "sabe": "2026-12-18, con captura del widget de barras CPU/Memoria/Disco de Norbanner (kind system) en el escritorio Juego: se cambia por el de Luna (sistema: CPU, GPU, RAM, VRAM, ventiladores y cada disco con su tipo NVMe/SSD/HDD/USB de widgets_datos.tipos_por_letra), se agregan controles (brillo, sonido y la pestaña de iconos del sistema) y chat. El chat hace los tests sin el 9B (prueba_stream.atajo): test de stream y juegos, revisar YouTube, resultados del directo."
+  },
+  {
+   "frase": "arregla el error de que hay iconos que no tienen imagen",
+   "tambien": [
+    "los iconos del sistema salen en blanco",
+    "hay iconos de la bandeja sin imagen"
+   ],
+   "sabe": "2026-12-18: en luna_control los iconos de la bandeja usaban primero el icono del .exe; Ollama (ollama app.exe), MSI Center (DCv2.exe) y WhatsApp (WhatsApp.Root.exe) no traen icono en el .exe y Windows daba el genérico (cuadro blanco/azul). luna_widgets.rs ahora usa primero app.icon = IconSnapshot de HKCU\\Control Panel\\NotifyIconSettings (la foto real del icono de la bandeja) y el del .exe solo si falta. Se aplica recompilando: actualizar_norbanner version actual. En el mismo cambio: la columna del nombre de los discos mide lo que mide el nombre más largo ('C: NVMe' ya no sale 'C:...')."
+  },
+  {
+   "frase": "deve guardar mas muestras para un resultado exacto",
+   "tambien": [
+    "guarda mas muestras en el stream",
+    "mide mas seguido cuando juego"
+   ],
+   "sabe": "La vigía guardaba 1 muestra cada sensores.muestreo_min (15 min): 16 en un directo de 4 h. Desde 2026-12-18, con juego u OBS abiertos guarda una cada sensores.muestreo_juego_s (15 s, ~240 por hora) y los procesos pesados cada 5 min; fuera del juego sigue cada 15 min. prueba_stream.resultados usa esas muestras."
+  },
+  {
+   "frase": "debe revisar el stream de YT",
+   "tambien": [
+    "revisa el stream de youtube",
+    "checa el directo en youtube"
+   ],
+   "sabe": "prueba_stream.revisar_youtube: con el canal guardado (youtube_canal.txt en la carpeta de sensores; se guarda al decir @canal o pegar un link) abre youtube.com/<canal>/live, saca el ID del directo y con medir_stream_minecraft._youtube ve si está en directo, la calidad/fps que YouTube ofrece contra lo que manda OBS y si el video y el audio cargan. El test de stream lo incluye solo cuando OBS está al aire. OBS transmite con clave (sin cuenta conectada), así que el ID no está en sus registros."
+  },
+  {
+   "frase": "en modo juego las luces led deben estar deacuerdo a lo que estoy viendo en pantalla",
+   "tambien": [
+    "luces como la pantalla cuando juego",
+    "ambilight en los juegos"
+   ],
+   "sabe": "luces.efecto_vivo: mientras vigia_estado.json dice juego (juego u OBS), las LED copian 4 franjas de la pantalla de izquierda a derecha (luces.franjas), en su lugar (sin girar), transición 0.25 s, brillo fijo sin pulso ni destello, aunque suene música. luces_pulso.json origen 'pantalla juego'. Al salir del modo juego vuelve a álbum/arcoíris. Pantalla completa exclusiva puede capturarse negra: usar ventana sin bordes."
+  },
+  {
+   "frase": "se trabo el escritorio dile a luna que lo repare",
+   "tambien": [
+    "se trabo el escritorio",
+    "el menu se quedo pegado",
+    "norbanner no responde",
+    "esos problemas luna debe detectarlos"
+   ],
+   "plan": [
+    {
+     "herramienta": "reparar",
+     "args": {
+      "problemas": [
+       "dialogo_trabado"
+      ]
+     }
+    }
+   ],
+   "sabe": "2026-12-18: Roblox se actualizó (movió RobloxPlayerBeta.exe) y Windows abrió desde Norbanner el aviso «Problema con el acceso directo ¿Desea eliminar el acceso directo?»; mientras no se contesta, el menú de Norbanner queda pegado. reparar.dialogos_trabados (avisos #32770 de norbanner.exe con ≤3 botones) -> clave dialogo_trabado; se cierra con No (nunca Sí). La vigía lo hace sola cada vuelta, también jugando, si lleva 30 s sin contestar (vigia.dialogo_gracia_s) y lo anota en la bitácora."
+  },
+  {
+   "frase": "haz un test profundo del entorno de luna",
+   "tambien": [
+    "testeo profundo de todo el entorno de luna",
+    "test profundo",
+    "resultados del test profundo",
+    "para el test profundo"
+   ],
+   "sabe": "luna/prueba_entorno.py, sin el 9B. SOLO LEE, unos 75 s o «para el test profundo». Mide video de la pantalla (cuadros/s, ms de captura, trabas), audio de las bocinas, cambios de LED, sensores, red, discos, Ollama, Norbanner (barra, escritorio, widgets, luna_sistema.json y los demás archivos que dibuja, guardia, Lively/mpv), si un juego abierto entra en modo juego, el reloj de la música y si el chat reconoce las frases de test. Informe en Datos\\Pruebas\\Entorno\\<fecha>\\informe.txt y captura.mp4."
+  },
+  {
+   "frase": "haz un test de los escritorios en especial del area de musica",
+   "tambien": [
+    "test de los escritorios",
+    "test del area de musica",
+    "resultados del test de los escritorios"
+   ],
+   "sabe": "luna/prueba_escritorios.py, sin el 9B. SOLO LEE, unos 20 s. Revisa los escritorios guardados Música, Juego, Home y Limpio, y en Música el visualizador líquido, el disco, la letra por género, los controles y los archivos luna_* de la música. Mide pantalla y audio del escritorio que está puesto. No cambia de escritorio. Informe en Datos\\Pruebas\\Escritorios\\<fecha>\\informe.txt."
+  },
+  {
+   "frase": "a hora los edits que creaste me gustan pero usa imagnenes recortadas crea colash as que el disco sea transparente o interactue con el edit las canciones en japones o chino son op de anime asi que a esos agregales mas cosas del anime y crea mas edits son 485 canciones",
+   "tambien": [
+    "usa imagenes recortadas crea collage",
+    "el disco sea transparente",
+    "a las op de anime agregales mas cosas del anime",
+    "crea mas edits"
+   ],
+   "atajo": "letra_motion_atajo",
+   "sabe": "Los edits nuevos llevan collage de recortes de la portada (capa collage). El disco de Norbanner queda translúcido. Las plantillas de anime, j-pop, opening, japonés y chino suman papel y rayos. Luna lee las Favoritas y renderiza los edits que falten. La biblioteca completa de 485 canciones solo entra cuando Apple Music la deja leer; hoy la lista guardada son las Favoritas."
+  },
+  {
+   "frase": "el escritorio de juego es el de stream tambien esta disenado solo para testear juego y obs juntos o separados la prioridad de este escritorio son esas dos cosas, la musica y el diseno lo hace claude con ayuda de codex, en la parte superior de la pantalla al darle mas me deben salir las opciones de escritorios que tengo en este caso solo Juegos y Musica, el escritorio limpio esta pensado para cuando la pc no tiene actividad mostrar ese escritorio como un modo suspendido",
+   "tambien": [
+    "el escritorio de juego tambien es el de stream",
+    "en el panel de arriba solo juegos y musica",
+    "el escritorio limpio es cuando la pc no tiene actividad"
+   ],
+   "sabe": "El escritorio Juego es también el de stream: sirve para probar el juego y OBS juntos o por separado, y esas dos cosas tienen prioridad. Si hay juego u OBS, la vigía pone Juego. Si no, y suena música, pone Música. El diseño de Música lo hacen Claude y Codex; Luna no lo rediseña. Arriba, al abrir el panel de escritorios, solo salen Juegos y Música. Limpio no se elige ahí: la vigía lo pone cuando no hay juego, ni OBS, ni música, y no hay teclado ni mouse durante 3 minutos, como modo suspendido. Al volver la actividad, regresa el escritorio que estaba."
+  },
+  {
+   "frase": "tambien configura las luces led en el escritorio limpio deben apgarce ya que limpio es para reducir el uso de energia asi que apaga todo asta que se vea actividad por parte del usuario solo deja el wallpaper animado, en juego las leds deben mostrar lo que estoy viendo en pantalla y en musica las notas ya esta configurado eso en musica",
+   "tambien": [
+    "apaga las luces en el escritorio limpio",
+    "en juego las luces siguen la pantalla",
+    "en limpio deja solo el wallpaper"
+   ],
+   "sabe": "En Limpio las LED se apagan y no se captura la pantalla; también se pausa el acomodo de widgets, el género y la revisión de Norbanner. Queda el wallpaper animado. Al haber actividad, las luces vuelven solas. En el escritorio Juego las LED copian la pantalla de izquierda a derecha, igual que en modo juego u OBS. En Música las LED siguen las notas, como ya estaba."
+  },
+  {
+   "frase": "el escritoriuo de limpio debe de apagar todo lo que consuma energia o luz el estado de la pc debe ser totalmente bajo en todos los aspectos y verifica que funcione, tambien el teclado tiene luces led luna tiene sensores para detectarlo y descargar sus drivers ayudale a corregir ese error",
+   "tambien": [
+    "el escritorio limpio debe apagar todo lo que consuma energia o luz",
+    "descarga los drivers del teclado",
+    "el teclado tiene luces led"
+   ],
+   "sabe": "En Limpio la vigía apaga las LED de la placa, pone el plan Economizador, los ventiladores en silencio, Norbanner en equilibrado y baja el brillo de la pantalla. No apaga la pantalla: el wallpaper animado se queda. Al volver la actividad, regresa el plan, los ventiladores, el brillo y el escritorio de antes. El teclado VGN Neon75 (3151:502D) lo detecta perifericos.py. Su driver es V HUB: Luna lo baja del catálogo oficial https://www.vgnlab.com.cn/api/drive/sites, comprueba la firma Fuzhou Geek Yanxuan Technology Co., Ltd. y abre el instalador. Las luces del teclado no las ve OpenRGB; se controlan con V HUB."
+  },
+  {
+   "frase": "luna debe bajar ese instalador y configurarlo sola",
+   "tambien": [
+    "baja el instalador del teclado y configuralo",
+    "configura el driver del teclado"
+   ],
+   "sabe": "perifericos.bajar_y_configurar baja V HUB del catálogo oficial, comprueba la firma e instala en silencio con /S si falta. Luego vhub_teclado.configurar lee el Neon75 HE (3151:502D) por el informe de característica del driver y comprueba modo, brillo y luces. En Limpio la vigía apaga esas luces y al salir las deja como estaban."
+  }
+ ]
+}

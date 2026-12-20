@@ -1,0 +1,10 @@
+/Datos/
+/Modelos/
+/Programas/
+/Fuentes/
+/Respaldos/
+**/__pycache__/
+**/.pytest_cache/
+/Sistema/.venv*/
+*.py[cod]
+.env

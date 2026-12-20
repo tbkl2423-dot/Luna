@@ -1,0 +1,88 @@
+# Luna
+
+Luna hace tres cosas en esta PC (Windows 11, RTX 4060 Ti 8 GB, Ryzen 7 5800X, 16 GB), y nada más:
+
+| Dominio | Qué hace | Ejemplos |
+|---|---|---|
+| **DIAGNOSTICAR** | Sensores en vivo, por qué va lenta, uso de RAM/GPU, Visor de eventos, minidumps, SMART, drivers y riesgo de actualizar | `luna diagnostica mi pc`, `luna sensores`, `luna revisa mis drivers`, `luna por qué va lenta` |
+| **OPTIMIZAR** | Catálogo cerrado de ajustes de Windows, servicios e inicio, prioridades, perfiles, juegos (FPS, perfiles por juego, DLSS/FSR, nitidez, baja latencia, modo juego automático) y OBS | `luna optimizar`, `luna perfil jugar`, `luna calibra fortnite para competitivo`, `luna configura obs` |
+| **DISEÑAR** | Escritorio, barra de tareas, panel de tarjetas, temas, widgets, replicar un diseño | `luna pon la barra de tareas transparente`, `luna replicar-diseno <imagen>` |
+
+Lo demás recibe un "no sé" y Luna no actúa. La lista completa de comandos sale con `luna ayuda` y está en [MANUAL.md](MANUAL.md).
+
+## Las cinco reglas
+
+1. **Catálogo cerrado.** Luna solo aplica herramientas y valores que ya están programados y probados. Cada dominio ve únicamente su propio tool set. Nunca escribe comandos de shell.
+2. **Medir, no opinar.** Cada cambio tiene un antes y un después medidos: sensores de la Vigía, FPS, fotogramas perdidos de OBS. Si empeora, se dice y se revierte.
+3. **Siempre reversible.** Antes de cada cambio hay un respaldo, y el valor anterior queda en la bitácora (`luna bitacora`). Ejemplos: `luna obs revertir`, `luna perfil normal` y la herramienta `deshacer`.
+4. **Verificador estricto.** Primero el código valida el plan: catálogo, esquema JSON/INI y rangos. Después lo revisa el verificador. Al final confirmas tú con s/N, acción por acción. Si algo falla, no se aplica nada.
+5. **Decir "no sé".** Fuera de los tres dominios, o cuando los datos no alcanzan, Luna lo dice y no inventa.
+
+## Cómo funciona
+
+```
+petición → respuesta directa en código (sensores, salud, OBS, red)
+         → router en CÓDIGO (dominios.py) → diagnostico | optimizacion | diseno | "no sé"
+         → agente del dominio (su tool set) → validación en código → verificador → tú: s/N
+```
+
+- **Modelos locales (Ollama), configurables en `config.json → agentes`:**
+  - Principal: `qwen3.5:9b` en la GPU.
+  - Respaldo fuerte: `gemma4:12b-luna-cpu` en el procesador, para el último intento. No compite por los 8 GB de VRAM.
+  - Visión: `gemma4:e4b`, solo para replicar diseños.
+  - Nunca hay dos modelos en la VRAM a la vez.
+- **Proveedores externos opcionales:** Codex, Claude Code y Grok Build (`luna equipo usar <dominio> <proveedor>`).
+  - Si fallan, Luna sigue con el modelo local.
+  - Nunca reciben la memoria.
+  - Lo que propongan pasa por el mismo catálogo, el mismo verificador y la misma confirmación s/N.
+- **Vigía 24/7:** solo código, prioridad mínima.
+  - Activa el modo juego o stream automático.
+  - Guarda muestras de sensores, los procesos más pesados y eventos: programas abiertos, modo juego, cierres inesperados.
+  - Esas muestras son la línea base para medir antes y después.
+  - Rotación: `rastreo.dias_historial` para la base de datos y `rastreo.log_max_kb`/`log_copias` para el log.
+- **Memoria compartida:** Mem0 + Qdrant en `E:\Luna\Datos\Memoria`, todo local.
+  - `luna memoria importar` lee en modo solo lectura los historiales locales de Codex, Claude Code y Grok Build.
+  - Quita credenciales, correos y contenido interno.
+  - Extrae hechos cortos y el verificador revisa cada uno antes de guardarlo.
+
+## Instalación
+
+```powershell
+cd E:\Luna\Sistema
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest tests -q        # 272 pruebas, sin Ollama
+```
+
+- El lanzador `C:\Users\ERJM2\.local\bin\luna.cmd` ejecuta `.venv\Scripts\python.exe -m luna`.
+- `luna lee` y `luna investiga` usan un entorno aparte, `.venv-extras`, con Docling y Crawl4AI.
+- `luna automaticos instalar` registra las tareas: Vigía, Informe, Optimizar, SMART y Sensores CPU.
+
+## Extender Luna sin tocar código (catálogos)
+
+Todo lo que Luna puede hacer está en datos. Para agregar algo, se agrega una entrada con el mismo formato que las existentes. Las pruebas validan esquema y rangos.
+
+| Catálogo | Dónde | Qué contiene |
+|---|---|---|
+| Herramientas por dominio | `luna/herramientas/__init__.py → DOMINIO` | Optimización: telemetria, servicios, ajustes_juego, quitar_inicio, quitar_apps, plan_energia, modo_juego, deshacer. Diseño: editar_panel, bordes, barra, diseno, tema, reparar, instalar_programa, instalar_skin, deshacer, reaplicar_todo |
+| Ajustes de Windows para jugar | `config.json → windows.ajustes_juego.catalogo` | modo_juego_windows, sin_grabacion_xbox, gpu_hags, prioridad_juegos, raton_sin_aceleracion, sin_apps_segundo_plano, sin_sugerencias, inicio_sin_retraso, sin_limite_energia, telemetria, servicios_innecesarios, agrupar_svchost. Excluidos a propósito: Defender, mitigaciones Spectre/Meltdown, UAC, Windows Update, VBS/HVCI y firewall |
+| Perfiles de Windows | `config.json → perfiles` | jugar, normal, optimizacion_unica, escritorio_limpio |
+| Perfiles de OBS | `luna/obs.py → CATALOGO`, o `config.json → obs.catalogo` para reemplazarlo | Stream: 1080p60 a 9000/8000/6000, 936p60 a 6000, 720p60 a 4500, 720p30 a 3000/2000. Grabación: AV1 CQ18, AV1 CQ20, H.264 CQ20, H.264 CQ23 ligero. Se elige el mejor que cabe en la subida y el disco medidos |
+| Widgets y tarjetas del panel | `luna/herramientas/diseno.py → TIPOS, TARJETAS, DATOS, FORMAS` | Tipos: reloj, cpu, ram, disco, clima, texto, pendientes, habitos, dock, panel. Tarjetas hechas: hora, ajustes, sistema. Formas: numero, barra… |
+| Perfiles por juego | `luna/optimizar_juego.py`, `optimizar_roblox.py`, `optimizar_minecraft.py` | Valores probados por juego (Fortnite, Roblox, Minecraft Java) |
+| Acciones de un clic | `config.json → acciones` | respaldo, perfil_juego |
+| Palabras del router | `luna/dominios.py → PALABRAS` | Una expresión regular por palabra que manda a cada dominio |
+| Temas de investigación | `luna/dominios.py → TEMA_TECNICO` | Solo drivers, hardware y configuración |
+
+## Carpetas de datos
+
+| Carpeta | Contenido |
+|---|---|
+| `E:\Luna\Datos\Sensores` | `sensores.db` (muestras, procesos pesados, eventos), `vigia.log` y archivos del panel |
+| `E:\Luna\Datos\Memoria` | Memoria compartida (`.md`) y `vectores\` (Qdrant y el estado de importación) |
+| `config\windows` | Bitácora (`bitacora.jsonl`), historial de lo aplicado y diseño actual |
+| `%APPDATA%\obs-studio\misistema-respaldo-*` | Respaldos de los perfiles de OBS antes de cada cambio |
+
+Los nombres `MiSistema` en las skins de Rainmeter (`MiSistema\<id>`), en la carpeta de tareas `\MiSistema\` y en los perfiles de OBS (`MiSistema_Stream`/`MiSistema_Grabar`) se conservaron a propósito. Así lo ya instalado no queda huérfano.
+
+Más detalle: [MANUAL.md](MANUAL.md) (uso), [ESPECIFICACION.md](ESPECIFICACION.md) (diseño y reglas) y [CHANGELOG.md](CHANGELOG.md) (qué cambió respecto a MiSistema).

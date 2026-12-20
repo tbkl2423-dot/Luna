@@ -1,0 +1,887 @@
+{
+  "ollama_url": "http://localhost:11434",
+  "max_intentos": 3,
+  "timeout_cpu_s": 600,
+  "memoria": {
+    "carpeta": "{luna}\\Datos\\Memoria",
+    "max_caracteres": 3000,
+    "resultados": 8,
+    "similitud_minima": 0.45,
+    "similitud_duplicado": 0.9,
+    "modelo_llm": "qwen3.5:9b",
+    "embeddings": "bge-m3-cpu",
+    "nota": "Mem0 local: indexa los .md (la memoria que comparten Claude, Cursor, etc.) en vectores/ y aprende de conversaciones de los agentes con 'aprender'. embeddings = bge-m3 forzado a CPU (Modelfile con num_gpu 0): no usa VRAM."
+  },
+  "investigaciones": {
+    "max_paginas": 3,
+    "segundos_por_turno": 300,
+    "max_llamadas_ollama": 4,
+    "cache_condicional": true
+  },
+  "internet": {
+    "activo": true,
+    "extractor": "crawl4ai",
+    "region": "mx-es",
+    "max_resultados": 5,
+    "max_caracteres_por_resultado": 250,
+    "timeout_s": 10
+  },
+  "asistente": {
+    "carpeta": "{luna}\\Datos\\Asistente",
+    "nota": "Hábitos, pendientes y recordatorios (asistente.db) + textos del widget. Solo local, fuera de la memoria compartida para que ningún otro agente los saque sin que lo pidas."
+  },
+  "vision": {
+    "modelo": "gemma4:e4b",
+    "nota": "Modelo de visión local para replicar-diseno (se carga por turno y se descarga al terminar). Alternativa más fuerte que también cabe en 8 GB: qwen2.5vl:7b.",
+    "modelo_detalle": "qwen3.5:9b",
+    "nota_detalle": "Para identificar íconos recortados (dock): gemma4:e4b confundía la casita; qwen3.5:9b acertó los 3 (2026-12-07)."
+  },
+  "windows": {
+    "nota": "Herramientas del diseñador. Todo lo aplicado se guarda en carpeta_config (diseno.json + historial.json): la receta para dejar igual un Windows reinstalado.",
+    "carpeta_config": "{luna}\\Datos\\Windows",
+    "programas": {
+      "rainmeter": {
+        "repo": "rainmeter/rainmeter",
+        "archivo": "Rainmeter-[\\d.]+\\.exe",
+        "exe": "C:\\Program Files\\Rainmeter\\Rainmeter.exe"
+      },
+      "translucenttb": {
+        "repo": "TranslucentTB/TranslucentTB",
+        "archivo": "TranslucentTB-portable-x64\\.zip",
+        "carpeta": "%LOCALAPPDATA%\\Programs\\TranslucentTB",
+        "exe": "%LOCALAPPDATA%\\Programs\\TranslucentTB\\**\\TranslucentTB.exe"
+      },
+      "windhawk": {
+        "repo": "ramensoftware/windhawk",
+        "archivo": "windhawk_setup\\.exe",
+        "beta": true,
+        "nota": "beta = 2.0, la primera con windhawk-cli (instalar mods y cambiar ajustes sin la interfaz).",
+        "exe": "C:\\Program Files\\Windhawk\\windhawk.exe"
+      },
+      "librehardwaremonitor": {
+        "repo": "LibreHardwareMonitor/LibreHardwareMonitor",
+        "archivo": "LibreHardwareMonitor\\.zip",
+        "carpeta": "{luna}\\Programas\\LibreHardwareMonitor",
+        "exe": "{luna}\\Programas\\LibreHardwareMonitor\\**\\LibreHardwareMonitor.exe",
+        "nota": "Temperatura del CPU (Ryzen no la da a Windows sin driver). Desde la 0.9.5 usa PawnIO (firmado), no WinRing0. Sin servidor web (escucharía en toda la red): escribe un CSV cada 10 s que lee sensores.py."
+      },
+      "lively": {
+        "repo": "lively-community/lively",
+        "archivo": "lively_setup_x86_full_v\\d+\\.exe",
+        "exe": "%LOCALAPPDATA%\\Programs\\Lively Wallpaper\\Lively.exe",
+        "nota": "Fondos de pantalla de video (2026-12-15). Norbanner no reproduce videos: con desktop.wallpaper=false deja ver el de Lively y toma los colores de la pantalla."
+      },
+      "windhawk_cli": {
+        "exe": "C:\\Program Files\\Windhawk\\**\\windhawk-cli.exe"
+      }
+    },
+    "windhawk_mods_permitidos": {
+      "windows-11-taskbar-styler": "Estilos de la barra (XAML): p. ej. esconder la bandeja/reloj de Windows (SystemTray.SystemTrayFrame Visibility=Collapsed) cuando el dock trae los suyos",
+      "windows-11-start-menu-styler": "Estilos del menú Inicio: p. ej. quitar Recomendaciones (Grid#TopLevelSuggestionsRoot Visibility=Collapsed) y achicarlo (Grid#MainMenu Width=...). Menú Inicio translúcido/glass: ajuste theme=TranslucentStartMenu (otros glass: WindowGlass, TintedGlass, FrostyGlass, LiquidGlass2); se suma a los controlStyles que ya tenga, no los quites",
+      "translucent-windows": "Efecto glass en TODAS las ventanas Win32 y sus menús (no afecta apps WinUI/UWP ni Chrome/Electron). Ajustes: BackgroundEffects.type = none|acrylicblur|acrylicsystem|mica|mica_tabbed; BackgroundEffects.AccentBlurBehind = color ARGB sin # (p. ej. 500E1F1A) para acrylicblur; FlyoutsEffects = true|false (menús y tooltips translúcidos)",
+      "windows-11-file-explorer-styler": "Explorador de archivos translúcido: ajuste theme=Translucent Explorer11 (otros: WindowGlass, TintedGlass, LiquidGlass, MicaBar); backgroundTranslucentEffect = acrylic|acrylicblur|mica|micaAlt",
+      "windows-11-notification-center-styler": "Estilos de ajustes rápidos, notificaciones y calendario (Grid#ControlCenterRegion, Grid#NotificationCenterGrid, Grid#CalendarCenterGrid; themeResourceVariables para el color de acento)",
+      "taskbar-icon-size": "Tamaño de la barra, de sus íconos y de los cuadros de cada app (TaskbarHeight, IconSize, TaskbarButtonWidth)",
+      "taskbar-clock-customization": "Reloj de la barra (formato, segundos, texto extra)",
+      "taskbar-labels": "Etiquetas de texto junto a los íconos de la barra",
+      "taskbar-vertical": "Barra de tareas vertical: la barra real de Windows a la izquierda o a la derecha (taskbarLocation left|right, TaskbarWidth px)",
+      "shell-flyout-positions": "Posición nativa (sin salto) de ajustes rápidos, notificaciones e Inicio: notificationCenter/actionCenter.horizontalAlignment right|left|center"
+    },
+    "telemetria": {
+      "registro": [
+        {
+          "ruta": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "nombre": "AllowTelemetry",
+          "valor": 0,
+          "tipo": "DWord"
+        },
+        {
+          "ruta": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "nombre": "DoNotShowFeedbackNotifications",
+          "valor": 1,
+          "tipo": "DWord"
+        },
+        {
+          "ruta": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+          "nombre": "PublishUserActivities",
+          "valor": 0,
+          "tipo": "DWord"
+        },
+        {
+          "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo",
+          "nombre": "Enabled",
+          "valor": 0,
+          "tipo": "DWord"
+        },
+        {
+          "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy",
+          "nombre": "TailoredExperiencesWithDiagnosticDataEnabled",
+          "valor": 0,
+          "tipo": "DWord"
+        }
+      ],
+      "servicios": {
+        "DiagTrack": "Disabled",
+        "dmwappushservice": "Disabled"
+      }
+    },
+    "servicios_opcionales": {
+      "MapsBroker": "Disabled",
+      "RetailDemo": "Disabled",
+      "Fax": "Disabled",
+      "WerSvc": "Manual",
+      "lfsvc": "Manual",
+      "WbioSrvc": "Manual",
+      "Mystic_Light_Service": "Disabled",
+      "LightKeeperService": "Disabled",
+      "MSI_Center_Service": "Disabled",
+      "MSI_Case_Service": "Disabled"
+    },
+    "apps_quitables": {
+      "Microsoft.ZuneVideo": "Películas y TV",
+      "Microsoft.ZuneMusic": "Reproductor multimedia",
+      "Microsoft.Windows.DevHome": "Dev Home (Microsoft lo retiró)",
+      "Microsoft.BingNews": "Noticias",
+      "Microsoft.BingWeather": "El tiempo",
+      "Microsoft.GetHelp": "Obtener ayuda",
+      "Microsoft.MicrosoftSolitaireCollection": "Solitario",
+      "Clipchamp.Clipchamp": "Clipchamp",
+      "Microsoft.WindowsFeedbackHub": "Centro de opiniones",
+      "MicrosoftCorporationII.QuickAssist": "Asistencia rápida"
+    },
+    "ajustes_juego": {
+      "nota": "Estilo AtlasOS, solo lo reversible y sin bajar la seguridad. La IA (ia optimizar) elige cuáles según lo instalado y los sensores; la tarea Optimizar los vuelve a poner al iniciar sesión si Windows los deshizo.",
+      "excluidos_por_seguridad": "Defender, mitigaciones Spectre/Meltdown, UAC, Windows Update, VBS/HVCI y firewall: AtlasOS los apaga, MiSistema NO.",
+      "catalogo": {
+        "modo_juego_windows": {
+          "descripcion": "Activa el Modo juego de Windows (prioriza el juego).",
+          "registro": [
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\GameBar",
+              "nombre": "AutoGameModeEnabled",
+              "valor": 1,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\GameBar",
+              "nombre": "AllowAutoGameMode",
+              "valor": 1,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "sin_grabacion_xbox": {
+          "descripcion": "Apaga la grabación en segundo plano de Xbox Game Bar (Game DVR). Libera GPU; para stream se usa OBS.",
+          "registro": [
+            {
+              "ruta": "HKCU:\\System\\GameConfigStore",
+              "nombre": "GameDVR_Enabled",
+              "valor": 0,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+              "nombre": "AppCaptureEnabled",
+              "valor": 0,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR",
+              "nombre": "AllowGameDVR",
+              "valor": 0,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "gpu_hags": {
+          "descripcion": "Programación de GPU acelerada por hardware (menos latencia; ayuda a jugar y codificar con NVENC a la vez). Requiere reiniciar.",
+          "registro": [
+            {
+              "ruta": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
+              "nombre": "HwSchMode",
+              "valor": 2,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "prioridad_juegos": {
+          "descripcion": "Da más prioridad de CPU y GPU a los juegos frente a tareas de fondo (perfil multimedia de Windows).",
+          "registro": [
+            {
+              "ruta": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile",
+              "nombre": "SystemResponsiveness",
+              "valor": 10,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+              "nombre": "GPU Priority",
+              "valor": 8,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+              "nombre": "Priority",
+              "valor": 6,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+              "nombre": "Scheduling Category",
+              "valor": "High",
+              "tipo": "String"
+            },
+            {
+              "ruta": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+              "nombre": "SFIO Priority",
+              "valor": "High",
+              "tipo": "String"
+            }
+          ],
+          "servicios": {}
+        },
+        "raton_sin_aceleracion": {
+          "descripcion": "Quita la aceleración del ratón (puntería constante). Se nota al volver a iniciar sesión.",
+          "registro": [
+            {
+              "ruta": "HKCU:\\Control Panel\\Mouse",
+              "nombre": "MouseSpeed",
+              "valor": "0",
+              "tipo": "String"
+            },
+            {
+              "ruta": "HKCU:\\Control Panel\\Mouse",
+              "nombre": "MouseThreshold1",
+              "valor": "0",
+              "tipo": "String"
+            },
+            {
+              "ruta": "HKCU:\\Control Panel\\Mouse",
+              "nombre": "MouseThreshold2",
+              "valor": "0",
+              "tipo": "String"
+            }
+          ],
+          "servicios": {}
+        },
+        "sin_apps_segundo_plano": {
+          "descripcion": "Impide que las apps de la tienda (WhatsApp, Fotos...) corran en segundo plano. OJO: esas apps no avisan de mensajes si están cerradas.",
+          "registro": [
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications",
+              "nombre": "GlobalUserDisabled",
+              "valor": 1,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "sin_sugerencias": {
+          "descripcion": "Quita sugerencias, anuncios y apps que Windows instala solo.",
+          "registro": [
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+              "nombre": "SubscribedContent-338388Enabled",
+              "valor": 0,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+              "nombre": "SubscribedContent-338389Enabled",
+              "valor": 0,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+              "nombre": "SubscribedContent-353694Enabled",
+              "valor": 0,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+              "nombre": "SubscribedContent-353696Enabled",
+              "valor": 0,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+              "nombre": "SilentInstalledAppsEnabled",
+              "valor": 0,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+              "nombre": "SystemPaneSuggestionsEnabled",
+              "valor": 0,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+              "nombre": "SoftLandingEnabled",
+              "valor": 0,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "inicio_sin_retraso": {
+          "descripcion": "Quita la espera que Windows mete antes de abrir los programas de inicio.",
+          "registro": [
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize",
+              "nombre": "StartupDelayInMSec",
+              "valor": 0,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "sin_limite_energia": {
+          "descripcion": "Apaga el 'power throttling' (Windows frena procesos de fondo como OBS para ahorrar). Recomendable en PC de escritorio.",
+          "registro": [
+            {
+              "ruta": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling",
+              "nombre": "PowerThrottlingOff",
+              "valor": 1,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "telemetria": {
+          "descripcion": "Apaga telemetría y publicidad (lo mismo que la herramienta telemetria).",
+          "usar": "telemetria"
+        },
+        "servicios_innecesarios": {
+          "descripcion": "Pone en desactivado/manual servicios que no se usan (Fax, mapas, demo de tienda, reporte de errores, ubicación, biometría).",
+          "usar": "servicios_opcionales"
+        },
+        "agrupar_svchost": {
+          "descripcion": "Agrupa los servicios de Windows en menos procesos svchost (estilo AtlasOS): con 16 GB Windows abre uno por servicio (~90). Menos procesos y algo menos de RAM; efecto tras reiniciar.",
+          "registro": [
+            {
+              "ruta": "HKLM:\\SYSTEM\\CurrentControlSet\\Control",
+              "nombre": "SvcHostSplitThresholdInKB",
+              "valor": 2147483647,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        }
+      }
+    },
+    "programas_protegidos": {
+      "nota": "Red de seguridad en CÓDIGO: aunque la IA diga 'sobra', estos nunca se ofrecen para desinstalar (romperían MiSistema, los drivers o Windows).",
+      "contiene": [
+        "python",
+        "ollama",
+        "driver",
+        "controlador",
+        "nvidia",
+        "amd ",
+        "amd chipset",
+        "realtek",
+        "visual c++",
+        "redistributable",
+        ".net",
+        "webview2",
+        "runtime",
+        "microsoft edge",
+        "gameinput",
+        "gaming services",
+        "xbox",
+        "directx",
+        "physx",
+        "windows",
+        "security",
+        "compatibility",
+        "language",
+        "appruntime",
+        "framework",
+        "msi center",
+        "equalizer apo",
+        "git development community",
+        "anthropic",
+        "claude",
+        "maono",
+        "micro-star",
+        "shellextension"
+      ]
+    },
+    "servicios_windows_opcionales": {
+      "nota": "Servicios de Windows que se pueden poner en Manual/Desactivado sin romper el sistema (estilo AtlasOS). La IA elige cuáles NO se usan en esta PC (según hardware y programas); cada uno queda en el historial para deshacer. Manual = Windows aún lo arranca si algo lo pide.",
+      "Spooler": {
+        "tipo": "Manual",
+        "descripcion": "Cola de impresión: solo hace falta si hay impresora."
+      },
+      "bthserv": {
+        "tipo": "Manual",
+        "descripcion": "Bluetooth: solo si usas audífonos, mando o ratón por Bluetooth."
+      },
+      "BTAGService": {
+        "tipo": "Manual",
+        "descripcion": "Audio Bluetooth (manos libres)."
+      },
+      "BthAvctpSvc": {
+        "tipo": "Manual",
+        "descripcion": "Control de audio/video por Bluetooth."
+      },
+      "SysMain": {
+        "tipo": "Disabled",
+        "descripcion": "Superfetch: precarga programas en RAM; con SSD casi no ayuda y gasta disco/RAM."
+      },
+      "WSearch": {
+        "tipo": "Manual",
+        "descripcion": "Indexado de búsqueda: con Manual, la búsqueda de archivos del Inicio es más lenta."
+      },
+      "PcaSvc": {
+        "tipo": "Manual",
+        "descripcion": "Asistente de compatibilidad de programas viejos."
+      },
+      "DPS": {
+        "tipo": "Manual",
+        "descripcion": "Directiva de diagnóstico (solucionador de problemas)."
+      },
+      "WdiServiceHost": {
+        "tipo": "Manual",
+        "descripcion": "Host de diagnóstico."
+      },
+      "WdiSystemHost": {
+        "tipo": "Manual",
+        "descripcion": "Host de diagnóstico del sistema."
+      },
+      "TrkWks": {
+        "tipo": "Manual",
+        "descripcion": "Seguimiento de vínculos entre equipos de red (NTFS)."
+      },
+      "iphlpsvc": {
+        "tipo": "Manual",
+        "descripcion": "Ayuda IP (túneles IPv6 antiguos)."
+      },
+      "PhoneSvc": {
+        "tipo": "Manual",
+        "descripcion": "Telefonía / Vincular teléfono."
+      },
+      "CDPSvc": {
+        "tipo": "Manual",
+        "descripcion": "Dispositivos conectados (Vincular teléfono, compartir cerca)."
+      },
+      "stisvc": {
+        "tipo": "Manual",
+        "descripcion": "Escáneres y cámaras de fotos por WIA (no afecta webcams)."
+      },
+      "WMPNetworkSvc": {
+        "tipo": "Disabled",
+        "descripcion": "Compartir biblioteca de Windows Media en red."
+      },
+      "SEMgrSvc": {
+        "tipo": "Manual",
+        "descripcion": "Pagos y NFC."
+      },
+      "wisvc": {
+        "tipo": "Manual",
+        "descripcion": "Programa Windows Insider."
+      },
+      "icssvc": {
+        "tipo": "Manual",
+        "descripcion": "Zona con cobertura inalámbrica móvil (hotspot)."
+      },
+      "SCardSvr": {
+        "tipo": "Manual",
+        "descripcion": "Tarjetas inteligentes."
+      },
+      "RemoteRegistry": {
+        "tipo": "Disabled",
+        "descripcion": "Registro remoto (seguridad: mejor apagado)."
+      },
+      "lmhosts": {
+        "tipo": "Manual",
+        "descripcion": "NetBIOS sobre TCP/IP (redes antiguas, compartir con PCs viejas)."
+      },
+      "SSDPSRV": {
+        "tipo": "Manual",
+        "descripcion": "Descubrimiento SSDP/UPnP de dispositivos en red."
+      },
+      "TabletInputService": {
+        "tipo": "Manual",
+        "descripcion": "Teclado táctil y escritura a mano (PC sin pantalla táctil)."
+      },
+      "WalletService": {
+        "tipo": "Manual",
+        "descripcion": "Cartera de Windows."
+      },
+      "MapsBroker": {
+        "tipo": "Disabled",
+        "descripcion": "Mapas descargados."
+      },
+      "lfsvc": {
+        "tipo": "Manual",
+        "descripcion": "Ubicación geográfica."
+      },
+      "Fax": {
+        "tipo": "Disabled",
+        "descripcion": "Fax."
+      },
+      "RetailDemo": {
+        "tipo": "Disabled",
+        "descripcion": "Modo demostración de tienda."
+      }
+    },
+    "uso_equipo": "SOLO jugar y hacer streams (dicho por el usuario 2026-12-07): no usa la PC para Adobe, programar ni nada más.",
+    "programas_conservar": {
+      "nota": "Decisiones del USUARIO (2026-12-07): nunca se proponen para desinstalar. Clave = texto dentro del nombre.",
+      "utorrent": "lo usas (lo dijiste)",
+      "winrar": "lo usas (lo dijiste)",
+      "vgn": "software de tu teclado VGN (cuenta como driver)",
+      "android studio": "lo vas a pasar a Kali junto con el proyecto (Tlalli)",
+      "microsoft 365": "usas Microsoft Office",
+      "office": "parte de Microsoft Office, que usas",
+      "bittorrent": "ayudante de uTorrent Web, que usas"
+    },
+    "restos_en_uso": [
+      "C:\\Program Files\\ENE",
+      "C:\\Program Files\\Verbatim"
+    ]
+  },
+  "drivers": {
+    "max_busquedas": 6,
+    "resultados_por_busqueda": 2,
+    "max_caracteres_memoria": 1200,
+    "max_caracteres": 4500,
+    "nota": "Topes para que escaneo + internet + memoria + salud del sistema quepan en el contexto de 4096 tokens."
+  },
+  "agentes": {
+    "_nota": "Un agente por dominio: el router (dominios.py, código) elige el dominio, el agente propone, el verificador revisa y tú confirmas con s/N. modelo = principal en GPU; respaldo = fuerte en CPU (último intento). proveedor = ollama (local) o codex/claude/grok (opcional; si falla, se usa el local). Cambia el proveedor con `luna equipo usar <dominio> <proveedor>`.",
+    "diagnostico": {
+      "rol": "Diagnóstico del equipo",
+      "modelo": "qwen3.5:9b",
+      "respaldo": "gemma4:12b-luna-cpu",
+      "proveedor": "ollama",
+      "temperatura": 0.2,
+      "memoria": true,
+      "aprender": true,
+      "objetivo": "Explicar con datos reales (sensores, historial de la Vigía, Visor de eventos, minidumps, SMART, escaneo de drivers e internet) qué falla y si conviene instalar cada actualización.",
+      "prompt_sistema": "Eres un técnico de hardware de Windows prudente. Solo recomiendas instalar un driver si arregla un error o trae mejoras sin problemas conocidos; si en internet hay reportes de fallos recientes, recomiendas esperar. Respetas lo que el usuario dejó desactivado a propósito. Respondes en español, breve, una línea por dispositivo. Si los datos no alcanzan para afirmar algo, dices 'no sé' y qué habría que medir; nunca inventas valores, versiones ni causas."
+    },
+    "optimizacion": {
+      "rol": "Optimizador de Windows y juegos",
+      "modelo": "qwen3.5:9b",
+      "respaldo": "gemma4:12b-luna-cpu",
+      "proveedor": "ollama",
+      "temperatura": 0.2,
+      "memoria": true,
+      "aprender": true,
+      "objetivo": "Traducir la petición a un plan JSON con herramientas del catálogo de optimización, solo lo pedido.",
+      "prompt_sistema": "Eres un optimizador prudente de Windows para juegos y stream. Solo usas las herramientas de la lista (catálogo cerrado) y respondes solo con JSON. Cada cambio debe poder deshacerse. Nunca escribes comandos de shell. Si los datos no alcanzan para afirmar algo, dices 'no sé' y qué habría que medir; nunca inventas valores, versiones ni causas."
+    },
+    "diseno": {
+      "rol": "Diseñador del escritorio",
+      "modelo": "qwen3.5:9b",
+      "respaldo": "gemma4:12b-luna-cpu",
+      "proveedor": "ollama",
+      "temperatura": 0.2,
+      "memoria": true,
+      "aprender": true,
+      "objetivo": "Traducir la petición a un plan JSON con herramientas del catálogo de diseño, solo lo pedido.",
+      "prompt_sistema": "Eres un diseñador de escritorios de Windows con buen gusto. Solo usas las herramientas de la lista (catálogo cerrado) y respondes solo con JSON. Al modificar un diseño conservas todo lo que no te pidieron cambiar. Nunca escribes comandos de shell. Si los datos no alcanzan para afirmar algo, dices 'no sé' y qué habría que medir; nunca inventas valores, versiones ni causas."
+    },
+    "verificador": {
+      "rol": "Verificador",
+      "modelo": "qwen3.5:9b",
+      "temperatura": 0.0,
+      "objetivo": "Revisar la respuesta del especialista antes de entregarla o ejecutarla.",
+      "prompt_sistema": "Eres un revisor estricto. Revisas si la respuesta es correcta, segura y contesta la petición. Si es una acción propuesta o un script que modifica la PC, revisas que haga exactamente lo que el usuario pidió y nada más, que no borre datos ni deje el sistema inservible, y que los comandos existan y sean correctos para ese sistema; si dudas, RECHAZAS. Rechazas también cualquier herramienta fuera del catálogo, valores fuera de rango y afirmaciones sin dato que las respalde."
+    }
+  },
+  "proveedores": {
+    "_nota": "Opcionales. Sin instalar o si fallan, Luna sigue con el modelo local. Nunca reciben la memoria y lo que propongan pasa por el mismo catálogo, verificador y s/N.",
+    "timeout_s": 180,
+    "codex": {
+      "modelo_externo": null,
+      "ejecutable_externo": null
+    },
+    "claude": {
+      "modelo_externo": null,
+      "ejecutable_externo": null
+    },
+    "grok": {
+      "modelo_externo": null,
+      "ejecutable_externo": null
+    }
+  },
+  "acciones": {
+    "respaldo": {
+      "destino": "{luna}\\Respaldos",
+      "nota": "Con null se usa la carpeta conocida del usuario de Windows.",
+      "carpetas": {
+        "documentos": null,
+        "imagenes": null
+      }
+    },
+    "perfil_juego": {
+      "plan_juego": "6fb86d2a-17ed-45be-b861-da3e3237fbd0",
+      "plan_normal": "381b4222-f694-41f0-9685-ff5bb260df2e",
+      "nota": "GUIDs de 'powercfg /list': juego = Máximo rendimiento, normal = Equilibrado, ahorro = Economizador. 2026-12-16 (usuario: 'si la computadora no esta recibiendo trabajos fuertes su uso de energia debe ser bajo o equilibrado'): normal era Alto rendimiento por error; ahora Equilibrado, y Economizador tras ~10 min casi sin uso.",
+      "plan_ahorro": "a1841308-3541-4fab-bc81-f71556f20b4a"
+    }
+  },
+  "perfiles": {
+    "jugar": {
+      "descripcion": "Para jugar: saca los modelos de IA de la VRAM y pone el plan Máximo rendimiento, y pausa los widgets.",
+      "acciones": [
+        {
+          "herramienta": "modo_juego",
+          "args": {
+            "activar": true,
+            "pausar_widgets": true
+          }
+        }
+      ]
+    },
+    "normal": {
+      "descripcion": "Vuelta a lo normal: vuelve a tu plan de energía normal y reabre los widgets.",
+      "acciones": [
+        {
+          "herramienta": "modo_juego",
+          "args": {
+            "activar": false,
+            "pausar_widgets": false
+          }
+        }
+      ]
+    },
+    "optimizacion_unica": {
+      "descripcion": "Optimización de una sola vez (cambios permanentes, reversibles): apaga la telemetría y la publicidad de Windows; pone MapsBroker en Disabled, RetailDemo en Disabled, Fax en Disabled, WerSvc en Manual, lfsvc en Manual, WbioSrvc en Manual.",
+      "acciones": [
+        {
+          "herramienta": "telemetria",
+          "args": {}
+        },
+        {
+          "herramienta": "servicios",
+          "args": {
+            "servicios": [
+              "MapsBroker",
+              "RetailDemo",
+              "Fax",
+              "WerSvc",
+              "lfsvc",
+              "WbioSrvc"
+            ]
+          }
+        }
+      ]
+    },
+    "escritorio_limpio": {
+      "descripcion": "Escritorio limpio: barra de tareas acrylic y quita los widgets (conserva fondo y mods).",
+      "acciones": [
+        {
+          "herramienta": "diseno",
+          "args": {
+            "diseno": {
+              "barra": {
+                "efecto": "acrylic",
+                "color": "#00000000"
+              },
+              "widgets": []
+            }
+          }
+        }
+      ]
+    }
+  },
+  "salud": {
+    "nota": "salud.py (2026-12-08): dispositivos que el usuario quiere APAGADOS a propósito; si aparecen encendidos es un problema.",
+    "deben_estar_apagados": {},
+    "temp_cpu_max_c": 90,
+    "temp_disco_max_c": 60,
+    "respaldo_carpeta": "{luna}\\Respaldos"
+  },
+  "sensores": {
+    "carpeta": "{luna}\\Datos\\Sensores",
+    "nota": "En el SSD D: (no en el HDD F:) para no despertar el disco duro cada pocos minutos. El resto lo llena `ia hardware` (lo decide la IA).",
+    "muestreo_min": 15,
+    "muestreo_juego_s": 15,
+    "smart_diario": true,
+    "umbrales": {
+      "gpu_temp_c": 85,
+      "ram_pct": 70,
+      "disco_libre_pct": 15
+    },
+    "motivo": "Configuración equilibrada para un equipo de escritorio potente (Ryzen 7 + RTX 4060 Ti) con almacenamiento híbrido (SSD NVMe/SATA + HDD antiguo). Se prioriza la detección térmica en GPU ya que el sensor de CPU no es accesible, estableciendo un umbral seguro de 85°C para evitar throttling agresivo. El perfil 'optimizacion_unica' se activa con servicios manuales ('WerSvc', 'lfsvc') para reducir latencia sin afectar estabilidad, mientras que 'escritorio_limpio' usa efecto 'acrylic' nativo de Windows 11 IoT para mantener la estética limpia.",
+    "huella": "e399a66f90eb",
+    "temp_cpu": "lhm",
+    "smart": "admin",
+    "fecha": "2026-12-07"
+  },
+  "norbanner_ia": {
+    "activo": true,
+    "modelo": "gemma4:12b",
+    "intentos": 3,
+    "rondas": 2,
+    "num_ctx": 12288,
+    "timeout_s": 2400,
+    "nota": "norbanner_adaptar.py: si un parche de Norbanner ya no cabe en una versión nueva, este modelo lo adapta; el compilador decide. Si no compila, no se instala nada.",
+    "meter_sola": true,
+    "diseno_autor": true,
+    "nota_diseno": "2026-12-16, usuario: el diseño del autor entra (dentro, ya encendido) con los parches de Luna encima: cada versión nueva se instala completa (norbanner_update.actualizar). Con false, solo entran arreglos/optimizaciones (meter_sola).",
+    "elegidor": "local",
+    "qwen_code": "{luna}\\Programas\\QwenCode\\qwen.cmd",
+    "qwen_modelo": "qwen3.5:9b-codigo",
+    "nota_qwen": "2026-12-16: Qwen Code (npm @qwen-code/qwen-code 0.30.3, modo plan = solo lectura, sin internet) investiga qué cambios del autor forman cada arreglo; Luna decide y mete con candados. qwen3.5:9b-codigo = qwen3.5:9b con num_ctx 32768. meter_sola sigue apagado hasta que la prueba real salga bien. Prueba 2026-12-16 con 4 arreglos: Qwen Code+qwen3.5:9b eligió lo mismo que el método local (6 | 7,9 | 18 | batería nada), sin nada de más, pero tardó 5-9 min por arreglo (lee todos los cambios sin concluir): elegidor = local. Cambiar a qwen_code con un modelo más grande."
+  },
+  "vigia": {
+    "modo_juego_auto": true,
+    "cada_s": 15,
+    "anomalias": true,
+    "anomalias_min": 10,
+    "espacio_h": 6,
+    "norbanner_auto": true,
+    "norbanner_auto_dias": 30,
+    "auto": [
+      "panel",
+      "ollama",
+      "tareas",
+      "memoria",
+      "respaldo",
+      "espacio"
+    ],
+    "reparar_solo": [
+      "dialogo_trabado",
+      "widgets",
+      "barra",
+      "illustro",
+      "ocultar",
+      "animaciones",
+      "norbanner",
+      "norbanner_parche",
+      "fondo_tapado",
+      "hueco_pantalla",
+      "fondo_perdido"
+    ],
+    "nota_anomalias": "centinela.py (2026-12-09): escaneo permanente de anomalías cada anomalias_min (no jugando) y arreglo AUTOMÁTICO sin preguntar de todo lo que no pide administrador ni borra nada tuyo (auto): panel (claves reparar_solo), arrancar Ollama, activar/correr tareas de MiSistema, respaldar el disco que falla, sacar modelos de IA de la memoria, borrar temporales viejos. Cada uno a lo más cada 6 h (respaldo 24 h o al subir errores). Lo de administrador lo avisa; `ia anomalias` muestra todo y ofrece arreglar.",
+    "pausar_widgets": false,
+    "rutas_juego": [
+      "\\steamapps\\common\\",
+      "\\epic games\\",
+      "\\riot games\\",
+      "\\xboxgames\\",
+      "\\gog games\\",
+      "\\ea games\\",
+      "\\ubisoft game launcher\\games\\",
+      "\\games\\"
+    ],
+    "exes_juego": [
+      "RobloxPlayerBeta.exe",
+      "Minecraft.Windows.exe"
+    ],
+    "excluir": [
+      "wallpaper_engine",
+      "wallpaper32.exe",
+      "wallpaper64.exe",
+      "steam.exe",
+      "steamwebhelper.exe",
+      "steamservice.exe",
+      "epicgameslauncher.exe",
+      "unrealcefsubprocess.exe",
+      "crashreportclient.exe",
+      "riotclientservices.exe",
+      "riotclientux.exe",
+      "steamworks shared",
+      "redist",
+      "directx",
+      "easyanticheat",
+      "battleye"
+    ],
+    "nota": "Juego = proceso cuya ruta contiene una de rutas_juego o cuyo exe está en exes_juego, salvo excluir (texto en la ruta o nombre exacto). Roblox Studio NO cuenta (es trabajo).",
+    "exes_stream": [
+      "obs64.exe",
+      "obs32.exe",
+      "Streamlabs OBS.exe",
+      "streamlabs obs.exe"
+    ],
+    "prioridades": {
+      "nota": "Mientras hay juego u OBS: el juego y OBS suben, lo de fondo que eligió la IA baja. Al cerrar, todo vuelve a su prioridad anterior. Nunca se cierra nada.",
+      "juego": "alta",
+      "stream": "alta",
+      "fondo": "baja"
+    },
+    "bajar_prioridad": [
+      "BraveCrashHandler.exe",
+      "BraveCrashHandler64.exe",
+      "CC_Engine_x64.exe",
+      "DCv2.exe",
+      "LEDKeeper2.exe",
+      "LightKeeperService.exe",
+      "Lively.Watchdog.exe",
+      "Lively.exe",
+      "MSI.CentralServer.exe",
+      "MSI.TerminalServer.exe",
+      "MSI.True Color.exe",
+      "MSI_Case_Service.exe",
+      "MSI_Central_Service.exe",
+      "Mystic_Light_Service.exe",
+      "OfficeClickToRun.exe",
+      "OpenConsole.exe",
+      "RobloxCrashHandler.exe",
+      "Video.UI.exe",
+      "WhatsApp.Root.exe",
+      "bash.exe",
+      "claude.exe",
+      "grep.exe",
+      "mpv.exe",
+      "warp.exe"
+    ],
+    "procesos_protegidos": [
+      "audiodg.exe",
+      "dwm.exe",
+      "csrss.exe",
+      "lsass.exe",
+      "winlogon.exe",
+      "services.exe",
+      "smss.exe",
+      "wininit.exe",
+      "svchost.exe",
+      "explorer.exe",
+      "ollama.exe",
+      "ollama app.exe",
+      "python.exe",
+      "pythonw.exe",
+      "conhost.exe",
+      "msmpeng.exe",
+      "nvcontainer.exe",
+      "nvdisplay.container.exe",
+      "discord.exe",
+      "voicemeeter.exe",
+      "maono link.exe",
+      "maonoaiservices.exe",
+      "maono_tl_agent.exe",
+      "gameinputredistservice.exe"
+    ]
+  },
+  "memoria_compartida": {
+    "_nota": "`luna memoria importar`: hechos cortos de los historiales LOCALES de Codex, Claude Code y Grok Build. Solo lectura, nada se sube. Pasan por el filtro de credenciales y por el verificador.",
+    "activo": true,
+    "fuentes": [
+      "codex",
+      "claude",
+      "grok"
+    ],
+    "max_sesiones": 15,
+    "max_hechos_por_sesion": 3,
+    "max_caracteres_extracto": 4500
+  },
+  "rastreo": {
+    "_nota": "Vigía 24/7 (solo código). Historial en sensores.db por días; vigia.log rota por tamaño.",
+    "dias_historial": 90,
+    "log_max_kb": 512,
+    "log_copias": 5,
+    "procesos_por_muestra": 3
+  },
+  "obs": {
+    "_nota": "catalogo: si lo pones aquí reemplaza al de fábrica (obs.CATALOGO). Mismo formato."
+  }
+}
