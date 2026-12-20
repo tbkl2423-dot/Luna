@@ -45,10 +45,13 @@ petición → respuesta directa en código (sensores, salud, OBS, red)
   - Quita credenciales, correos y contenido interno.
   - Extrae hechos cortos y el verificador revisa cada uno antes de guardarlo.
 
-## Instalación
+## Instalación y desarrollo
+
+Para instalar Luna en otra PC, usa el [comando del README principal](../README.md#instalar-luna).
+
+Para preparar el entorno de desarrollo, abre PowerShell en esta carpeta:
 
 ```powershell
-cd E:\Luna\Sistema
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pytest tests -q        # 272 pruebas, sin Ollama

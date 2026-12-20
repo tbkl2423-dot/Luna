@@ -1,7 +1,57 @@
 # Instala Luna en esta computadora (2026-12-16). Clic derecho -> "Ejecutar con PowerShell", o:
 #   powershell -ExecutionPolicy Bypass -File <disco>:\Luna\Instalar\Instalar-Luna.ps1
 # Funciona desde cualquier letra de disco: todo sale de dónde está esta carpeta. Se puede repetir sin dañar nada.
+param([switch]$DesdeGitHub)
+
 $ErrorActionPreference = 'Stop'
+
+if ($DesdeGitHub) {
+    $repo = 'tbkl2423-dot/Luna'
+    $carpetaActual = (Get-Location).ProviderPath
+    $destino = Join-Path $carpetaActual 'Luna'
+    if (Test-Path -LiteralPath $destino) {
+        throw 'Ya existe una carpeta Luna. Abre PowerShell en otra carpeta para instalar.'
+    }
+
+    $token = & gh auth token --hostname github.com
+    if ($LASTEXITCODE -ne 0 -or -not $token) {
+        throw 'Inicia sesión en GitHub CLI con la cuenta que aceptó la invitación.'
+    }
+
+    $temporal = Join-Path $carpetaActual ('Luna-descarga-' + [guid]::NewGuid().ToString('N'))
+    $zip = Join-Path $temporal 'Luna.zip'
+    $archivos = Join-Path $temporal 'archivos'
+    New-Item -ItemType Directory -Path $temporal | Out-Null
+    $progresoAnterior = $ProgressPreference
+    try {
+        Write-Host 'Descargando Luna desde GitHub...'
+        $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Uri "https://api.github.com/repos/$repo/zipball/main" `
+            -Headers @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json' } -OutFile $zip
+        New-Item -ItemType Directory -Path $archivos | Out-Null
+        & tar.exe -xf $zip -C $archivos --strip-components 1
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $archivos 'Instalar\Instalar-Luna.ps1'))) {
+            throw 'La descarga de GitHub no contiene el instalador de Luna.'
+        }
+        $origen = (Resolve-Path -LiteralPath $archivos).ProviderPath
+        if ($origen -ne $archivos -or (Split-Path -Parent $origen) -ne $temporal -or
+            (Split-Path -Parent $destino) -ne $carpetaActual) {
+            throw 'La carpeta extraída o el destino están fuera de la ubicación de instalación.'
+        }
+        [IO.Directory]::Move($origen, $destino)
+    } finally {
+        $token = $null
+        $ProgressPreference = $progresoAnterior
+        $rutaTemporal = (Resolve-Path -LiteralPath $temporal).ProviderPath
+        if ($rutaTemporal -eq $temporal -and (Split-Path -Parent $rutaTemporal) -eq $carpetaActual) {
+            Remove-Item -LiteralPath $rutaTemporal -Recurse -Force
+        }
+    }
+
+    $instalador = Join-Path $destino 'Instalar\Instalar-Luna.ps1'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $instalador
+    return
+}
 
 # Un solo aviso de administrador para todo (tareas con permisos altos, driver PawnIO).
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(

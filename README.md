@@ -2,10 +2,14 @@
 
 Asistente local para diagnosticar y configurar una PC con Windows 11 de 64 bits.
 
-Después de descargar el repositorio, abre PowerShell en la carpeta de Luna y ejecuta:
+## Instalar Luna
 
-`powershell -NoProfile -ExecutionPolicy Bypass -File .\Instalar\Instalar-Luna.ps1`
+Acepta la invitación al repositorio e inicia sesión en [GitHub CLI](https://cli.github.com/) con `gh auth login`. Abre PowerShell en la carpeta donde quieres guardar Luna y pega esta única línea:
 
-Acepta el aviso de administrador. La pantalla de carga muestra la instalación de Ollama, la descarga de los modelos locales y la preparación de Norbanner con el panel Luna System. La primera instalación requiere Internet y al menos 30 GB libres. Si una descarga falla, puedes volver a ejecutar el instalador para completar lo que falte.
+```powershell
+& ([scriptblock]::Create((gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json' repos/tbkl2423-dot/Luna/contents/Instalar/Instalar-Luna.ps1 | Out-String))) -DesdeGitHub
+```
+
+El comando descarga Luna y abre su instalador. Acepta el aviso de administrador de Windows. Luna detecta el equipo y la pantalla de carga muestra cómo se instalan Ollama, los modelos locales, Norbanner con Luna System y las dependencias que necesita esa computadora. La primera instalación requiere Internet y al menos 30 GB libres.
 
 Cuando termine, abre una consola nueva y escribe `luna ayuda`.

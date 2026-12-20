@@ -1,8 +1,6 @@
 # Luna
 
-Todo lo de Luna vive en esta carpeta. Para llevarla a otra computadora, copia la carpeta `Luna` completa (a cualquier
-disco) y corre `Instalar\Instalar-Luna.ps1` (clic derecho → *Ejecutar con PowerShell*). Pide permiso de administrador
-una sola vez.
+Para llevar Luna a otra computadora, usa el [comando de instalación del README](README.md#instalar-luna).
 
 | Carpeta | Qué hay |
 | --- | --- |
@@ -24,7 +22,6 @@ una sola vez.
 
 ## Lo que se hace a mano en cada PC
 
-- **Norbanner:** instálalo y pide a Luna `actualiza norbanner` (le pone los parches de Luna).
 - **Ventiladores:** en otra PC los ventiladores son distintos. Abre `Programas\FanControl\FanControl.exe`, haz la
   configuración asistida, guarda, y pide a Luna "que luna maneje los ventiladores".
 - **Luces:** abre `Programas\OpenRGB` una vez, ajusta las zonas (*Save and close*) y pide "efecto vivo en las luces".
