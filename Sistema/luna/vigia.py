@@ -753,6 +753,8 @@ def bucle(cfg=None):
                     try:
                         from . import obs_vivo
                         obs_vivo.activar_si_pendiente(cfg, log)
+                        from . import obs_cuentas  # OBS + la plataforma que marcó al instalar (2026-12-21)
+                        obs_cuentas.aplicar_si_pendiente(cfg, log)
                     except Exception as e:  # noqa: BLE001 - nunca tumba la vigía
                         log(f"OBS en vivo: {e}")
             # Dos lecturas seguidas antes de cambiar nada: un proceso de paso no activa ni corta el modo.
@@ -893,6 +895,11 @@ def bucle(cfg=None):
                 asistente.actualizar_widget(cfg)
                 from . import uso
                 uso.registrar(cfg, (time.monotonic() - ultimo_uso) / 60)
+                try:  # test de una semana de uso (2026-12-21): cómo usas la PC, por día, hora y categoría
+                    from . import semana_uso
+                    semana_uso.tick(cfg, stream, (time.monotonic() - ultimo_uso) / 60, lambda t: _log(cfg, t))
+                except Exception as e:  # noqa: BLE001
+                    _log(cfg, f"test de una semana: {type(e).__name__}: {e}")
                 ultimo_uso = time.monotonic()
         except Exception as e:  # la vigía no se cae por un error raro: lo anota y sigue
             _log(cfg, f"error: {type(e).__name__}: {e}")
