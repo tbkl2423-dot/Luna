@@ -518,6 +518,7 @@ function New-Boton([string]$t, [switch]$Principal) {
 
 $script:preguntaId = $null
 $script:casillas = @{}
+$script:campos = @{}   # 2026-12-21: campos de texto (p. ej. el enlace del canal del creador de contenido)
 $script:botonesMarca = @()
 
 function Update-BotonesMarca {
@@ -534,7 +535,9 @@ function Send-Respuesta([string]$Boton) {
         foreach ($c in $script:casillas[$k]) { if ($c.IsChecked) { $sel.Add($i) }; $i++ }
         $elegidos[$k] = $sel.ToArray()
     }
-    $r = @{ id = $script:preguntaId; boton = $Boton; elegidos = $elegidos }
+    $textos = @{}
+    foreach ($k in $script:campos.Keys) { $textos[$k] = $script:campos[$k].Text }
+    $r = @{ id = $script:preguntaId; boton = $Boton; elegidos = $elegidos; textos = $textos }
     [IO.File]::WriteAllText($Respuesta, ($r | ConvertTo-Json -Depth 5 -Compress), $utf8)
     $ui.Panel.Visibility = 'Collapsed'; $ui.Centro.Visibility = 'Visible'
     $ventana.Cursor = [Windows.Input.Cursors]::None
@@ -543,7 +546,7 @@ function Send-Respuesta([string]$Boton) {
 
 function Show-Pregunta($p) {
     $script:preguntaId = $p.id
-    $script:casillas = @{}; $script:botonesMarca = @()
+    $script:casillas = @{}; $script:campos = @{}; $script:botonesMarca = @()
     $ui.PTitulo.Text = $p.titulo; $ui.PTexto.Text = $p.texto
     $ui.PLista.Children.Clear(); $ui.PBotones.Children.Clear()
     foreach ($g in @($p.grupos)) {
@@ -572,6 +575,18 @@ function Show-Pregunta($p) {
             [void]$ui.PLista.Children.Add($cb)
         }
         $script:casillas[$g.clave] = $lista
+        foreach ($cp in @($g.campos)) {
+            if (-not $cp) { continue }
+            $conv = New-Object Windows.Media.BrushConverter
+            [void]$ui.PLista.Children.Add((New-Texto $cp.texto 12 '#A8A8A8'))
+            $tx = New-Object Windows.Controls.TextBox
+            $tx.Text = "$($cp.valor)"; $tx.FontSize = 14; $tx.FontFamily = $fuente; $tx.Padding = '8,5,8,5'
+            $tx.Margin = '4,3,0,6'; $tx.Background = $conv.ConvertFromString('#2D2F2D')
+            $tx.Foreground = $conv.ConvertFromString('#FFFFFF'); $tx.CaretBrush = $tx.Foreground
+            $tx.BorderBrush = $conv.ConvertFromString('#5A5C5A')
+            [void]$ui.PLista.Children.Add($tx)
+            $script:campos[$cp.clave] = $tx
+        }
     }
     # Botones: abajo SIEMPRE visibles (2026-12-20: con muchas filas quedaban fuera de la ventana).
     foreach ($bt in @($p.botones)) {
@@ -601,7 +616,7 @@ function Show-Final($f) {
     if ($gracias) {
         # 2026-12-20, usuario: "al terminar la configuración y descarga de todo la ventana debe de decir un
         # agradecimiento por la instalación y que todo está listo".
-        $ui.PTitulo.Text = '¡Gracias por instalar Luna!'
+        $ui.PTitulo.Text = if ($f.titulo) { "$($f.titulo)" } else { '¡Gracias por instalar Luna!' }
         $ui.PTexto.Text = if ($f.mensaje) { "$($f.mensaje)" } else { 'Todo está listo: se descargó y configuró todo en tu equipo.' }
     } else {
         $ui.PTitulo.Text = if ($f.ok) { "Luna quedó lista, con $($fallos.Count) cosa(s) por revisar" } else { 'Luna no terminó de instalarse' }

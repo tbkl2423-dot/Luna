@@ -19,6 +19,7 @@ DIAGNÓSTICO (solo lectura)
 OPTIMIZACIÓN (pide confirmación)
   luna optimizar | luna inicio | luna procesos | luna limpiar-programas | luna limpiar-restos
   luna primer-arranque [deshacer]  lo que hace el instalador: escaneo, drivers, apps, optimizar, ordenar
+  luna semana [iniciar|cerrar --ya]  test de 1 semana: cómo usas la PC (juegos, sistema) y optimizar con eso
   luna perfil [nombre]            perfiles de Windows; también: perfil roblox|fortnite|minecraft <perfil>
   luna calibra fortnite para competitivo | luna prueba roblox resultado | luna mide fps
   luna configura obs              perfiles de stream y grabación (catálogo, respaldo, medición)
@@ -417,6 +418,9 @@ def main():
     if comando == "mejoras":
         from . import mejoras
         return mejoras.main(args)
+    if comando == "semana":  # test de una semana de uso: ver | iniciar | cerrar [--ya]
+        from . import semana_uso
+        return semana_uso.main(args)
     if comando == "optimizar":
         from . import optimizar
         return print(optimizar.correr(cfg))

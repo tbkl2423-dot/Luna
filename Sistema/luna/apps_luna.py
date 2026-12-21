@@ -190,6 +190,29 @@ def openrgb(avance=None):
     return f"instalado en {destino}"
 
 
+def obs_exe():
+    for base in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", "")):
+        f = Path(base) / "obs-studio" / "bin" / "64bit" / "obs64.exe"
+        if base and f.is_file():
+            return f
+    return None
+
+
+def obs(avance=None):
+    """OBS Studio (2026-12-21): SOLO si el usuario es creador de contenido ("de nada sirve que lo descargue y no lo
+    use"). winget o el instalador oficial de GitHub (obsproject/obs-studio), firmado por OBS."""
+    if obs_exe():
+        return "ya estaba"
+
+    def directo():
+        url = _ultima_release("obsproject/obs-studio", r"OBS-Studio-[\d.]+-Windows(-x64)?-Installer\.exe")
+        f = bajar(url, avance=avance, texto="Descargando OBS Studio")
+        firma(f, "OBS")
+        _correr([f, "/S"])
+        return "instalado"
+    return winget_o("OBSProject.OBSStudio", directo)
+
+
 def actualizador_laptop(id_):
     """Dell/Lenovo/HP solo vienen por winget; sin winget se dice cómo bajarlo (no hay enlace estable)."""
     try:

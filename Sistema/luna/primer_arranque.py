@@ -123,12 +123,13 @@ class Avance:
         except OSError:
             return False
 
-    def terminar(self, ok, fallos, texto, mensaje=""):
-        """mensaje: lo que dice la pantalla bajo "¡Gracias por instalar Luna!" cuando todo salió bien."""
+    def terminar(self, ok, fallos, texto, mensaje="", titulo=""):
+        """mensaje: lo que dice la pantalla bajo "¡Gracias por instalar Luna!" (o bajo `titulo`, p. ej. el test de
+        una semana) cuando todo salió bien."""
         self.i = len(self.pesos)
         self.pregunta = None
         self.paso = "Listo" if ok and not fallos else f"Terminó con {len(fallos)} problema(s)"
-        self.final = {"ok": ok, "fallos": fallos, "texto": texto, "mensaje": mensaje}
+        self.final = {"ok": ok, "fallos": fallos, "texto": texto, "mensaje": mensaje, "titulo": titulo}
         self.escribir(fin=True)
 
 
@@ -171,7 +172,9 @@ def preguntar(avance, pregunta, defecto, espera_sin_pantalla=30, espera_max=None
 # oficinista, es gamer, etc, para determinar el uso y qué es lo que realmente se debe instalar y optimizar".
 USOS = [
     ("juegos", "Jugar"),
-    ("stream", "Hacer streams o grabar la pantalla"),
+    # 2026-12-21: "agrega la opción de si el usuario es creador de contenido para que descargue lo de OBS, de nada
+    # sirve que lo descargue y no lo use". Solo esta opción baja OBS y pregunta sus plataformas (obs_cuentas).
+    ("stream", "Soy creador de contenido: streams, videos o grabar la pantalla (Luna descarga y configura OBS)"),
     ("oficina", "Oficina o escuela: documentos, correo, videollamadas"),
     ("creacion", "Editar fotos, video, música o hacer diseño"),
     ("programacion", "Programar"),
@@ -324,6 +327,21 @@ def _pawnio(cfg, avance=None):
     return "ya estaba (servicio PawnIO presente)" if _servicio("PawnIO") else apps_luna.pawnio(avance)
 
 
+def _obs(cfg, avance=None):
+    """OBS + su conexión con la plataforma del usuario. El perfil de OBS nace al abrirlo la primera vez: si aún no
+    existe, la vigía termina de conectarlo (obs_cuentas.aplicar_si_pendiente)."""
+    texto = apps_luna.obs(avance)
+    from . import obs_cuentas
+    try:
+        listo, detalle = obs_cuentas.aplicar(cfg)
+        if listo and detalle:
+            cfg.setdefault("obs", {}).pop("conectar_pendiente", None)
+            texto += f"; {detalle}"
+    except OSError:
+        pass
+    return texto
+
+
 def apps_para(e):
     """[(nombre, función(cfg, avance))] de lo que ESTE equipo necesita. Laptop y escritorio no comparten lo de
     hardware. Las funciones también aceptan solo cfg (pruebas)."""
@@ -337,6 +355,8 @@ def apps_para(e):
     ]
     if "intel" in (e.get("cpu") or "").lower() or "intel" in e.get("gpu_vendedores", []):
         apps.append(("Intel Driver & Support Assistant", lambda cfg, avance=None: apps_luna.intel_dsa(avance)))
+    if "stream" in (e.get("usos") or []):  # solo creadores de contenido (2026-12-21)
+        apps.append(("OBS Studio (streams y grabación)", _obs))
     if e["tipo"] == "escritorio":
         apps.append(("FanControl (ventiladores)", lambda cfg, avance=None: _fancontrol()))
         if e.get("rgb_probable") and juega(e):  # luces que reaccionan al juego/música: solo si juega o hace stream
@@ -801,11 +821,15 @@ def correr(cfg, avance, pantalla=None):
         avance.aviso = equipo.resumen(e)
         e["usos"] = preguntar_uso(avance, e)  # en la pantalla de carga: decide qué se instala y cómo se optimiza
         cfg["uso_equipo"] = {"usos": e["usos"], "fecha": f"{datetime.now():%Y-%m-%d}"}
+        contenido = ""
+        if "stream" in e["usos"]:  # creador de contenido: dónde transmite (OBS queda conectado a eso)
+            from . import obs_cuentas
+            contenido = " · contenido: " + obs_cuentas.preguntar(avance, cfg)
         preguntar_mejoras(avance, cfg)  # opt-in anónimo para mejorar Luna (guarda en cfg["mejoras"])
         from . import nucleo
         nucleo.guardar_config(cfg)
         st["equipo"] = e
-        return f"{equipo.resumen(e)} · uso: {texto_usos(e['usos'])}"
+        return f"{equipo.resumen(e)} · uso: {texto_usos(e['usos'])}{contenido}"
 
     def p_apps():
         apps = apps_para(e)
@@ -1236,6 +1260,14 @@ def main(argv):
         guardar(st)
         texto += f"\n\nAl final: {hecho}"
         print(f"\nAl final: {hecho}", flush=True)
+    # 2026-12-21: test de una semana de uso. La vigía mide cómo usas la PC; al cumplirse, Luna muestra las métricas,
+    # baja lo que de verdad usas y vuelve a optimizar (semana_uso.py).
+    try:
+        from . import nucleo, semana_uso
+        texto += "\n" + semana_uso.iniciar(cfg, (st.get("equipo") or {}).get("usos") or [])
+        nucleo.guardar_config(cfg)
+    except Exception as ex:  # noqa: BLE001 - sin test igual queda instalado
+        texto += f"\nNo pude iniciar el test de una semana ({ex}); empiézalo con: luna semana iniciar"
     ok = all(st["resultados"].get(clave, {}).get("ok") for clave in CRITICOS)
     # 2026-12-20: drivers, HAGS, servicios y svchost necesitan reinicio. Luna reinicia sola y, al volver, verifica.
     reinicia = "--sin-reiniciar" not in argv
@@ -1252,7 +1284,7 @@ def main(argv):
         reiniciar(av)  # pregunta en la pantalla ("Reiniciar ahora"; si no contestas, a los 2 min) y reinicia en 15 s
     av.terminar(ok, fallidos(st), texto, mensaje=(
         "Todo se descargó y configuró. Luna reinicia tu equipo en unos segundos y, al volver, revisa que todo "
-        "funcione." if reinicia else "Todo está listo: se descargó y configuró todo en tu equipo."))
+        "funcione. Durante una semana Luna aprende cómo usas tu PC y después la ajusta a eso." if reinicia else "Todo está listo: se descargó y configuró todo en tu equipo."))
     return 0 if ok else 1
 
 
