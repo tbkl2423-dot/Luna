@@ -841,40 +841,7 @@ PARCHES_MOON += [
     ("apps/shell/src/modules/update.rs", '&format!("Norbanner {version}"),', f'&format!("{NOMBRE} {{version}}"),'),
 ]
 
-# "también el diseño de la app cámbiala usando los colores de Tlalli y diseño" (2026-12-20). Paleta del logo de
-# Tlalli (naranja, azul, rojo, verde) y de su mascota (olivo, verde agua), sobre el azul noche de Moon; el estilo de
-# Tlalli es de colores planos con contorno negro grueso, como un códice. La app ya no toma los colores del fondo.
 STYLES = "apps/settings/src/styles.css"
-TLALLI = {
-    "primary": "#0a84f0", "onPrimary": "#ffffff", "primaryContainer": "#0b4f94", "onPrimaryContainer": "#d6e9ff",
-    "secondary": "#f39200", "secondaryContainer": "#7a4300", "onSecondaryContainer": "#ffe2bd",
-    "tertiary": "#7ba510", "tertiaryContainer": "#3d5a06", "error": "#e02010",
-    "surface": "#0b1020", "surfaceContainerLow": "#111a2e", "surfaceContainer": "#162138",
-    "surfaceContainerHigh": "#1d2b47", "surfaceContainerHighest": "#263858",
-    "onSurface": "#f2f4f8", "onSurfaceVariant": "#c4cee0", "outline": "#86bdb8", "outlineVariant": "#34476b",
-}
-_TLALLI_TS = ", ".join(f'"--m3-{re.sub("[A-Z]", lambda m: "-" + m.group(0).lower(), k)}": "{v}"'
-                       for k, v in TLALLI.items())
-PARCHES_TLALLI = [
-    (APP, "function paletteStyle(palette: Palette | null): CSSProperties {\n  if (!palette) return {};",
-     "// Moon: colores fijos de Tlalli (Luna, 2026-12-20).\n"
-     f"const TLALLI_STYLE = {{ {_TLALLI_TS} }} as CSSProperties;\n"
-     "const LUNA_TLALLI = true;\n\n"
-     "function paletteStyle(palette: Palette | null): CSSProperties {\n  if (LUNA_TLALLI || !palette) return TLALLI_STYLE;"),
-    (APP, "function isLightPalette(palette: Palette | null): boolean {\n",
-     "function isLightPalette(palette: Palette | null): boolean {\n  if (LUNA_TLALLI) return false;\n"),
-    (STYLES, ".glyph { flex: none; }\n",
-     ".glyph { flex: none; }\n\n"
-     "/* ---- Moon con el diseño de Tlalli (Luna, 2026-12-20): planos, contorno negro grueso, franja de 4 colores */\n"
-     ".app .card { border: 2px solid #04060c; box-shadow: 4px 4px 0 #04060c; }\n"
-     ".app .nav-header { position: relative; margin-bottom: 12px; }\n"
-     ".app .nav-header::after { content: \"\"; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 5px;"
-     " border: 1.5px solid #04060c; border-radius: 3px; background: linear-gradient(90deg, #f08000 0 25%,"
-     " #0080f0 25% 50%, #e02010 50% 75%, #70a000 75%); }\n"
-     ".app .nav-logo { filter: drop-shadow(0 0 10px rgba(180, 205, 255, 0.55)); }\n"
-     ".app .nav-item[aria-current=\"page\"] { box-shadow: inset 0 0 0 2px #04060c; }\n"
-     ".app button.primary, .app .btn-primary { border: 2px solid #04060c; box-shadow: 2px 2px 0 #04060c; }\n"),
-]
 # Moon es una IA (2026-12-20, usuario: "el panel debe ser solo un chat, estadísticas del equipo, etc." y "agrega el
 # registro de agentes para usar un solo chat"): las secciones son Chat, Equipo y Acerca de (MoonPages.tsx). Los
 # ajustes de antes siguen en el código pero fuera del menú: esos cambios se le piden a Luna en el chat.
@@ -914,7 +881,32 @@ PARCHES_MOON_IA = [
      "            fonts::list_fonts,\n            luna::luna_chat,\n            luna::luna_chat_para,\n"
      "            luna::luna_chat_leer,\n            luna::luna_chat_registros,\n            luna::luna_sistema,\n"),
 ]
-TODOS = PARCHES + SUBIR_MOON_IA + PARCHES_PANEL + PARCHES_MOON + PARCHES_TLALLI + PARCHES_MOON_IA
+# Estilo de póster (2026-12-20, usuario: "cambia el diseño del panel de luna por un estilo así" con tres pósters,
+# "usa el color crema en un 60 %, el negro en un 30 % y morado en un 10 %" y "quita a Tlalli"). La app ya no toma los
+# colores del fondo: paleta fija crema/negro/morado (clara), y moon-poster.css, cargada después de styles.css, cambia
+# el resto (menú numerado, titulares condensados, chat como cielo negro).
+POSTER = {
+    "primary": "#6a2cf5", "onPrimary": "#ffffff", "primaryContainer": "#e4d8ff", "onPrimaryContainer": "#24104f",
+    "secondary": "#16131c", "secondaryContainer": "#e2dacc", "onSecondaryContainer": "#16131c",
+    "tertiary": "#9b6bff", "tertiaryContainer": "#efe4ff", "error": "#d61f45",
+    "surface": "#efe9df", "surfaceContainerLow": "#f4efe7", "surfaceContainer": "#e9e2d6",
+    "surfaceContainerHigh": "#e2dacc", "surfaceContainerHighest": "#d8cfbf",
+    "onSurface": "#16131c", "onSurfaceVariant": "#4d4757", "outline": "#7a7385", "outlineVariant": "#c9bfb0",
+}
+_POSTER_TS = ", ".join(f'"--m3-{re.sub("[A-Z]", lambda m: "-" + m.group(0).lower(), k)}": "{v}"'
+                       for k, v in POSTER.items())
+NUEVOS["apps/settings/src/moon-poster.css"] = "moon-poster.css"
+PARCHES_POSTER = [
+    (APP, "function paletteStyle(palette: Palette | null): CSSProperties {\n  if (!palette) return {};",
+     "// Moon: estilo de póster, crema 60 %, negro 30 %, morado 10 % (Luna, 2026-12-20).\n"
+     f"const POSTER_STYLE = {{ {_POSTER_TS} }} as CSSProperties;\n"
+     "const LUNA_POSTER = true;\n\n"
+     "function paletteStyle(palette: Palette | null): CSSProperties {\n  if (LUNA_POSTER || !palette) return POSTER_STYLE;"),
+    (APP, "function isLightPalette(palette: Palette | null): boolean {\n",
+     "function isLightPalette(palette: Palette | null): boolean {\n  if (LUNA_POSTER) return true;  // el papel crema es claro\n"),
+    ("apps/settings/src/main.tsx", 'import "./styles.css";\n', 'import "./styles.css";\nimport "./moon-poster.css";\n'),
+]
+TODOS = PARCHES + SUBIR_MOON_IA + PARCHES_PANEL + PARCHES_MOON + PARCHES_POSTER + PARCHES_MOON_IA
 
 # Las copias ya instaladas llevan el nombre intermedio. Se puede parchar desde cualquiera de las dos marcas.
 MIGRACIONES_MOON = {

@@ -1,0 +1,123 @@
+/* Moon con estilo de póster (2026-12-20, usuario: "cambia el diseño del panel de luna por un estilo así", con tres
+   pósters de ejemplo): papel crema con grano, letra negra condensada enorme, degradados morado/azul difuminados,
+   listas numeradas "01 — CHAT ↗" con líneas finas, y el chat como un cielo negro con el horizonte morado.
+   La escribió Luna (luna/norbanner_panel) y se copia al código de Norbanner cada vez que Luna compila Moon. Va después de
+   styles.css, así que gana sobre el diseño original de Norbanner sin tocarlo. */
+
+.app {
+  --moon-tinta: #16131c;
+  --moon-papel: #efe9df;
+  --moon-morado: #6a2cf5;
+  --moon-lila: #c9a6ff;
+  --moon-grano: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.55 0 0 0 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --moon-titular: "Bahnschrift", "Impact", "Arial Narrow", sans-serif;
+}
+
+/* ---- proporción del usuario: crema 60 %, negro 30 %, morado 10 % (solo acentos). El papel: crema con grano y dos
+   rayitas moradas corridas a la derecha */
+.app.app {
+  background:
+    var(--moon-grano),
+    radial-gradient(ellipse 150px 16px at 104% 22%, rgba(106, 44, 245, 0.38), transparent 70%),
+    radial-gradient(ellipse 120px 12px at 103% 72%, rgba(106, 44, 245, 0.26), transparent 70%),
+    var(--moon-papel);
+  color: var(--moon-tinta);
+}
+
+/* ---- menú: columna del póster, con una luna morada asomando abajo */
+.app .nav {
+  position: relative; overflow: hidden; counter-reset: moon-menu;
+  background: transparent; backdrop-filter: none; box-shadow: none; border-radius: 0;
+  border-right: 1px solid var(--moon-tinta);
+  padding: 20px 16px 14px;
+}
+.app .nav::before {
+  content: ""; position: absolute; width: 190px; height: 190px; left: -104px; bottom: 40px; border-radius: 50%;
+  background: var(--moon-grano), radial-gradient(circle at 70% 38%, #f1e6ff 0, var(--moon-lila) 18%, var(--moon-morado) 52%, #2a0d6e 100%);
+  opacity: 0.92; pointer-events: none;
+}
+.app .nav > * { position: relative; }
+.app .nav-header { padding: 0 0 18px; margin-bottom: 6px; gap: 10px; border-bottom: 1px solid var(--moon-tinta); }
+.app .nav-header::after {  /* en vez de la franja de colores: la rayita corta de los pósters */
+  content: ""; position: absolute; left: 0; right: auto; bottom: -3px; width: 28px; height: 5px; border: 0;
+  border-radius: 0; background: var(--moon-tinta);
+}
+.app .nav-logo { width: 40px; height: 40px; padding: 6px; border-radius: 50%; background: var(--moon-tinta); filter: none; }
+.app .nav-title {
+  font-family: var(--moon-titular); font-weight: 700; font-stretch: 75%; font-variation-settings: "wdth" 75, "wght" 700;
+  font-size: 26px; line-height: 0.95; letter-spacing: 0.01em; text-transform: uppercase; color: var(--moon-tinta);
+}
+.app .nav-subtitle { font-size: 10.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--moon-tinta); }
+
+.app .nav-item {
+  counter-increment: moon-menu; height: 52px; padding: 0 2px; gap: 10px; border-radius: 0;
+  background: transparent; box-shadow: none; color: var(--moon-tinta);
+  border-bottom: 1px solid color-mix(in srgb, var(--moon-tinta) 55%, transparent);
+  font-weight: 700; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.app .nav-item .nav-icon { display: none; }
+.app .nav-item::before {  /* "01 —" */
+  content: counter(moon-menu, decimal-leading-zero) "  —"; white-space: pre; flex: none; width: 46px;
+  font-size: 13px; font-weight: 700; letter-spacing: 0.02em; font-variant-numeric: tabular-nums;
+}
+.app .nav-item::after {  /* la flecha ↗ de cada renglón */
+  content: "↗"; width: auto; height: auto; margin-left: auto; border-radius: 0; background: none; box-shadow: none;
+  font-size: 15px; font-weight: 400; transition: transform 200ms;
+}
+.app .nav-item:hover { background: transparent; transform: none; color: var(--moon-morado); }
+.app .nav-item:hover::after { transform: translate(2px, -2px); }
+.app .nav-item[aria-current="page"] {
+  background: transparent; box-shadow: none; border-radius: 0; color: var(--moon-morado);
+  border-bottom: 2px solid var(--moon-tinta);
+}
+.app .nav-item[aria-current="page"]::after { content: "→"; color: var(--moon-tinta); }
+
+/* pie: la barra morada de los pósters */
+.app .nav-foot {
+  margin: auto 0 0; padding: 9px 14px; border-radius: 999px; color: #fff; font-size: 11px; font-weight: 600;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  background: var(--moon-grano), linear-gradient(90deg, var(--moon-morado), #8f4dff);
+}
+.app .nav-foot-dot { background: #fff; box-shadow: none; }
+
+/* ---- encabezado: titular enorme, la tinta se vuelve morada hacia abajo */
+.app .content-header { padding: 16px 20px 6px 28px; align-items: flex-start; }
+.app .header-eyebrow {
+  color: var(--moon-tinta); opacity: 1; font-size: 10.5px; font-weight: 700; letter-spacing: 0.22em;
+}
+.app .header-eyebrow::after { content: "  ·  Tu IA local"; white-space: pre; font-weight: 500; letter-spacing: 0.12em; }
+.app .content-header h1 {
+  font-family: var(--moon-titular); font-weight: 700; font-stretch: 75%; font-variation-settings: "wdth" 75, "wght" 700;
+  font-size: 60px; line-height: 0.86; letter-spacing: -0.005em; text-transform: uppercase; padding-bottom: 2px;
+  background: linear-gradient(180deg, var(--moon-tinta) 0 46%, #3b1690 64%, var(--moon-morado) 80%, var(--moon-lila) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.app .window-buttons button { color: var(--moon-tinta); border-radius: 0; }
+.app .window-buttons button:hover { background: var(--moon-tinta); color: var(--moon-papel); }
+
+/* ---- tarjetas: recuadros de línea fina, sin sombras */
+.app .card {
+  background: color-mix(in srgb, #fff 34%, transparent); border: 1px solid var(--moon-tinta); border-radius: 4px;
+  box-shadow: none;
+}
+.app .card:hover { border-color: var(--moon-tinta); }
+.app .card-title {
+  color: var(--moon-tinta); font-family: var(--moon-titular); font-stretch: 75%;
+  font-variation-settings: "wdth" 75, "wght" 700; font-weight: 700; font-size: 15px; letter-spacing: 0.08em;
+}
+.app .card-title::before { width: 22px; height: 2px; border-radius: 0; background: var(--moon-tinta); }
+.app .card-hint, .app .row-hint, .app .card-note { color: #4d4757; }
+.app .row + .row { border-top-color: color-mix(in srgb, var(--moon-tinta) 30%, transparent); }
+.app button.primary, .app .btn-primary, .app .tonal-button {
+  border: 1px solid var(--moon-tinta); box-shadow: none; border-radius: 999px;
+  background: var(--moon-tinta); color: var(--moon-papel); text-transform: uppercase; letter-spacing: 0.08em;
+  font-size: 11.5px; font-weight: 700;
+}
+.app .tonal-button:hover { background: var(--moon-morado); border-color: var(--moon-morado); }
+
+/* ---- Acerca de */
+.app .about-title {
+  font-family: var(--moon-titular); font-stretch: 75%; font-variation-settings: "wdth" 75, "wght" 700; font-weight: 700;
+  font-size: 54px; text-transform: uppercase; line-height: 0.9; color: var(--moon-tinta);
+}
+.app .about-logo { background: var(--moon-tinta); border-radius: 50%; padding: 14px; }

@@ -2,6 +2,7 @@
 import json
 import struct
 import time
+from pathlib import Path
 
 from luna import luces, primer_arranque as pa, ventiladores
 
@@ -113,14 +114,20 @@ def test_pantalla_final_agradece(tmp_path):
     assert d["fin"] and d["final"]["mensaje"] == "Todo está listo"
 
 
-def test_moon_con_colores_de_tlalli():
+def test_moon_estilo_poster_sin_tlalli():
+    """Usuario 2026-12-20: estilo de póster, crema 60 % / negro 30 % / morado 10 %, y "quita a Tlalli"."""
     from luna.herramientas import norbanner_update as n
     assert n.NOMBRE == "Moon"
-    textos = " ".join(nuevo for _, _, nuevo in n.PARCHES_TLALLI)
-    for color in ("#0a84f0", "#f39200", "#7ba510", "#e02010", "#86bdb8"):  # azul, naranja, verde, rojo, verde agua
+    assert not hasattr(n, "PARCHES_TLALLI") and not hasattr(n, "TLALLI")
+    textos = " ".join(nuevo for _, _, nuevo in n.PARCHES_POSTER)
+    for color in ("#efe9df", "#16131c", "#6a2cf5"):  # crema, negro, morado
         assert color in textos
+    assert "if (LUNA_POSTER) return true;" in textos and 'import "./moon-poster.css";' in textos
+    assert all(p in n.TODOS for p in n.PARCHES_POSTER)
     assert any('DESKTOP_LABEL: &str = "Moon"' in nuevo for _, _, nuevo in n.PARCHES_MOON)
-    assert all(p in n.TODOS for p in n.PARCHES_TLALLI)
+    css = (Path(n.__file__).parents[1] / "norbanner_panel" / "moon-poster.css").read_text(encoding="utf-8")
+    assert "tlalli" not in css.lower() and "#2b3cf0" not in css  # sin Tlalli y sin el azul
+    assert n.NUEVOS["apps/settings/src/moon-poster.css"] == "moon-poster.css"
 
 
 def test_windows_dice_moon(tmp_path, monkeypatch):
@@ -222,3 +229,61 @@ def test_limpieza_usa_lo_que_eligio_el_usuario():
     texto, aunque = limpieza.uso_del_usuario({"windows": {"uso_equipo": "SOLO jugar y hacer streams"}})
     assert texto.startswith("SOLO jugar") and aunque == ", aunque sea de Adobe, de oficina o de programación"
     assert limpieza.uso_del_usuario({"uso_equipo": {"usos": ["oficina", "creacion", "programacion"]}})[1] == ""
+
+
+def _cfg_mejoras(tmp_path, monkeypatch, **extra):
+    import luna.nucleo as nucleo
+    from luna import mejoras
+    # guardar_config fija RUTA_CONFIG como valor por defecto, así que NO se puede redirigir con monkeypatch de la ruta:
+    # se reemplaza la función entera para no tocar jamás el config.json real.
+    monkeypatch.setattr(nucleo, "guardar_config", lambda c, *a, **k: None)
+    monkeypatch.setattr(mejoras.rutas, "BASE", tmp_path)
+    monkeypatch.setattr(mejoras.rutas, "SISTEMA", tmp_path / "Sistema")
+    monkeypatch.setattr(mejoras.rutas, "DATOS", tmp_path / "Datos")
+    monkeypatch.setattr(mejoras, "CARPETA", tmp_path / "Datos" / "Mejoras")
+    monkeypatch.setattr(mejoras, "BANDEJA", tmp_path / "Datos" / "Mejoras" / "bandeja")
+    monkeypatch.setattr(mejoras.rutas, "INSTALACION", tmp_path / "inst")
+    monkeypatch.setattr(mejoras, "_bitacora", lambda: [])
+    return {"mejoras": {"compartir": None, "incluir_cambios": True, "url": "", "id": None}, **extra}
+
+
+def test_mejoras_es_opt_in(tmp_path, monkeypatch):
+    """Por defecto NO se envía nada hasta que la persona acepta (usuario 2026-12-20, decidido opt-in)."""
+    from luna import mejoras
+    cfg = _cfg_mejoras(tmp_path, monkeypatch)
+    assert "todavía no" in mejoras.enviar(cfg, equipo_ficha={}).lower()
+    mejoras.decidir(cfg, False)
+    assert "desactivado" in mejoras.enviar(cfg, equipo_ficha={}).lower()
+    mejoras.decidir(cfg, True)
+    r = mejoras.enviar(cfg, equipo_ficha={"cpu": "Ryzen 5", "ram_gb": 16})
+    assert "bandeja" in r.lower()
+    guardados = list((tmp_path / "Datos" / "Mejoras" / "bandeja").glob("*.json"))
+    assert len(guardados) == 1
+
+
+def test_mejoras_anonimo_y_sin_chats(tmp_path, monkeypatch):
+    from luna import mejoras
+    cfg = _cfg_mejoras(tmp_path, monkeypatch)
+    mejoras.decidir(cfg, True)
+    bitacora = [
+        {"estado": "aplicado", "herramienta": "telemetria", "origen": "disenador",
+         "args": {"ruta": r"C:\Users\Juan\secreto"}, "antes": "valor viejo", "resultado": "ok"},
+        {"estado": "falló", "herramienta": "drivers", "resultado": r"error en C:\Users\Juan\Downloads\d.inf"},
+        {"estado": "aplicado", "herramienta": "con_token", "resultado": "api_key=supersecreto12345"},
+    ]
+    monkeypatch.setattr(mejoras, "_bitacora", lambda: bitacora)
+    r = mejoras.preparar(cfg, equipo_ficha={"cpu": "Intel i5", "ram_gb": 8, "modelo": "XPS 15", "fabricante": "Dell"})
+    texto = json.dumps(r, ensure_ascii=False)
+    assert "Juan" not in texto and "secreto" not in texto and "api_key" not in texto
+    assert "registro" not in texto.lower() and "antes" not in texto
+    assert r["id"] and len(r["id"]) >= 16 and r["hardware"]["cpu"] == "Intel i5"
+    assert "modelo" not in r["hardware"] and "fabricante" not in r["hardware"]  # no identifica la máquina
+    assert any(e["herramienta"] == "drivers" for e in r["errores"])
+    assert any(c["herramienta"] == "telemetria" for c in r["cambios"])
+
+
+def test_mejoras_sin_personales_quita_rutas():
+    from luna import mejoras
+    assert mejoras._sin_personales(r"falló C:\Users\Ana\cosa.txg", None) == r"falló X:\Users\usuario\cosa.txg"
+    assert mejoras._sin_personales("escribe a ana@correo.com ya", None) == "escribe a [correo omitido] ya"
+    assert mejoras._sin_personales("token sk-ant-abcdef1234567890 aquí", None) == ""  # secreto: se descarta

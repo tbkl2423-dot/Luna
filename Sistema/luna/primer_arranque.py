@@ -196,6 +196,26 @@ def preguntar_uso(avance, e):
     return elegidos or list(USOS_DEFECTO)
 
 
+def preguntar_mejoras(avance, cfg):
+    """Pregunta en la pantalla de carga si la persona quiere ayudar a mejorar Luna con reportes ANÓNIMOS (opt-in).
+    Usuario 2026-12-20. Sin pantalla (pruebas, equipos de antes): se queda sin decidir y no se envía nada."""
+    from . import mejoras
+    pregunta = {
+        "titulo": "¿Ayudar a mejorar Luna?",
+        "texto": ("Luna puede enviar reportes ANÓNIMOS (errores y un resumen técnico de lo que configura) para que Luna "
+                  "mejore. Nunca se envían tus chats, nombres, correos ni rutas personales, y lo puedes apagar cuando "
+                  "quieras con «luna mejoras desactivar». Si no marcas nada, no se envía nada."),
+        "grupos": [{"clave": "m", "titulo": "", "items": [{"texto": "Sí, enviar reportes anónimos", "marcado": False}]}],
+        "botones": [{"id": "ok", "texto": "Continuar", "principal": True}],
+    }
+    r = preguntar(avance, pregunta, defecto=None)
+    if r is None:
+        return None  # sin pantalla: sin decidir (no se envía nada)
+    acepta = 0 in ((r.get("elegidos") or {}).get("m", []))
+    mejoras.decidir(cfg, acepta)
+    return acepta
+
+
 def texto_usos(usos):
     return ", ".join(t.split(":")[0].lower() for k, t in USOS if k in usos)
 
@@ -781,6 +801,7 @@ def correr(cfg, avance, pantalla=None):
         avance.aviso = equipo.resumen(e)
         e["usos"] = preguntar_uso(avance, e)  # en la pantalla de carga: decide qué se instala y cómo se optimiza
         cfg["uso_equipo"] = {"usos": e["usos"], "fecha": f"{datetime.now():%Y-%m-%d}"}
+        preguntar_mejoras(avance, cfg)  # opt-in anónimo para mejorar Luna (guarda en cfg["mejoras"])
         from . import nucleo
         nucleo.guardar_config(cfg)
         st["equipo"] = e
@@ -1161,6 +1182,11 @@ def main_verificar(cfg):
     bitacora("verificar_instalacion", "aplicado" if ok else "falló", {"fallos": fallos}, None, texto[:900],
              origen="primer arranque")
     subprocess.run(["schtasks", "/delete", "/tn", TAREA_VERIFICAR, "/f"], capture_output=True, creationflags=0x08000000)
+    try:  # si la persona aceptó al instalar: reporte ANÓNIMO de cómo fue (opt-in; si no, no envía nada)
+        from . import mejoras
+        mejoras.enviar(cfg)
+    except Exception:  # noqa: BLE001  (las mejoras nunca deben romper el arranque)
+        pass
     av.terminar(ok, fallos, texto, mensaje="Luna revisó tu equipo después del reinicio: todo está funcionando. "
                                            "Abre una consola y escribe: luna")
     return 0 if ok else 1

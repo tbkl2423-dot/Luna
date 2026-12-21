@@ -11,6 +11,7 @@ DIAGNÓSTICO (solo lectura)
   luna sensores                   temperaturas, uso de CPU/GPU/RAM/VRAM y procesos que más consumen
   luna informe                    informe del día (sensores, espacio, SMART, cambios)
   luna anomalias                  lo que encontró el centinela y su arreglo
+  luna mejoras [activar|desactivar|ver|enviar]  reportes ANÓNIMOS y opcionales para mejorar Luna
   luna hardware                   plan de sensores y perfiles para este equipo
   luna fabricantes | luna perifericos | luna escanea-mouse
   luna driver-inf <ruta.inf>      aplica un paquete de controlador local y comprueba el dispositivo
@@ -413,6 +414,9 @@ def main():
                 return print("No instalé nada.")
             return print(automaticos.instalar(cfg))
         return print(automaticos.quitar(cfg) if sub == "quitar" else automaticos.estado(cfg))
+    if comando == "mejoras":
+        from . import mejoras
+        return mejoras.main(args)
     if comando == "optimizar":
         from . import optimizar
         return print(optimizar.correr(cfg))

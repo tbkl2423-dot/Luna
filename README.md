@@ -18,6 +18,15 @@ Si ya tienes Luna, la misma línea actualiza el código y conserva tus datos, mo
 
 Cuando termine, abre una consola nueva y escribe `luna ayuda`.
 
-## Créditos
+## Cómo funciona y créditos
 
-Moon está basado en [Norbanner](https://github.com/NobodyNot543/Norbanner) (licencia MIT).
+Luna es local: la IA ([Ollama](https://ollama.com)) y todo lo demás corren en tu PC. Para configurar Windows usa
+programas libres de otras personas — Moon (basado en [Norbanner](https://github.com/NobodyNot543/Norbanner), MIT),
+Lively, LibreHardwareMonitor, FanControl, OpenRGB, Windhawk y más. En **[CREDITOS.md](CREDITOS.md)** está la lista
+completa, con qué hace Luna con cada uno y para qué.
+
+## Privacidad
+
+Nada sale de tu equipo salvo que lo permitas. Luna puede enviar reportes **anónimos y opcionales** (errores y un
+resumen técnico de lo que configura) para mejorar; el instalador pregunta, y se apaga con `luna mejoras desactivar`.
+Nunca se envían tus chats, nombres, correos ni rutas personales.

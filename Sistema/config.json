@@ -862,6 +862,13 @@
       "gameinputredistservice.exe"
     ]
   },
+  "mejoras": {
+    "_nota": "Reportes ANÓNIMOS y OPT-IN para mejorar Luna (mejoras.py). El instalador pregunta; solo si la persona acepta se envían errores y un resumen técnico de lo que Luna configuró, nunca chats, nombres, correos ni rutas. Pasa por el filtro de credenciales. Se apaga con `luna mejoras desactivar`. url vacío = se guarda en Datos\\Mejoras\\bandeja y nada sale del equipo.",
+    "compartir": null,
+    "incluir_cambios": true,
+    "url": "",
+    "id": null
+  },
   "memoria_compartida": {
     "_nota": "`luna memoria importar`: hechos cortos de los historiales LOCALES de Codex, Claude Code y Grok Build. Solo lectura, nada se sube. Pasan por el filtro de credenciales y por el verificador. En una PC nueva viene apagada: el instalador pregunta si se permite.",
     "activo": false,
