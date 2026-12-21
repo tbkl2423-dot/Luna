@@ -9,7 +9,8 @@ from luna import herramientas, luces, panel_luna
 # acción del panel (orden de panel_luna.main) -> herramienta de Luna que hace lo mismo
 EQUIVALENTES = {"luces modo": "luces", "luces ajustes": "ajustar_luces", "ventiladores modo": "ventiladores",
                 "auto": "rendimiento_automatico"}
-SOLO_LEER = {"estado", "plan", "aplicar"}  # leer, o pedirle a Luna misma
+SOLO_LEER = {"estado", "plan", "aplicar",  # leer, o pedirle a Luna misma
+             "chat", "enviar", "para", "leer", "registros", "registro"}  # el chat de Moon ES Luna (2026-12-20)
 
 
 def test_cada_accion_del_panel_tiene_su_herramienta_en_luna():

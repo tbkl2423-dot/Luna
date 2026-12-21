@@ -162,7 +162,10 @@ def revisar(cfg=None):
         archivos[nombre] = {"existe": ruta.is_file(), "edad_s": _edad(ruta),
                             "bytes": ruta.stat().st_size if ruta.is_file() else 0}
         if not ruta.is_file():
-            fallos.append(f"Falta {nombre}, que usa el área de música.")
+            # Los escribe la música mientras suena: en una PC donde todavía no ha sonado nada no es un fallo
+            # (2026-12-20, prueba en una instalación nueva: 9 "fallos" que no lo eran).
+            (fallos if suena else mejoras).append(
+                f"Falta {nombre}, que usa el área de música" + ("." if suena else " (se crea al sonar música)."))
     metricas["archivos_musica"] = archivos
     if suena and musica_puesta:
         if (metricas["musica"]["edad_reloj_s"] or 0) > 2:

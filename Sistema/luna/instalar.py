@@ -7,6 +7,7 @@ Cada paso se puede repetir sin dañar nada: si ya está, lo deja igual. Lo que d
 """
 import subprocess
 import sys
+import time
 
 from . import rutas
 
@@ -25,14 +26,11 @@ def _servicio_existe(nombre):
 
 
 def _pawnio():
-    from .herramientas.sistema import como_admin
+    from . import apps_luna
     if _servicio_existe("PawnIO"):
         return "PawnIO ya estaba instalado."
-    setup = rutas.PROGRAMAS / "Instaladores" / "PawnIO_setup.exe"
-    if not setup.is_file():
-        raise FileNotFoundError(f"Falta {setup}")
-    como_admin(f"Start-Process '{setup}' -ArgumentList '-install' -Wait")
-    return "PawnIO instalado (driver para leer sensores y mover ventiladores)."
+    # 2026-12-20: en una PC nueva no existe Programas\Instaladores\PawnIO_setup.exe; se baja (firma de namazso).
+    return f"PawnIO: {apps_luna.pawnio()} (driver para leer sensores y mover ventiladores)."
 
 
 def _sensores(cfg):
@@ -59,15 +57,15 @@ def _ventiladores():
         "$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries\n"
         "Register-ScheduledTask -TaskPath '\\' -TaskName 'FanControl' -Action $a -Trigger $t -Principal $p "
         "-Settings $s -Force | Out-Null")
-    try:
-        ventiladores.generar()
-    except (RuntimeError, OSError, KeyError) as e:
-        return (f"FanControl arranca con Windows, pero los perfiles de Luna no se pudieron armar ({e}). En otra PC los "
-                "ventiladores son distintos: abre FanControl, haz su configuración asistida, guarda, y pide a Luna "
-                "'que luna maneje los ventiladores'.")
+    # 2026-12-20: en otra PC Luna detecta sola los ventiladores (antes había que configurarlo a mano). Si no puede,
+    # es un FALLO del paso, no una nota.
+    detectado = ventiladores.configurar()
     script = ventiladores.script_tareas(rutas.PROGRAMAS / "FanControl" / "luna_tareas.ps1")
     como_admin(f"& '{script}'")
-    return "FanControl arranca con Windows y Luna cambia sus perfiles Silencio / Normal / Juego."
+    subprocess.run(["schtasks", "/run", "/tn", "\\FanControl"], capture_output=True, creationflags=0x08000000)
+    time.sleep(8)  # que FanControl termine de abrir antes de pasarle el perfil
+    ventiladores.cambiar("normal")
+    return f"FanControl arranca con Windows en el perfil Normal y Luna lo cambia según lo que hagas ({detectado})."
 
 
 def _norbanner(cfg):
@@ -89,7 +87,7 @@ def _qwen_code(cfg):
     if not exe.is_file():
         raise FileNotFoundError(f"Falta {exe} (npm install -g --prefix {exe.parent} @qwen-code/qwen-code)")
     if not shutil.which("node"):
-        raise FileNotFoundError("Falta Node.js (winget install OpenJS.NodeJS.LTS): Qwen Code lo necesita.")
+        raise FileNotFoundError("Falta Node.js: Qwen Code lo necesita (el primer arranque lo baja de nodejs.org).")
     modelo = ia.get("qwen_modelo", "qwen3.5:9b-codigo")
     url = cfg.get("ollama_url", "http://localhost:11434")
     with urllib.request.urlopen(url + "/api/tags", timeout=10) as r:
@@ -121,12 +119,6 @@ def todo(cfg=None, avisar=print, tipo=None):
     avisar("\nInstalación de Luna en " + str(rutas.BASE) + ":")
     for nombre, ok, texto in resultados:
         avisar(f"  [{'ok' if ok else 'FALLÓ'}] {nombre}: {texto}")
-    avisar("\nA mano (depende de cada PC):\n"
-           "  - Norbanner: instálalo (norbanner.app) y luego pide a Luna 'actualiza norbanner' para ponerle los "
-           "parches de Luna.\n"
-           "  - Luces: abre Programas\\OpenRGB una vez, ajusta las zonas (Save and close) y pide 'efecto vivo en las "
-           "luces'.\n"
-           "  - Ventiladores en otra PC: configuración asistida de FanControl y guardar (ver arriba).")
     return all(ok for _, ok, _ in resultados)
 
 

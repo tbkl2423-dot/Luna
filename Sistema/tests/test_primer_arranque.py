@@ -140,3 +140,151 @@ def test_duplicados_queda_el_de_su_biblioteca(tmp_path):
     g = ordenar.duplicados(cs)
     assert len(g) == 1 and g[0]["queda"] == str(cs["imagenes"] / "foto.jpg")
     assert g[0]["quitar"] == [str(cs["descargas"] / "foto.jpg")]
+
+
+# ---------------------------------------------------------------- 2026-12-20: prueba en otra PC (Windows LTSC)
+def test_diagnostico_cuenta_problemas_sin_typeerror():
+    texto = "- FALLA el disco\n- todo bien\n  - ERROR de red\nPROBLEMA sin guion"
+    assert pa.contar_problemas(texto) == ["- FALLA el disco", "  - ERROR de red"]
+
+
+def test_duplicados_cuenta_solo_lo_que_de_verdad_fue_a_la_papelera(monkeypatch):
+    from luna import limpieza
+    vistos = []
+    monkeypatch.setattr(pa, "bitacora", lambda *a, **k: vistos.append(a[1]))
+    monkeypatch.setattr(limpieza, "a_papelera", lambda rutas, admin: "A la Papelera: a\nNo se pudo: b (en uso)")
+    st = {"aprobar": {"duplicados": [{"quitar": ["a", "b"], "queda": "c", "bytes": 1}]}}
+    texto = pa.aplicar_aprobados({}, st, {"duplicados": [0]})
+    assert "1 duplicado(s) a la Papelera" in texto and "1 no se pudieron" in texto and vistos == ["falló"]
+    vistos.clear()
+    assert "no marcaste nada" in pa.aplicar_aprobados({}, st, {}) and vistos == ["cancelado"]
+
+
+def test_pregunta_en_la_pantalla_y_sin_pantalla(tmp_path):
+    import threading
+    av = pa.Avance([("a", "A", 10)], tmp_path / "avance.json")
+    assert pa.preguntar(av, {"titulo": "t"}, defecto={"boton": "nada"}) == {"boton": "nada"}  # sin pantalla
+    av.vivo.write_text("x")
+
+    def pantalla():
+        for _ in range(40):
+            time.sleep(0.1)
+            d = json.loads(av.ruta.read_text(encoding="utf-8"))
+            if d.get("pregunta"):
+                av.respuesta.write_text(json.dumps({"id": d["pregunta"]["id"], "boton": "aplicar",
+                                                    "elegidos": {"duplicados": [0]}}), encoding="utf-8")
+                return
+    threading.Thread(target=pantalla).start()
+    r = pa.preguntar(av, {"titulo": "t"}, defecto={"boton": "nada"})
+    assert r["boton"] == "aplicar" and r["elegidos"] == {"duplicados": [0]}
+    assert json.loads(av.ruta.read_text(encoding="utf-8"))["pregunta"] is None
+
+
+def test_paso_que_devuelve_false_es_fallo():
+    st = {"resultados": {"base": {"ok": False, "texto": "x"}, "equipo": {"ok": True, "texto": "y"}}}
+    assert pa.fallidos(st) == ["Instalando las tareas de Luna y configurando los ventiladores"]
+
+
+def test_luna_y_su_ollama_nunca_bajan_de_prioridad():
+    from luna import procesos
+    cfg = nucleo.cargar_config()
+    assert procesos.intocable("llama-server.exe", r"c:\users\x\appdata\local\programs\ollama\lib\llama-server.exe", cfg)
+    assert procesos.intocable("claude.exe", r"c:\users\x\.local\bin\claude.exe", cfg)
+    assert not procesos.intocable("brave.exe", r"c:\program files\brave\brave.exe", cfg)
+
+
+def test_nvidia_de_windows_update_si_no_se_pudo_investigar():
+    nv = [{"nombre": "NVIDIA GeForce RTX 2060", "fecha": "01/01/2024"}]
+    of = [{"id": "9", "clase": "Display", "fecha": "2026-12-01", "titulo": "NVIDIA Display", "fabricante": "NVIDIA"}]
+    assert not drivers.elegir(of, nv)[0]
+    assert [d["id"] for d in drivers.elegir(of, nv, nvidia_de_windows_update=True)[0]] == ["9"]
+
+
+def test_restos_no_toca_componentes_compartidos_ni_lo_de_juegos_instalados():
+    from luna import limpieza
+    assert any("cef".startswith(s) for s in limpieza.SISTEMA)
+    assert limpieza._raiz_nombre("minecraftinstaller") == limpieza._raiz_nombre("minecraftlauncher") == "minecraft"
+
+
+# ---------------------------------------------------------------- 2026-12-20: uso del equipo, drivers sí o sí
+def test_uso_se_pregunta_en_la_pantalla_y_sin_pantalla_usa_lo_de_siempre(tmp_path):
+    import threading
+    av = pa.Avance([("a", "A", 10)], tmp_path / "avance.json")
+    e = {"tipo": "escritorio", "fabricante": "", "modelo": "", "cpu": "i5", "ram_gb": 16, "gpus": []}
+    assert pa.preguntar_uso(av, e) == list(pa.USOS_DEFECTO)
+    av.vivo.write_text("x")
+
+    def pantalla():
+        for _ in range(40):
+            time.sleep(0.1)
+            d = json.loads(av.ruta.read_text(encoding="utf-8"))
+            if d.get("pregunta"):
+                assert d["pregunta"]["grupos"][0]["clave"] == "uso"
+                av.respuesta.write_text(json.dumps({"id": d["pregunta"]["id"], "boton": "ok",
+                                                    "elegidos": {"uso": [2, 5]}}), encoding="utf-8")
+                return
+    threading.Thread(target=pantalla).start()
+    assert pa.preguntar_uso(av, e) == ["oficina", "general"]
+
+
+def test_ajustes_segun_equipo_y_uso():
+    cat = {i: {} for i in pa.AJUSTES_SEGUROS + ("agrupar_svchost", "sin_apps_segundo_plano", "raton_sin_aceleracion")}
+    gamer = {"tipo": "escritorio", "ram_gb": 16, "gpu_dedicada": True, "usos": ["juegos"]}
+    r = pa.ajustes_para(gamer, cat, ["raton_sin_aceleracion"])
+    assert {"modo_juego_windows", "gpu_hags", "sin_limite_energia", "agrupar_svchost", "raton_sin_aceleracion"} <= set(r)
+    oficina = {"tipo": "laptop", "ram_gb": 8, "gpu_dedicada": False, "usos": ["oficina"]}
+    r = pa.ajustes_para(oficina, cat, ["modo_juego_windows", "sin_apps_segundo_plano"])
+    assert not set(r) & (pa.AJUSTES_DE_JUEGO | {"sin_limite_energia", "sin_apps_segundo_plano", "agrupar_svchost"})
+    assert {"telemetria", "servicios_innecesarios", "sin_sugerencias"} <= set(r)
+    integrada = {"tipo": "escritorio", "ram_gb": 8, "gpu_dedicada": False, "usos": ["juegos"]}
+    assert "gpu_hags" not in pa.ajustes_para(integrada, cat)
+
+
+def test_openrgb_solo_si_juega():
+    e = {"tipo": "escritorio", "rgb_probable": True, "fabricante": "", "cpu": "AMD", "gpu_vendedores": []}
+    assert any("OpenRGB" in n for n, _ in pa.apps_para({**e, "usos": ["juegos"]}))
+    assert not any("OpenRGB" in n for n, _ in pa.apps_para({**e, "usos": ["oficina"]}))
+
+
+def test_tarjeta_sin_driver_se_reconoce_por_su_id_pci():
+    w = {"chasis": [3], "gpus": [{"nombre": "Adaptador de pantalla básico de Microsoft",
+                                  "pnp": r"PCI\VEN_10DE&DEV_1F08&SUBSYS_00000000"}], "cpu": "Intel i5",
+         "cpu_fab": "GenuineIntel"}
+    e = equipo.leer(w, bateria=False, vram_mb=0)
+    assert e["gpu_vendedores"] == ["nvidia"] and e["gpu_dedicada"] and e["gpus"] == [] and e["cpu_vendedor"] == "intel"
+
+
+def test_nvidia_obligatorio_nunca_espera():
+    nv = {"componente": "RTX 2060", "instalada": "560.10",
+          "nuevas": [{"version": "610.88", "fecha": "2026-11"}, {"version": "600.1", "fecha": "2026-09"}]}
+    buscar = lambda q: "reportes de pantallas negras"  # noqa: E731
+
+    class V:
+        decision, version, motivo = "ESPERAR", "", "todas tienen fallos"
+    v, _ = drivers.investigar_nvidia({}, nv, buscar=buscar, preguntar=lambda p: V(), obligatorio=True)
+    assert v["version"] == "610.88"
+    assert drivers.investigar_nvidia({}, nv, buscar=buscar, preguntar=lambda p: V())[0] is None
+
+    def sin_ia(p):
+        raise TimeoutError
+    assert drivers.investigar_nvidia({}, nv, buscar=buscar, preguntar=sin_ia, obligatorio=True)[0]["version"] == "610.88"
+
+
+def test_drivers_todos_reintenta_y_falla_si_queda_algo_sin_driver(monkeypatch):
+    import pytest
+    monkeypatch.setattr(drivers, "ps", lambda s: ("", {"antes": None}))
+    ofrece = [[{"id": "1", "titulo": "Realtek Audio", "clase": "Media", "fecha": "2026-01-01"}]] * 2
+    monkeypatch.setattr(drivers, "buscar", lambda admin=True: ofrece.pop(0) if ofrece else [])
+    llamadas = []
+
+    def instalar(lista, admin=True):
+        llamadas.append(1)
+        return {"instalados": [] if len(llamadas) == 1 else ["Realtek Audio"], "reiniciar": False}
+    monkeypatch.setattr(drivers, "instalar", instalar)
+    monkeypatch.setattr(drivers, "sin_driver", lambda admin=True: [])
+    texto, reiniciar = drivers.todos({}, [], nvidia_si=False)
+    assert len(llamadas) == 2 and "1 driver(s) instalados" in texto and not reiniciar
+    monkeypatch.setattr(drivers, "buscar", lambda admin=True: [])
+    monkeypatch.setattr(drivers, "sin_driver", lambda admin=True: [{"nombre": "Wi-Fi", "id": "x", "codigo": 28}])
+    with pytest.raises(RuntimeError, match="Wi-Fi"):
+        drivers.todos({}, [], nvidia_si=False)

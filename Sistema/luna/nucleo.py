@@ -69,13 +69,16 @@ def chat_json(cfg, modelo, mensajes, esquema, temperatura=0, intentos=2, antes_l
     from pydantic import ValidationError
     mensajes = list(mensajes)
     opciones = {"temperature": temperatura, **extra.pop("options", {})}
+    # 2026-12-20 (prueba en una RTX 2060 de 6 GB): el modelo no cabe entero en la VRAM, corre mitad en el procesador
+    # y tarda más de 120 s en cargar y contestar: "TimeoutError: timed out" en inicio, programas y optimizar.
+    espera = extra.pop("timeout", cfg.get("timeout_chat_s", 600))
     for _ in range(intentos):
         datos = {"model": modelo, "stream": False, "think": False, "format": esquema.model_json_schema(),
                  "options": opciones, "messages": mensajes, **extra}
         if antes_llamada:
             antes_llamada()
         try:
-            r = _ollama(cfg, "/api/chat", datos)
+            r = _ollama(cfg, "/api/chat", datos, timeout=espera)
         except ErrorOllama as error:
             if error.codigo != 500 or "cuda error" not in str(error).lower() or opciones.get("num_gpu") == 0:
                 raise
@@ -83,7 +86,7 @@ def chat_json(cfg, modelo, mensajes, esquema, temperatura=0, intentos=2, antes_l
             opciones = {**opciones, "num_gpu": 0}
             if antes_llamada:
                 antes_llamada()
-            r = _ollama(cfg, "/api/chat", {**datos, "options": opciones})
+            r = _ollama(cfg, "/api/chat", {**datos, "options": opciones}, timeout=espera)
         if al_recibir:
             al_recibir(r)
         texto = r["message"]["content"]

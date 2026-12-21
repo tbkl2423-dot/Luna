@@ -15,7 +15,10 @@ Cómo:
 """
 import copy
 import json
+import os
+import re
 import subprocess
+import time
 from pathlib import Path
 from . import rutas
 
@@ -60,8 +63,135 @@ ASIGNACION = {
 }
 
 
+DETECCION = CONFIGS / "luna_deteccion.json"
+BOMBA = ("pump", "aio", "w_pump", "bomba")  # la bomba de un enfriamiento líquido NUNCA se toca
+PISO_AUTO = 30  # en una PC que Luna no conoce, nada de ventiladores de placa abajo de 30 % (algunos se detienen)
+SENSORES_CPU = ("Core (Tctl/Tdie)", "CPU Package", "Core (Tctl)", "Core Max", "Core Average")
+
+
 def ruta(perfil):
     return CONFIGS / f"Luna_{NOMBRES[perfil]}.json"
+
+
+# ---------------------------------------------------------------- otra PC: Luna detecta sola (2026-12-20)
+# Usuario: "la app de ventiladores Luna la debe configurar también". Antes, en otra PC había que hacer a mano la
+# configuración asistida de FanControl; ahora Luna lee qué ventiladores hay con LibreHardwareMonitor (nombre, RPM)
+# y arma los perfiles con los que de verdad giran.
+def _fc_id(lhm_id):
+    """LibreHardwareMonitor nuevo pone el número de chip (/lpc/nct6687d/0/fan/0); FanControl no (/lpc/nct6687d/fan/0)."""
+    return re.sub(r"^(/lpc/[^/]+)/\d+/", r"\1/", lhm_id)
+
+
+def leer_lhm(carpeta, vigencia_s=120):
+    """{identificador: (nombre, valor)} de la última línea del CSV de LibreHardwareMonitor; {} si no hay uno reciente."""
+    logs = sorted(Path(carpeta).glob("**/LibreHardwareMonitorLog-*.csv"), key=lambda f: f.stat().st_mtime)
+    if not logs or time.time() - logs[-1].stat().st_mtime > vigencia_s:
+        return {}
+    with open(logs[-1], "rb") as f:
+        ids = f.readline().decode("utf-8", "replace").strip().split(",")
+        nombres = f.readline().decode("utf-8", "replace").strip().split(",")
+        f.seek(0, 2)
+        f.seek(max(0, f.tell() - 16384))
+        ultima = f.read().decode("utf-8", "replace").strip().splitlines()[-1].split(",")
+    limpiar = lambda x: x.strip().strip('"')  # noqa: E731
+    r = {}
+    for i, ident in enumerate(ids):
+        try:
+            valor = float(limpiar(ultima[i]))
+        except (ValueError, IndexError):
+            valor = None
+        r[limpiar(ident)] = (limpiar(nombres[i]) if i < len(nombres) else "", valor)
+    return r
+
+
+def detectar(datos, lhm):
+    """Qué ventilador lleva qué curva, y de qué sensores. datos = userConfig.json de FanControl."""
+    controles = [c["Identifier"] for c in datos["FanControl"]["Controls"]]
+    por_fc = {_fc_id(k): v for k, v in lhm.items()}
+    asignacion, saltados = {}, []
+    for ident in controles:
+        if "/control/" not in ident:
+            continue
+        if ident.startswith("NVApiWrapper/"):  # ventiladores de la tarjeta NVIDIA
+            asignacion[ident] = "gpu"
+            continue
+        nombre = por_fc.get(ident, ("", None))[0]
+        rpm = por_fc.get(ident.replace("/control/", "/fan/"), ("", None))[1]
+        if any(b in nombre.lower() for b in BOMBA):
+            saltados.append(f"{nombre} (bomba: no se toca)")
+        elif not rpm:
+            saltados.append(f"{nombre or ident} (no gira: no hay ventilador conectado)")
+        else:
+            asignacion[ident] = "cpu" if "cpu" in nombre.lower() else "gabinete"
+    cpu = None
+    for buscado in SENSORES_CPU:
+        cpu = next((k for k, (n, _) in lhm.items() if n == buscado and re.match(r"^/(amd|intel)cpu/", k)), None)
+        if cpu:
+            break
+    cpu = cpu or next((_fc_id(k) for k, (n, _) in lhm.items() if "/temperature/" in k and n == "CPU"), None)
+    if not cpu:
+        raise RuntimeError("no encontré el sensor de temperatura del procesador (¿LibreHardwareMonitor corre?)")
+    nv = next((i.split("/control/")[0] for i in asignacion if i.startswith("NVApiWrapper/")), None)
+    if not asignacion:
+        raise RuntimeError("no encontré ventiladores que Luna pueda mover sin riesgo: " + "; ".join(saltados))
+    return {"asignacion": asignacion, "sensor_cpu": cpu, "sensor_gpu": f"{nv}/sensor/0" if nv else cpu,
+            "piso": PISO_AUTO, "saltados": saltados}
+
+
+def _deteccion():
+    if DETECCION.is_file():
+        return json.loads(DETECCION.read_text(encoding="utf-8"))
+    return {"asignacion": ASIGNACION, "sensor_cpu": SENSOR_CPU, "sensor_gpu": SENSOR_GPU, "piso": 0}
+
+
+def _lhm_corriendo(carpeta, espera_s=60):
+    """Que LibreHardwareMonitor esté escribiendo su CSV (lo arranca si hace falta)."""
+    if leer_lhm(carpeta):
+        return True
+    exe = next(Path(carpeta).glob("**/LibreHardwareMonitor.exe"), None)
+    if exe:
+        subprocess.Popen([str(exe)], cwd=exe.parent, creationflags=0x08000000)
+    fin = time.time() + espera_s
+    while time.time() < fin:
+        time.sleep(3)
+        if leer_lhm(carpeta):
+            return True
+    return False
+
+
+def configurar(carpeta_lhm=None, espera_s=90):
+    """Deja los perfiles de Luna listos en ESTA PC. Si FanControl nunca se abrió aquí, lo abre minimizado para que
+    detecte el hardware y escriba su configuración. Devuelve un texto."""
+    if not EXE.is_file():
+        raise FileNotFoundError(f"Falta {EXE}")
+    if not BASE.is_file():
+        subprocess.Popen([str(EXE), "-m"], cwd=CARPETA, creationflags=0x08000000)
+        fin = time.time() + espera_s
+        while not BASE.is_file() and time.time() < fin:
+            time.sleep(3)
+        if not BASE.is_file():  # al salir guarda su configuración
+            subprocess.run([str(EXE), "-e"], cwd=CARPETA, timeout=60, creationflags=0x08000000)
+            fin = time.time() + 30
+            while not BASE.is_file() and time.time() < fin:
+                time.sleep(2)
+        if not BASE.is_file():
+            raise RuntimeError("FanControl no escribió su configuración (userConfig.json)")
+    datos = json.loads(BASE.read_text(encoding="utf-8"))
+    controles = {c["Identifier"] for c in datos["FanControl"]["Controls"]}
+    if set(ASIGNACION) <= controles and not DETECCION.is_file():
+        generar()
+        return "perfiles calibrados de esta PC"
+    if carpeta_lhm is None:
+        from . import nucleo
+        carpeta_lhm = os.path.expandvars(nucleo.cargar_config()["windows"]["programas"]["librehardwaremonitor"]["carpeta"])
+    if not _lhm_corriendo(carpeta_lhm):
+        raise RuntimeError("LibreHardwareMonitor no da lecturas: sin eso no sé qué ventiladores giran")
+    det = detectar(datos, leer_lhm(carpeta_lhm))
+    DETECCION.write_text(json.dumps(det, ensure_ascii=False, indent=1), encoding="utf-8")
+    generar()
+    cuenta = {k: sum(1 for v in det["asignacion"].values() if v == k) for k in ("cpu", "gabinete", "gpu")}
+    return (f"detecté {cuenta['cpu']} de CPU, {cuenta['gabinete']} de gabinete y {cuenta['gpu']} de la tarjeta"
+            + (f"; no toco: {', '.join(det['saltados'][:4])}" if det["saltados"] else ""))
 
 
 def _curva(nombre, sensor, puntos, lento=False):
@@ -91,11 +221,14 @@ def validar_curvas(curvas=CURVAS):
 def generar(base=BASE):
     """Escribe Luna_Silencio/Normal/Juego.json a partir de la configuración calibrada. Devuelve sus rutas."""
     validar_curvas()
+    det = _deteccion()
+    asignacion, s_cpu, s_gpu, piso = det["asignacion"], det["sensor_cpu"], det["sensor_gpu"], det.get("piso", 0)
     datos = json.loads(Path(base).read_text(encoding="utf-8"))
     controles = {c["Identifier"]: c for c in datos["FanControl"]["Controls"]}
-    faltan = [i for i in ASIGNACION if i not in controles]
+    faltan = [i for i in asignacion if i not in controles]
     if faltan:
         raise RuntimeError(f"FanControl no tiene estos ventiladores: {faltan}")
+    subir = lambda puntos: [(t, max(p, piso)) for t, p in puntos]  # noqa: E731 - el piso no aplica a la tarjeta
     rutas = {}
     for perfil, c in CURVAS.items():
         nuevo = copy.deepcopy(datos)
@@ -104,13 +237,13 @@ def generar(base=BASE):
         fuente_gab, puntos_gab = c["gabinete"]
         lento = perfil == "silencio"
         curvas = {
-            "cpu": _curva(nombres["cpu"], SENSOR_CPU, c["cpu"], lento),
-            "gpu": _curva(nombres["gpu"], SENSOR_GPU, c["gpu"], lento),
-            "gabinete": _curva(nombres["gabinete"], SENSOR_CPU if fuente_gab == "cpu" else SENSOR_GPU, puntos_gab, lento),
+            "cpu": _curva(nombres["cpu"], s_cpu, subir(c["cpu"]), lento),
+            "gpu": _curva(nombres["gpu"], s_gpu, c["gpu"], lento),
+            "gabinete": _curva(nombres["gabinete"], s_cpu if fuente_gab == "cpu" else s_gpu, subir(puntos_gab), lento),
         }
         nuevo["FanControl"]["FanCurves"] = list(curvas.values())
         for control in nuevo["FanControl"]["Controls"]:
-            cual = ASIGNACION.get(control["Identifier"])
+            cual = asignacion.get(control["Identifier"])
             if cual:
                 control["Enable"] = True
                 # FanControl V289 guarda la curva COMPLETA aquí (con solo el nombre no carga: log.txt

@@ -101,7 +101,7 @@ def test_luna_system_sobre_el_codigo_real(tmp_path):
             shutil.copy2(origen, tmp_path / destino)
     app = (tmp_path / nu.APP).read_text(encoding="utf-8")
     assert '<span className="nav-title">Moon</span>' in app and "<LunaPage />" in app
-    assert '"luna", "style"' in app and 'src={moonLogo}' in app
+    assert '["chat", "equipo", "about"]' in app and 'src={moonLogo}' in app
     assert 'className="nav-logo brand-logo"' not in app and 'className="about-logo brand-logo"' not in app
     assert "Basado en Norbanner (licencia MIT)" in app  # la licencia pide conservar el aviso
     assert "lunaAvisoActualizar ? (" in app
@@ -205,6 +205,7 @@ def pc(tmp_path, monkeypatch):
     from luna.herramientas import norbanner_adaptar
     monkeypatch.setattr(norbanner_adaptar, "_ruta", lambda: tmp_path / "adaptados.json")
     monkeypatch.setattr(nu, "escribir_donde_luna", lambda: None)
+    monkeypatch.setattr(nu, "marca_windows", lambda: "")  # no tocar el menú Inicio real
     monkeypatch.setattr(nu, "prueba_humo", lambda: None)  # el exe falso no se puede abrir
     monkeypatch.setattr(nu, "FUENTES", tmp_path / "src")
     monkeypatch.setattr(nu, "RESPALDOS", tmp_path / "Respaldos")

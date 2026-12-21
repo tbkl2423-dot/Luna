@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import memoria, nucleo
 from .herramientas.sistema import PUNTO_PS, bitacora, como_admin, datos_ps, ps
+from .consola import entrada  # input() que no truena sin terminal
 
 WINDIR = os.environ.get("WINDIR", r"C:\Windows").lower() + "\\"
 APROBADO = r"\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved"
@@ -307,7 +308,7 @@ def deshacer(prev):
     return (como_admin(script) if admin else ps(script))[0]
 
 
-def correr(cfg, preguntar=input):
+def correr(cfg, preguntar=entrada):
     from . import herramientas
     antes = medir()
     print(f"  [inicio] medición: {antes['texto']}")

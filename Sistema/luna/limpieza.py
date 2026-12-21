@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from . import memoria, nucleo
 from .herramientas.sistema import bitacora, como_admin, datos_ps, ps
+from .consola import entrada  # input() que no truena sin terminal
 
 PROGRAMAS_PS = r"""
 $k = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
@@ -66,6 +67,28 @@ class Clasificacion(BaseModel):
     items: list[Item]
 
 
+_NO_QUITAR_POR_USO = (("creacion", "de Adobe"), ("oficina", "de oficina"), ("programacion", "de programación"))
+
+
+def uso_del_usuario(cfg):
+    """(texto del uso, ", aunque sea de ...") para la IA que revisa programas. Primero lo que el usuario eligió al
+    instalar (cfg["uso_equipo"]["usos"]); si no, la nota de windows.uso_equipo; si no, jugar y stream (lo de siempre).
+    2026-12-20: el instalador guardaba la respuesta pero la limpieza leía otra clave, y a alguien de oficina le habría
+    propuesto quitar sus programas de oficina."""
+    elegido = cfg.get("uso_equipo")
+    usos = set(elegido.get("usos") or []) if isinstance(elegido, dict) else set()
+    if usos:
+        from .primer_arranque import texto_usos
+        texto = f"El usuario usa este equipo para: {texto_usos(usos)}."
+        otros = [nombre for clave, nombre in _NO_QUITAR_POR_USO if clave not in usos]
+    else:  # como era antes: la nota del usuario, o jugar y stream
+        texto = cfg.get("windows", {}).get("uso_equipo") or "Quiere el equipo para JUGAR y HACER STREAMS."
+        otros = [nombre for _, nombre in _NO_QUITAR_POR_USO]
+    if not otros:
+        return texto, ""
+    return texto, ", aunque sea " + (f"{', '.join(otros[:-1])} o {otros[-1]}" if len(otros) > 1 else otros[0])
+
+
 def clasificar(cfg, progs, lote=25, usos=None):
     """{indice: (categoria, motivo)}. Lo protegido o lo que la IA no clasifica queda como 'necesario'.
     usos = {indice: texto de uso medido} (uso.py): la IA decide con lo que de verdad se usa."""
@@ -78,9 +101,9 @@ def clasificar(cfg, progs, lote=25, usos=None):
             parte = progs[ini:ini + lote]
             lista = "\n".join(f"{ini + i}. {p['nombre']} ({p['editor'] or 'sin editor'}; {p['tipo']})"
                               + (f" || USO: {usos[ini + i]}" if ini + i in usos else "") for i, p in enumerate(parte))
-            uso_equipo = cfg["windows"].get("uso_equipo", "Quiere el equipo para JUGAR y HACER STREAMS.")
+            uso_equipo, aunque = uso_del_usuario(cfg)
             prompt = (f"Revisa estos programas INSTALADOS en la PC del usuario. {uso_equipo} Hay que quitar lo que no sirve "
-                      "para eso, aunque sea de Adobe, de oficina o de programación.\n"
+                      f"para eso{aunque}.\n"
                       "Tras 'USO:' va lo que se MIDIÓ en esta PC (historial de Windows + vigía): úsalo, no supongas. Lo que "
                       "lleva mucho sin usarse o no tiene uso y no es de juegos/stream/drivers/Windows, sobra. Lo que se usa a "
                       "diario (navegador, chat) no sobra aunque no sea de juegos.\n"
@@ -118,7 +141,7 @@ def desinstalar(p):
     return f"Desinstalador terminó con código {r.returncode}."
 
 
-def limpiar_programas(cfg, preguntar=input):
+def limpiar_programas(cfg, preguntar=entrada):
     sobran, grupos = sobrantes(cfg)
     for cat in ("juego", "streaming", "necesario"):
         print(f"\n{cat.upper()} ({len(grupos.get(cat, []))}): " + ", ".join(grupos.get(cat, [])))
@@ -238,7 +261,7 @@ def archivos_de(p):
     return r
 
 
-def limpiar_archivos_de(cfg, p, preguntar=input):
+def limpiar_archivos_de(cfg, p, preguntar=entrada):
     arch = archivos_de(p)
     if not arch:
         return "  No dejó carpetas."
@@ -266,7 +289,19 @@ SISTEMA = ("microsoft", "windows", "packages", "temp", "programs", "packagecache
            "msi", "python", "pip", "ollama", "misistema", "luna", "desktop", "virtualstore", "history", "publisher", "fontcache",
            "iconcache", "gamedvr", "steam", "epic", "uwp", "applicationdata", "softwaredistribution", "ssh", "elevateddiagnostics",
            "placeholdertilelogofolder", "sentry", "crashpad", "mozilla", "google", "nuget", "npm", "pnpm", "yarn", "gradle", "jetbrains",
-           "uninstallinformation", "installshield", "common", "whesvc", "toastnotificationmanagercompat", "speech", "cache")
+           "uninstallinformation", "installshield", "common", "whesvc", "toastnotificationmanagercompat", "speech", "cache",
+           # 2026-12-20: componentes que comparten muchas apps (CEF lo usan Discord, Brave, Epic...): nunca son resto.
+           "cef", "chromium", "electron", "webview", "vcredist", "directx", "java", "nodejs", "openal", "physx")
+# "MinecraftInstaller" es de Minecraft aunque el instalado se llame "Minecraft Launcher": se compara sin estas colas.
+COLAS = ("installer", "install", "setup", "updater", "update", "launcher", "helper", "crashhandler", "service",
+         "bootstrapper", "data", "cache", "x64", "x86")
+
+
+def _raiz_nombre(n):
+    for cola in COLAS:
+        if n.endswith(cola) and len(n) - len(cola) >= 4:
+            return n[:-len(cola)]
+    return n
 
 
 def _raices():
@@ -342,7 +377,9 @@ def candidatos_restos(progs, dias_sin_uso=30, cfg=None):
             n, ruta = _norm(c.name), str(c).lower()
             if len(n) < 3 or any(n.startswith(s) for s in SISTEMA) or ruta in en_uso_aprendido:
                 continue
-            if any(n in x or x in n for x in nombres):  # pertenece a algo instalado (nombre o editor)
+            raiz_n = _raiz_nombre(n)
+            if any(n in x or x in n or raiz_n in _raiz_nombre(x) or _raiz_nombre(x) in raiz_n
+                   for x in nombres):  # pertenece a algo instalado (nombre o editor)
                 continue
             if any(u.startswith(ruta) or ruta.startswith(u) for u in ubicaciones) or any(u.startswith(ruta + "\\") for u in en_uso):
                 continue
@@ -379,13 +416,18 @@ def revisar_restos(cfg, cands, progs, lote=20, info=None):
                       "instalado con otro nombre, o no sabes qué es). Si dudas, es dudoso. Si parecen partidas guardadas de "
                       "un juego que ya no está, es resto pero dilo en el motivo. motivo: una frase corta (si hay "
                       "'INVESTIGADO EN INTERNET', di qué es según eso).\n"
-                      f"El usuario: {cfg['windows'].get('uso_equipo', '')} Los restos de Adobe, edición de video o "
+                      f"El usuario: {uso_del_usuario(cfg)[0]} Los restos de Adobe, edición de video o "
                       "programación que ya no están instalados son resto.\n\n"
                       f"Instalados ahora: {instalados}\n\nCarpetas:\n{lista}\n\nResponde con un item por cada número.")
             res = nucleo.chat_json(cfg, modelo, [{"role": "user", "content": prompt}], Restos, temperatura=0)
             for it in res.items:
                 if ini <= it.n < ini + len(parte):
-                    r[it.n] = (it.veredicto, it.motivo)
+                    veredicto = it.veredicto
+                    # 2026-12-20: la IA decía "lo usan muchas apps instaladas" y aun así lo marcaba resto.
+                    if veredicto == "resto" and re.search(r"\b(lo usan?|usad[oa]s? por|comparten?|todav[ií]a instalad|"
+                                                          r"sigue instalad|est[aá] instalad)", it.motivo, re.I):
+                        veredicto = "dudoso"
+                    r[it.n] = (veredicto, it.motivo)
     finally:
         nucleo.descargar_de_vram(cfg, modelo)
     return r
@@ -394,7 +436,16 @@ def revisar_restos(cfg, cands, progs, lote=20, info=None):
 PAPELERA_PS = r"""
 Add-Type -AssemblyName Microsoft.VisualBasic
 foreach ($r in @($datos)) {
-  try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($r, 'OnlyErrorDialogs', 'SendToRecycleBin'); "A la Papelera: $r" }
+  try {
+    # 2026-12-20: con un ARCHIVO, DeleteDirectory falla ("No se pudo encontrar el directorio"): los duplicados nunca se
+    # borraban.
+    if (Test-Path -LiteralPath $r -PathType Container) {
+      [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($r, 'OnlyErrorDialogs', 'SendToRecycleBin')
+    } else {
+      [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($r, 'OnlyErrorDialogs', 'SendToRecycleBin')
+    }
+    "A la Papelera: $r"
+  }
   catch {
     $m = $_.Exception.Message
     if ($m -match 'nivel de llamada|being used|en uso|another process|otro proceso') {
@@ -412,7 +463,7 @@ def a_papelera(rutas, admin):
     return (como_admin(script) if admin else ps(script))[0]
 
 
-def limpiar_restos(cfg, preguntar=input, progs=None):
+def limpiar_restos(cfg, preguntar=entrada, progs=None):
     print("  [limpieza] buscando carpetas de programas que ya no existen (solo lectura)...")
     progs = progs or programas()
     cands = candidatos_restos(progs, cfg=cfg)

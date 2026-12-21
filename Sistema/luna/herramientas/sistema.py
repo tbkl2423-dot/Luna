@@ -25,11 +25,19 @@ CARPETA = _carpeta_config()
 # Punto de restauración antes de cambiar Windows (obligatorio por la especificación). Va dentro de
 # cada script elevado para no pedir dos UAC. Windows crea como máximo uno cada 24 h: si ya hay uno
 # reciente, lo dice y sigue.
+# 2026-12-20: si ya hay uno de las últimas 24 h se usa ese (antes salía el error largo de Windows "ya se creó uno
+# en los últimos 1440 minutos" y luego "Punto de restauración creado", que era falso).
 PUNTO_PS = r"""
 try {
-  if (-not (Get-ComputerRestorePoint -ErrorAction SilentlyContinue)) { Enable-ComputerRestore -Drive "$env:SystemDrive\" }
-  Checkpoint-Computer -Description 'MiSistema antes de cambios' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop
-  'Punto de restauración creado.'
+  $reciente = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Where-Object {
+    $_.ConvertToDateTime($_.CreationTime) -gt (Get-Date).AddHours(-24) })
+  if ($reciente.Count) {
+    "Punto de restauración: ya hay uno de las últimas 24 h ($($reciente[-1].Description)); sirve para regresar."
+  } else {
+    if (-not (Get-ComputerRestorePoint -ErrorAction SilentlyContinue)) { Enable-ComputerRestore -Drive "$env:SystemDrive\" }
+    Checkpoint-Computer -Description 'Luna antes de cambios' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop
+    'Punto de restauración creado.'
+  }
 } catch { "Punto de restauración: $($_.Exception.Message)" }
 """
 

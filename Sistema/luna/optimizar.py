@@ -18,9 +18,10 @@ from pydantic import Field, create_model
 from . import herramientas, limpieza, memoria, nucleo, sensores
 from .herramientas.optimizacion import archivo_estado
 from .herramientas.sistema import bitacora
+from .consola import entrada  # input() que no truena sin terminal
 
 
-def elegir(cfg, progs):
+def elegir(cfg, progs, equipo=""):
     cat = cfg["windows"]["ajustes_juego"]["catalogo"]
     Eleccion = create_model("Eleccion",
                             motivo=(str, Field(min_length=60, max_length=900, description="por qué estos ajustes para esta PC")),
@@ -30,11 +31,14 @@ def elegir(cfg, progs):
     prompt = ("Eres el optimizador de Luna. Objetivo: que este Windows quede lo mejor posible para JUGAR y HACER "
               "STREAMS, como AtlasOS pero sin bajar la seguridad (Defender, UAC, updates y mitigaciones NO se tocan).\n"
               f"Programas instalados (revísalos: p. ej. si hay OBS, Discord, WhatsApp o apps que avisan de mensajes):\n{instalados}"
-              f"{sensores.bloque_ia(cfg)}\n"
+              + (f"\nEquipo (escaneado por Luna; elige de acuerdo a ESTE hardware): {equipo}\n" if equipo else "")
+              + f"{sensores.bloque_ia(cfg)}\n"
               + (f"\nLo que sabes del usuario (memoria):\n{recuerdos}\n" if recuerdos else "")
               + "\nAjustes disponibles (elige SOLO de aquí, los que convengan a ESTA PC):\n"
               + "\n".join(f"- {i}: {a['descripcion']}" for i, a in cat.items())
-              + "\n\nEn motivo explica en 3-5 frases por qué eliges y por qué dejas fuera cada uno que no elegiste. Español.")
+              + "\n\nEn motivo explica en 3-5 frases por qué eliges y por qué dejas fuera cada uno que no elegiste. Español."
+              # 2026-12-20: dejaba fuera ajustes "por preferencia personal del usuario" que nadie había dado.
+              "\nNo inventes gustos ni preferencias del usuario: solo cuentan los que vienen en la memoria de arriba.")
     modelo = cfg["agentes"]["optimizacion"]["modelo"]
     try:
         return nucleo.chat_json(cfg, modelo, [{"role": "user", "content": prompt}], Eleccion, temperatura=0.2)
@@ -61,7 +65,7 @@ def novedades(cfg, desde):
     return "Windows había deshecho ajustes de juego; la tarea Optimizar los volvió a poner: " + "; ".join(d["reaplicados"])
 
 
-def correr(cfg, preguntar=input):
+def correr(cfg, preguntar=entrada):
     print("  [optimizar] revisando lo instalado...")
     progs = limpieza.programas()
     print(f"  [optimizar] {len(progs)} programas; la IA elige los ajustes (~1 min)...")
@@ -102,7 +106,7 @@ def correr(cfg, preguntar=input):
     return "\n" + resumen(cfg, hecho)
 
 
-def limpiar(cfg, todo=False, preguntar=input):
+def limpiar(cfg, todo=False, preguntar=entrada):
     """'limpia (todo)': solo programas que no usas (con sus archivos) y restos de programas desinstalados.
     Con todo=True el usuario ya aprobó en su petición: la IA responde sí a lo que ELLA decidió (las reglas del código,
     lo protegido y lo que el usuario conserva siguen fuera; los restos van a la Papelera)."""

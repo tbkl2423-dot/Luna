@@ -140,7 +140,15 @@ def actualizar_historial(carpeta, intervalo=60):
         return cantidad
 
 
-def importar_historial(carpeta):
+def importar_historial(carpeta, cfg=None):
+    """Copia legible de los chats LOCALES de Claude Code, Codex y Grok (contexto del chat de Luna). Solo si el usuario
+    lo permitió (memoria_compartida.activo). 2026-12-20: en la PC de prueba copiaba cada 2 min las sesiones de Claude
+    sin que nadie lo supiera; el instalador ahora lo pregunta y viene apagado."""
+    if cfg is None:
+        from . import nucleo
+        cfg = nucleo.cargar_config()
+    if not cfg.get("memoria_compartida", {}).get("activo", False):
+        return 0
     destino = carpeta / "Historial"
     destino.mkdir(parents=True, exist_ok=True)
     nombres = {valor: nombre for nombre, valor in AGENTES_NATIVOS.items()}

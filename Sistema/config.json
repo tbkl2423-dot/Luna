@@ -530,7 +530,7 @@
         "descripcion": "Modo demostración de tienda."
       }
     },
-    "uso_equipo": "SOLO jugar y hacer streams (dicho por el usuario 2026-12-07): no usa la PC para Adobe, programar ni nada más.",
+    "uso_equipo": "",
     "programas_conservar": {
       "nota": "Decisiones del USUARIO (2026-12-07): nunca se proponen para desinstalar. Clave = texto dentro del nombre.",
       "utorrent": "lo usas (lo dijiste)",
@@ -863,8 +863,8 @@
     ]
   },
   "memoria_compartida": {
-    "_nota": "`luna memoria importar`: hechos cortos de los historiales LOCALES de Codex, Claude Code y Grok Build. Solo lectura, nada se sube. Pasan por el filtro de credenciales y por el verificador.",
-    "activo": true,
+    "_nota": "`luna memoria importar`: hechos cortos de los historiales LOCALES de Codex, Claude Code y Grok Build. Solo lectura, nada se sube. Pasan por el filtro de credenciales y por el verificador. En una PC nueva viene apagada: el instalador pregunta si se permite.",
+    "activo": false,
     "fuentes": [
       "codex",
       "claude",

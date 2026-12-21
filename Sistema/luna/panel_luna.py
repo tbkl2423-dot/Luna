@@ -24,9 +24,12 @@ Página "Luna" del panel (luna.rs llama a `python -m luna panel-luna ...`):
 La última línea de salida empieza con MARCA y trae la respuesta en JSON.
 """
 import json
+import re
 import secrets
 import time
 from collections import deque
+from datetime import datetime
+from pathlib import Path
 
 MARCA = "@@LUNA@@"
 PERFILES = ("max", "balanced", "visual")
@@ -423,9 +426,113 @@ def responder(datos):
     print(MARCA + json.dumps(datos, ensure_ascii=False), flush=True)
 
 
+# Registro de agentes (2026-12-20, usuario: "agrega el registro de agentes para usar un solo chat"): las
+# conversaciones que Luna guarda en RegistrosChat (terminales abiertas desde el chat, el chat grupal, el panel) y en
+# RegistrosChat\Historial (sesiones de Claude Code, Codex y Grok, si el usuario permitió la memoria compartida) se
+# ven dentro del chat de Moon. Solo se leen.
+AGENTES_REGISTRO = ("Luna", "Claude Code", "Codex", "Grok", "OpenCode", "Gemini")
+_PROVEEDOR = {"claude": "Claude Code", "codex": "Codex", "grok": "Grok"}
+_TURNO = re.compile(r"^(Tú|" + "|".join(map(re.escape, AGENTES_REGISTRO)) + r"):\s*$")
+
+
+def _carpeta_registros():
+    from . import chat_registros
+    return chat_registros.carpeta_compartida()
+
+
+def _agente_de(ruta):
+    nombre = ruta.stem
+    if nombre == "chat-grupal":
+        return "Chat grupal"
+    if nombre == "panel-Luna":
+        return "Luna (panel)"
+    if ruta.parent.name == "Historial":
+        return _PROVEEDOR.get(nombre.split("-", 1)[0], "Agente")
+    return next((a for a in AGENTES_REGISTRO if f"-{a}-" in nombre), None)
+
+
+def _turnos(texto):
+    """[{de, texto}] de un registro: bloques "Tú:" / "<agente>:" (como los escribe chat_registros)."""
+    turnos = []
+    for linea in texto.splitlines():
+        m = _TURNO.match(linea)
+        if m:
+            turnos.append({"de": m[1], "texto": ""})
+        elif turnos:
+            turnos[-1]["texto"] += linea + "\n"
+        elif linea.strip() and not linea.startswith("Registro de conversación"):
+            turnos.append({"de": "", "texto": linea + "\n"})
+    for t in turnos:
+        t["texto"] = t["texto"].strip()
+    return [t for t in turnos if t["texto"]]
+
+
+def registros_agentes(carpeta=None, maximo=80):
+    """Los registros más recientes primero: {archivo, agente, fecha, titulo}. archivo es relativo a RegistrosChat."""
+    carpeta = Path(carpeta or _carpeta_registros())
+    rutas = [*carpeta.glob("*.txt"), *(carpeta / "Historial").glob("*.txt")]
+    lista = []
+    for ruta in sorted(rutas, key=lambda r: r.stat().st_mtime, reverse=True):
+        agente = _agente_de(ruta)
+        if not agente:
+            continue  # p. ej. monitoreo-juegos.txt: no es una conversación
+        try:
+            with ruta.open("rb") as f:
+                inicio = f.read(4000).decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        primera = next((t["texto"] for t in _turnos(inicio) if t["de"] == "Tú"), "")
+        primera = re.sub(r"<(\w+)>[\s\S]*?</\1>", " ", primera)  # p. ej. el <timestamp> que antepone Grok
+        lista.append({"archivo": ruta.relative_to(carpeta).as_posix(), "agente": agente,
+                      "fecha": datetime.fromtimestamp(ruta.stat().st_mtime).strftime("%d/%m %H:%M"),
+                      "titulo": " ".join(primera.split())[:90] or agente})
+        if len(lista) >= maximo:
+            break
+    return lista
+
+
+def leer_registro(archivo, carpeta=None, maximo=60000):
+    """Los turnos de UN registro. Solo archivos .txt de RegistrosChat (o su Historial), nunca otra ruta."""
+    carpeta = Path(carpeta or _carpeta_registros()).resolve()
+    ruta = (carpeta / archivo).resolve()
+    if ruta.suffix != ".txt" or ruta.parent not in (carpeta, carpeta / "Historial") or not ruta.is_file():
+        return {"tipo": "error", "texto": "Ese registro no existe."}
+    with ruta.open("rb") as f:
+        f.seek(max(0, ruta.stat().st_size - maximo))
+        texto = f.read().decode("utf-8", errors="replace")
+    return {"tipo": "registro", "archivo": archivo, "agente": _agente_de(ruta) or "Agente", "mensajes": _turnos(texto)}
+
+
+def chat_panel(cfg, resto, enviar=None, elegir=None):
+    """Chat de Moon (2026-12-20, usuario: "moon es una IA, así que el panel debe ser solo un chat, estadísticas del
+    equipo, etc."). Es el MISMO chat que el widget del escritorio (chat_agentes): Luna + los agentes instalados, y
+    Luna solo cambia algo después de tu «sí». El panel lee luna_chat.json directo; esto solo manda y elige."""
+    from . import chat_agentes
+    enviar = enviar or chat_agentes.enviar
+    elegir = elegir or chat_agentes.elegir
+    orden, *texto = resto or ["leer"]
+    if orden == "registros":
+        return {"tipo": "registros", "registros": registros_agentes()}
+    if orden == "registro" and texto:
+        return leer_registro(texto[0])
+    if orden == "enviar" and texto and " ".join(texto).strip():
+        h = enviar(cfg, " ".join(texto))
+    elif orden == "para" and texto:
+        h = elegir(texto[0])
+    elif orden == "leer":
+        chat_agentes.preparar()
+        h = chat_agentes._leer()
+    else:
+        return {"tipo": "error", "texto": "Uso: panel-luna chat enviar <texto> | para <nombre> | leer"}
+    return {"tipo": "chat", "para": h.get("para", "Luna"), "agentes": h.get("agentes") or chat_agentes.agentes(),
+            "mensajes": h.get("mensajes", [])[-chat_agentes.MOSTRAR:]}
+
+
 def main(args, cfg):
     orden, *resto = args or ["estado"]
     try:
+        if orden == "chat":
+            return responder(chat_panel(cfg, resto))
         if orden == "plan" and resto:
             return responder(planear(cfg, " ".join(resto)))
         if orden == "aplicar" and len(resto) == 1:
@@ -441,6 +548,7 @@ def main(args, cfg):
             est["automatico"] = resto[0] == "on"
             guardar_estado(est)
             return responder(estado(cfg))
-        return responder({"tipo": "error", "texto": "Uso: panel-luna plan <petición> | aplicar <id> | estado | auto on|off"})
+        return responder({"tipo": "error", "texto": "Uso: panel-luna chat ... | plan <petición> | aplicar <id> | estado | "
+                                                    "auto on|off"})
     except Exception as e:  # noqa: BLE001 - el panel siempre recibe una respuesta, nunca un silencio
         return responder({"tipo": "error", "texto": f"{type(e).__name__}: {e}"})

@@ -93,6 +93,64 @@ pub async fn luna_ventiladores(args: Vec<String>) -> Result<serde_json::Value, S
     en_segundo_plano(todo).await
 }
 
+// ---------------------------------------------------------------- Moon (2026-12-20)
+// Usuario: "moon es una IA, así que el panel debe ser solo un chat, estadísticas del equipo, etc.".
+
+fn carpeta_norbanner() -> PathBuf {
+    PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Norbanner")
+}
+
+fn leer_json(nombre: &str) -> serde_json::Value {
+    fs::read_to_string(carpeta_norbanner().join(nombre))
+        .ok()
+        .and_then(|texto| serde_json::from_str(&texto).ok())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+/// Manda un mensaje al chat (el mismo del widget del escritorio) y espera las respuestas. Mientras tanto la
+/// página lee `luna_chat_leer` para ver quién está escribiendo.
+#[tauri::command]
+pub async fn luna_chat(texto: String) -> Result<serde_json::Value, String> {
+    en_segundo_plano(vec!["chat".into(), "enviar".into(), texto]).await
+}
+
+/// Elige a quién le hablas: Luna, un agente o Todos.
+#[tauri::command]
+pub async fn luna_chat_para(nombre: String) -> Result<serde_json::Value, String> {
+    en_segundo_plano(vec!["chat".into(), "para".into(), nombre]).await
+}
+
+/// Registro de agentes ("agrega el registro de agentes para usar un solo chat"): `["registros"]` = la lista,
+/// `["registro", archivo]` = una conversación (Claude Code, Codex, Grok, Luna...). Solo lectura.
+#[tauri::command]
+pub async fn luna_chat_registros(args: Vec<String>) -> Result<serde_json::Value, String> {
+    let mut todo = vec!["chat".to_string()];
+    todo.extend(args);
+    en_segundo_plano(todo).await
+}
+
+/// El chat tal como está (`luna_chat.json`, lo escribe Luna): sin abrir Python, para leerlo seguido.
+#[tauri::command]
+pub fn luna_chat_leer() -> serde_json::Value {
+    leer_json("luna_chat.json")
+}
+
+/// Las estadísticas del equipo (`luna_sistema.json`, la vigía las escribe cada 2 s). Tocar
+/// `luna_panel_abierto` le dice a la vigía que las mida aunque no haya widget de sistema en el escritorio.
+#[tauri::command]
+pub fn luna_sistema() -> serde_json::Value {
+    let carpeta = carpeta_norbanner();
+    let _ = fs::create_dir_all(&carpeta);
+    let _ = fs::write(carpeta.join("luna_panel_abierto"), b"1");
+    let ruta = carpeta.join("luna_sistema.json");
+    let fresco = fs::metadata(&ruta)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|edad| edad.as_secs() < 15);
+    if fresco { leer_json("luna_sistema.json") } else { serde_json::Value::Null }
+}
+
 /// Perfil de rendimiento de Norbanner y plan de energía de Windows.
 #[tauri::command]
 pub async fn luna_estado() -> Result<serde_json::Value, String> {

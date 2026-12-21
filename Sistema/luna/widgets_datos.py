@@ -302,22 +302,34 @@ def _hay_widget(tipo):
         return False
 
 
+PANEL_ABIERTO = CARPETA / "luna_panel_abierto"  # lo toca la página Equipo de Moon mientras está abierta
+
+
+def panel_abierto(vigencia_s=15, ahora=None):
+    try:
+        return (ahora or time.time()) - PANEL_ABIERTO.stat().st_mtime < vigencia_s
+    except OSError:
+        return False
+
+
 def hilo(cfg, cada_s=2.0, parar=None):
-    """Lo arranca la vigía: escribe luna_sistema.json cada 2 s mientras haya un widget de sistema de Luna."""
+    """Lo arranca la vigía: escribe luna_sistema.json cada 2 s mientras haya un widget de sistema de Luna o la
+    página Equipo de Moon esté abierta (2026-12-20)."""
     parar = parar or threading.Event()
 
     def correr():
         m = Muestreo(cfg)
-        revisado, activo = 0.0, False
+        revisado, widget = 0.0, False
         while not parar.is_set():
             if time.monotonic() - revisado > 30:
-                revisado, activo = time.monotonic(), _hay_widget("luna_sistema")
+                revisado, widget = time.monotonic(), _hay_widget("luna_sistema")
+            activo = widget or panel_abierto()
             if activo:
                 try:
                     escribir("luna_sistema.json", m.muestra())
                 except Exception:  # noqa: BLE001 - un sensor que falla no tumba a la vigía
                     pass
-            parar.wait(cada_s if activo else 10)
+            parar.wait(cada_s if activo else 3)  # sin nada que mostrar solo mira la hora de un archivo
 
     t = threading.Thread(target=correr, name="widgets-sistema", daemon=True)
     t.start()

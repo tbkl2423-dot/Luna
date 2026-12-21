@@ -62,7 +62,7 @@ def _letra(prompt):
         return ""
 
 
-def elegir_modelo():
+def elegir_modelo(cambiar=False):
     cfg = nucleo.cargar_config()
     roles = [n for n, a in cfg["agentes"].items() if isinstance(a, dict) and a.get("modelo")]
     print("Dominios y su modelo (principal / respaldo en CPU):")
@@ -73,6 +73,9 @@ def elegir_modelo():
     print("\nModelos instalados en Ollama:")
     for i, m in enumerate(instalados, 1):
         print(f"  {i}. {m}")
+    if not cambiar:
+        print("\nPara cambiar el modelo de un dominio: luna modelos cambiar")
+        return
     try:
         rol = roles[int(input("\nNúmero del dominio a cambiar: ")) - 1]
         modelo = instalados[int(input("Número del modelo nuevo: ")) - 1]
@@ -286,8 +289,8 @@ def main():
         return print(optimizar_juego.aplicar_perfil(perfil_fortnite[1] or ""))
     if comando == "equipo":
         return equipo([a.casefold() for a in args])
-    if comando == "modelos":
-        return elegir_modelo()
+    if comando == "modelos":  # solo lectura; `luna modelos cambiar` pregunta (2026-12-20: siempre preguntaba)
+        return elegir_modelo(cambiar=args[:1] == ["cambiar"])
     if comando == "recuerda" and args:
         from .memoria import recordar
         return print("Guardado en", recordar(" ".join(args), cfg))

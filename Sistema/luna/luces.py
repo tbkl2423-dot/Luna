@@ -73,6 +73,8 @@ def guardar_ajustes(cambios):
 
 # Paquetes del SDK de OpenRGB (protocolo 0: el formato más simple, lo entienden todas las versiones).
 CONTEO, DATOS, NOMBRE, ACTUALIZAR_LEDS, MODO_DIRECTO = 0, 1, 50, 1050, 1100
+REDIMENSIONAR_ZONA = 1000  # NET_PACKET_ID_RGBCONTROLLER_RESIZEZONE: zona (int32), LEDs (int32)
+ZONA_ARGB = 24  # LEDs que Luna le pone a una tira ARGB sin tamaño (un ventilador ARGB trae de 8 a 24)
 
 
 # ---------------- El color de la pantalla ----------------
@@ -480,14 +482,15 @@ def zonas_de_controlador(datos):
         p += 4  # modo de color
         n = u16()  # colores del modo (u16() mueve p: se lee antes de sumar)
         p += 4 * n
-    tamanos, nombres = [], []
+    tamanos, nombres, maximos = [], [], []
     for _ in range(u16()):
         nombres.append(texto())
-        tamanos.append(struct.unpack_from("<I", datos, p + 12)[0])  # tipo, leds mín/máx, leds
+        maximos.append(struct.unpack_from("<I", datos, p + 8)[0])  # tipo, leds mín/máx, leds
+        tamanos.append(struct.unpack_from("<I", datos, p + 12)[0])
         p += 4 * 4
         n = u16()  # matriz (alto, ancho y mapa, en bytes)
         p += n
-    return u16(), tamanos, nombres
+    return u16(), tamanos, nombres, maximos
 
 
 class OpenRGB:
@@ -498,8 +501,22 @@ class OpenRGB:
         self.leds = [d[0] for d in datos]
         self.zonas = [d[1] for d in datos]  # para los cuartos por tira
         self.nombres = [d[2] for d in datos]  # JRAINBOW1, ONBOARD...: dónde están los ventiladores
+        self.maximos = [d[3] for d in datos]
         for i in range(len(self.leds)):
             self.s.sendall(paquete(i, MODO_DIRECTO))
+
+    def completar_zonas(self, tam=None):
+        """Las tiras ARGB (JRAINBOW, ADD_GEN2...) llegan con 0 LEDs hasta que alguien les pone su tamaño en OpenRGB:
+        así el efecto no se ve en los ventiladores. Luna les pone `tam` (2026-12-20: "la app de RGB Luna la debe
+        configurar también"). Devuelve cuántas zonas ajustó."""
+        tam = tam or ZONA_ARGB
+        hechas = 0
+        for i, (tams, maxs) in enumerate(zip(self.zonas, self.maximos)):
+            for z, (n, mx) in enumerate(zip(tams, maxs)):
+                if n == 0 and mx > 0:
+                    self.s.sendall(paquete(i, REDIMENSIONAR_ZONA, struct.pack("<ii", z, min(tam, mx))))
+                    hechas += 1
+        return hechas
 
     def _leer(self, n):
         b = b""
@@ -553,10 +570,12 @@ def abrir_servidor(espera=30):
     """OpenRGB en segundo plano con su servidor SDK (minimizado, sin ventana encima)."""
     if servidor_listo():
         return True
-    if not OPENRGB.is_file():
-        raise RuntimeError(f"No encontré OpenRGB en {OPENRGB}.")
-    subprocess.Popen([str(OPENRGB), "--server", "--server-port", str(PUERTO), "--startminimized"],
-                     cwd=OPENRGB.parent, creationflags=0x08000000 | 0x20)
+    # La carpeta del zip cambia según la versión: se busca el exe dentro de Programas\OpenRGB.
+    exe = OPENRGB if OPENRGB.is_file() else next((rutas.PROGRAMAS / "OpenRGB").glob("**/OpenRGB.exe"), None)
+    if not exe:
+        raise RuntimeError(f"No encontré OpenRGB en {OPENRGB.parent.parent}.")
+    subprocess.Popen([str(exe), "--server", "--server-port", str(PUERTO), "--startminimized"],
+                     cwd=exe.parent, creationflags=0x08000000 | 0x20)
     fin = time.monotonic() + espera
     while time.monotonic() < fin:
         if servidor_listo():
@@ -1086,6 +1105,29 @@ def conectar(espera=120, pausa=4.0, abrir=OpenRGB):
         antes = n
         c.cerrar()
         time.sleep(pausa)
+
+
+def configurar(modo="vivo"):
+    """Al instalar (2026-12-20): abre OpenRGB con su servidor, completa las tiras ARGB sin tamaño y deja las luces en
+    `modo` (la vigía lo vuelve a poner en cada inicio de sesión). Lanza un error si no hay LEDs que mover."""
+    if not abrir_servidor(espera=90):
+        raise RuntimeError("OpenRGB no abrió su servidor (puerto 6742).")
+    c = conectar()
+    try:
+        ajustadas = c.completar_zonas()
+    finally:
+        c.cerrar()
+    if ajustadas:
+        time.sleep(3)
+    c = conectar()
+    dispositivos, total = sum(1 for n in c.leds if n), sum(c.leds)
+    c.cerrar()
+    if not total:
+        raise RuntimeError("OpenRGB no encontró LEDs que controlar en esta PC.")
+    texto = iniciar(modo)
+    return (f"OpenRGB: {dispositivos} dispositivo(s) con {total} LEDs"
+            + (f"; puse {ZONA_ARGB} LEDs a {ajustadas} tira(s) ARGB que no tenían tamaño (si tus ventiladores "
+               "tienen otro número, cámbialo en OpenRGB)" if ajustadas else "") + f". {texto}")
 
 
 # ---------------- Volver a poner lo guardado (2026-12-16: "no inició su configuración como la guardamos") ----------

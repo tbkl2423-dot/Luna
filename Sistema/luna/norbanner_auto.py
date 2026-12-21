@@ -121,6 +121,14 @@ def revisar(cfg, log=print, aviso=notificar, ahora=None, tomar=None, meter=None,
     if not norbanner.instalado():
         guardar_estado(est)
         return "al_dia"
+    if not nu.CARGO.is_file():
+        # 2026-12-20: en una PC sin Rust cada intento fallaba ("no pude instalar 0.2.12") y se reintentaba a diario.
+        # Sin compilador no se puede poner el parche de Luna a otra versión: se queda el Norbanner de Luna que hay.
+        if not est.get("sin_compilador"):
+            log("norbanner: no hay Rust (cargo) en esta PC; me quedo con el Norbanner de Luna instalado.")
+        est["sin_compilador"] = True
+        guardar_estado(est)
+        return "al_dia"
     revisada, nueva = norbanner_luna.leer_estado()["revisada"], nu.ultima()
     if norbanner._v(nueva) <= norbanner._v(revisada):
         guardar_estado(est)

@@ -9,7 +9,7 @@ type Accion = { herramienta: string; args: Record<string, unknown>; descripcion:
 type Respuesta =
   | { tipo: "plan"; id: string; explicacion: string; acciones: Accion[] }
   | { tipo: "respuesta" | "aplicado" | "error"; texto: string };
-type Estado = { perfil: string; plan: string; texto: string };
+export type Estado = { perfil: string; plan: string; texto: string };
 
 // Tarjeta Luces (2026-12-16, "agrega la configuracion de luces en el panel de luna"): botones y deslizadores
 // directos, sin IA. Los deslizadores se guardan al soltarlos y el efecto los toma en un segundo.
@@ -34,7 +34,7 @@ const DESCRIPCION: Record<ModoLuces, string> = {
   ninguno: "Libres: Luna no las maneja.",
 };
 
-function TarjetaLuces() {
+export function TarjetaLuces() {
   const [luces, setLuces] = useState<Luces | null>(null);
   const [ajustes, setAjustes] = useState<AjustesLuces | null>(null);
   const [ocupada, setOcupada] = useState(false);
@@ -140,7 +140,7 @@ function Curva({ puntos }: { puntos: [number, number][] }) {
   );
 }
 
-function TarjetaVentiladores() {
+export function TarjetaVentiladores() {
   const [vent, setVent] = useState<Vent | null>(null);
   const [ocupada, setOcupada] = useState(false);
 
@@ -205,7 +205,7 @@ const RAPIDOS: readonly [string, string][] = [
   ["Deshacer", "deshaz el ultimo cambio de norbanner"],
 ];
 
-const ESTILO = `
+export const ESTILO = `
 .luna-pedido { width: 100%; min-height: 76px; resize: vertical; box-sizing: border-box; padding: 10px 12px;
   border-radius: 14px; border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 70%, transparent);
   background: color-mix(in srgb, var(--m3-surface-container-highest) 70%, transparent); color: var(--m3-on-surface);
@@ -227,8 +227,17 @@ const ESTILO = `
 .luna-curva-relleno { fill: color-mix(in srgb, var(--m3-primary) 18%, transparent); }
 `;
 
-export function LunaPage() {
-  const [pedido, setPedido] = useState("");
+export function TarjetaRendimiento({ estado, leer }: { estado: Estado | null; leer: () => void }) {
+  return (
+    <Card id="luna-rendimiento" title="Rendimiento" hint="El perfil de rendimiento y el plan de energía de Windows van juntos: Luna los mantiene sincronizados en los dos sentidos.">
+      <Row label="Estado" hint={estado ? estado.texto : "Luna no respondió."}>
+        <button type="button" className="luna-chip" onClick={leer}>Actualizar</button>
+      </Row>
+    </Card>
+  );
+}
+
+export function LunaPage() {  const [pedido, setPedido] = useState("");
   const [ocupada, setOcupada] = useState<"" | "pensando" | "aplicando">("");
   const [respuesta, setRespuesta] = useState<Respuesta | null>(null);
   const [estado, setEstado] = useState<Estado | null>(null);
@@ -310,11 +319,8 @@ export function LunaPage() {
 
       <TarjetaLuces />
 
-      <Card id="luna-rendimiento" title="Rendimiento" hint="El perfil de la página Rendimiento y el plan de energía de Windows van juntos: Luna los mantiene sincronizados en los dos sentidos.">
-        <Row label="Estado" hint={estado ? estado.texto : "Luna no respondió."}>
-          <button type="button" className="luna-chip" onClick={leerEstado}>Actualizar</button>
-        </Row>
-      </Card>
+      <TarjetaRendimiento estado={estado} leer={leerEstado} />
+
 
       <TarjetaVentiladores />
     </>

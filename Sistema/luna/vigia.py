@@ -582,7 +582,51 @@ def avisar_ram(juego, log=print):
         "Si quieres que lo cierre, dímelo y lo hago con tu sí.")
 
 
-_ollama_visto = {"t": 0.0}
+_red = {"t": 0.0, "bytes": 0, "ocupada_hasta": 0.0, "dicho": False}
+
+
+def trabajando(log=print, umbral_mb_s=1.0):
+    """¿Se está instalando Luna o la PC está descargando? Entonces NO se pone el ahorro de Limpio (Economizador y
+    suspender a los 3,5 min). 2026-12-20, prueba en otra PC: mientras bajaba 20 GB de modelos nadie tocaba el
+    teclado, el escritorio pasó a Limpio y Luna puso el Economizador tres veces en una PC de escritorio."""
+    import psutil
+    from . import rutas
+    from .herramientas.sistema import CARPETA
+    ocupado = ""
+    for avance in (rutas.INSTALACION / "avance.json", CARPETA / "primer_arranque_avance.json"):
+        try:
+            if time.time() - avance.stat().st_mtime < 900 and not json.loads(
+                    avance.read_text(encoding="utf-8")).get("fin"):
+                ocupado = "se está instalando Luna"
+        except (OSError, ValueError):
+            continue
+    ahora, recibido = time.monotonic(), psutil.net_io_counters().bytes_recv
+    if _red["t"]:
+        vel = (recibido - _red["bytes"]) / max(1.0, ahora - _red["t"]) / 2 ** 20
+        if vel >= umbral_mb_s:
+            _red["ocupada_hasta"] = ahora + 120  # una pausa corta en la descarga no cuenta como "terminó"
+    _red["t"], _red["bytes"] = ahora, recibido
+    if not ocupado and ahora < _red["ocupada_hasta"]:
+        ocupado = "hay una descarga en curso"
+    if ocupado and not _red["dicho"]:
+        log(f"Limpio: no pongo el ahorro de energía porque {ocupado}.")
+    _red["dicho"] = bool(ocupado)
+    return bool(ocupado)
+
+
+_viva = {"t": time.monotonic()}
+
+
+def sigo_viva(juego=None, log=print, cada_s=3600):
+    """Una línea por hora en vigia.log (2026-12-20: el log quedaba callado horas y no se sabía si trabajaba)."""
+    if time.monotonic() - _viva["t"] < cada_s:
+        return
+    _viva["t"] = time.monotonic()
+    m = psutil.virtual_memory().percent
+    log(f"vigía: sigo trabajando (RAM {m:.0f} %" + (f", juego: {juego}" if juego else "") + ").")
+
+
+_ollama_visto = {"t": 0.0, "aviso": "", "aviso_t": 0.0}
 
 
 def cuidar_ollama(cfg, log=print):
@@ -592,9 +636,14 @@ def cuidar_ollama(cfg, log=print):
     from . import centinela, salud
     ok, texto = salud.ollama(cfg)
     if ok:
+        _ollama_visto["aviso"] = ""
         return
     bien, detalle = centinela._accion_ollama(cfg, [])
-    log(detalle if bien else f"Ollama no responde: {texto}. {detalle}")
+    mensaje = detalle if bien else f"Ollama no responde: {texto}. {detalle}"
+    # 2026-12-20: el mismo aviso cada 2 min llenaba vigia.log; el mismo texto se repite a lo más cada hora.
+    if bien or mensaje != _ollama_visto["aviso"] or time.monotonic() - _ollama_visto["aviso_t"] > 3600:
+        log(mensaje)
+        _ollama_visto["aviso"], _ollama_visto["aviso_t"] = ("" if bien else mensaje), time.monotonic()
 
 
 _plan_visto = {"plan": None}
@@ -689,7 +738,8 @@ def bucle(cfg=None):
                 except (OSError, RuntimeError, ValueError) as e:
                     log(f"Escritorio automático: {e}")
                 try:
-                    limpio = not activo and not juego_en_curso and luces.escritorio_limpio()
+                    limpio = (not activo and not juego_en_curso and luces.escritorio_limpio()
+                              and not trabajando(log))
                     if limpio or ahorro_limpio.puesto():
                         _plan_visto["plan"] = None
                         ahorro_limpio.seguir(cfg, limpio, log, suspender_s=INACTIVIDAD_S + 30)
@@ -829,6 +879,7 @@ def bucle(cfg=None):
                 try:
                     avisar_ram(juego, lambda t: _log(cfg, t))
                     cuidar_ollama(cfg, lambda t: _log(cfg, t))
+                    sigo_viva(juego, lambda t: _log(cfg, t))
                 except Exception as e:  # noqa: BLE001
                     _log(cfg, f"cuidado automático: {type(e).__name__}: {e}")
             if time.monotonic() - ultimo_uso >= 60:  # qué programas usas (para que la IA decida qué desinstalar)

@@ -61,15 +61,17 @@ PARCHES_TABLERO = [
     (DASH, "    user_card(ui, user);\n    date_card(ui, date);",
      "    luna_hora(ui, user);\n    luna_habitos(ui, date);"),
     (DASH, "        date_w,\n        calendar_w:", "        date_w: date_w * 1.8,\n        calendar_w:"),
-    (DASH, "resources_w: t.font.normal * 11.0 +", "resources_w: t.font.normal * 14.5 +"),
-    (DASH, "    let labels = [text().cpu, text().memory, text().storage];",
-     "    let labels = [text().cpu, text().memory, text().storage];\n"
-     "    // Parche Luna: la cuarta barra es la GPU.\n"
+    # 0.1.94: el autor lo dejó en 10.5 (en la 0.1.90 era 11.0); con la cuarta barra (GPU) hace falta más ancho.
+    (DASH, "resources_w: t.font.normal * 10.5 +", "resources_w: t.font.normal * 14.5 +"),
+    # 0.1.94: cada barra se reconoce por su ícono (glyphs), ya no por su texto (labels, como en la 0.1.90).
+    (DASH, "    let glyphs = [icons::MEMORY, icons::MEMORY_ALT, icons::HARD_DRIVE];\n",
+     "    let glyphs = [icons::MEMORY, icons::MEMORY_ALT, icons::HARD_DRIVE];\n"
+     "    // Parche Luna: la cuarta barra es la GPU (ícono de control de juego).\n"
      "    let luna_g = luna_gpu(ui.now);\n"
      "    let values = [values[0], values[1], values[2], luna_g.uso];\n"
      "    let accents = [accents[0], accents[1], accents[2],\n"
      "        if luna_g.uso.is_some_and(|v| v >= 0.9) { pal.error } else { pal.inverse_primary }];\n"
-     "    let labels = [labels[0], labels[1], labels[2], \"GPU\"];"),
+     "    let glyphs = [glyphs[0], glyphs[1], glyphs[2], icons::SPORTS_ESPORTS];\n"),
     (DASH, "    let column_w = (area.w - gap * 2.0) / 3.0;\n    for index in 0..3 {",
      "    let column_w = (area.w - gap * 3.0) / 4.0;\n    for index in 0..4 {"),
     (DASH, "            2 => (usage.disk_total > 0).then_some(usage.disk_used),",
@@ -128,12 +130,15 @@ PARCHES_BANDEJA = [
      "    pub tray_osd: bool,\n"),
     (SCREEN, "            dashboard_pinned: false,\n", "            dashboard_pinned: false,\n            tray_osd: false,\n"),
     (SCREEN, "    pub mixer_open: Rect,\n", "    pub mixer_open: Rect,\n    pub tray_osd_open: Rect,\n"),
-    (SCREEN, "            mixer_open: Rect::new(inner.right() - ow - mw, center_y - mh / 2.0, mw, mh),\n",
-     "            mixer_open: Rect::new(inner.right() - ow - mw, center_y - mh / 2.0, mw, mh),\n"
+    # 0.1.94: la caja del mezclador va en varias líneas y depende del lado de la barra (on_left).
+    (SCREEN, "                mh,\n            ),\n            bar_width: bar_w,\n",
+     "                mh,\n            ),\n"
      "            tray_osd_open: {\n"
      "                let (tw, th) = tray::size(ctx);\n"
-     "                Rect::new(inner.right() - ow - tw, center_y - oh / 2.0 + ctx.t.padding.medium, tw, th)\n"
-     "            },\n"),
+     "                Rect::new(if on_left { inner.x + ow } else { inner.right() - ow - tw }, center_y - oh / 2.0 + "
+     "ctx.t.padding.medium, tw, th)\n"
+     "            },\n"
+     "            bar_width: bar_w,\n"),
     (SCREEN, "            tray: {\n",
      "            tray: if self.tray_osd {\n"
      "                let (tw, th) = tray::size(ctx);\n"
@@ -149,13 +154,14 @@ PARCHES_BANDEJA = [
      "                let mixing = screen.mixer.wanted;\n"
      "                let bandeja = screen.tray_osd && screen.tray.wanted;\n"
      "                let bandeja_r = p.tray_osd_open;\n"),
-    (APP_RS, "                            || (mixing\n",
-     "                            || (bandeja && bandeja_r.contains(x, y))\n                            || (mixing\n"),
-    (APP_RS, "                let want = (over_button || over_bubble) && !panel_open;\n",
+    # 0.1.94: el mezclador se mide en una sola línea y la burbuja tampoco se abre si se arrastra algo (carrying).
+    (APP_RS, "                        || (mixing && at_mixer",
+     "                        || (bandeja && bandeja_r.contains(x, y))\n                        || (mixing && at_mixer"),
+    (APP_RS, "                let want = (over_button || over_bubble) && !panel_open && !carrying;\n",
      "                let want = if screen.tray_osd {\n"
      "                    screen.osd.wanted && !screen.mixer.wanted\n"
      "                } else {\n"
-     "                    (over_button || over_bubble) && !panel_open\n"
+     "                    (over_button || over_bubble) && !panel_open && !carrying\n"
      "                };\n"
      "                if screen.tray_osd && !screen.tray.wanted && !screen.tray.animating(now) {\n"
      "                    screen.tray_osd = false;\n"
@@ -238,7 +244,7 @@ PARCHES_ESCRITORIOS = [
     (APP_RS, "                self.config.desktop.arrange = saved.desktop.arrange;\n",
      "                self.config.desktop.arrange = saved.desktop.arrange;\n"
      "                self.config.desktop.hover_effect = saved.desktop.hover_effect;\n"),
-    (APP_RS, "            // OSD: the right edge beside it, the drawer itself, or a recent\n",
+    (APP_RS, "            // OSD: the screen edge beside it, the drawer itself, or a recent\n",
      "            // Parche Luna: los escritorios, al acercar el mouse al borde de arriba, en medio (no con el lanzador abierto).\n"
      "            {\n"
      "                let _ = p.size;\n"
@@ -255,7 +261,7 @@ PARCHES_ESCRITORIOS = [
      "                    screen.dirty = true;\n"
      "                }\n"
      "            }\n"
-     "            // OSD: the right edge beside it, the drawer itself, or a recent\n"),
+     "            // OSD: the screen edge beside it, the drawer itself, or a recent\n"),
     (SCREEN, "    pub windows: Drawer,\n",
      "    pub windows: Drawer,\n    /// Parche Luna: los escritorios virtuales, del borde de arriba.\n    pub escritorios: Drawer,\n"),
     (SCREEN, "            osd: Drawer::default(),\n", "            osd: Drawer::default(),\n            escritorios: Drawer::default(),\n"),
@@ -805,9 +811,10 @@ PARCHES_PANEL = [
      "{update && !updateHidden && (window as { lunaAvisoActualizar?: boolean }).lunaAvisoActualizar ? ("),
     (APP, "<SubRow open={config.general.checkUpdates} label={t.autoUpdate}>", "<SubRow open={false} label={t.autoUpdate}>"),
     ("apps/settings/src-tauri/src/main.rs", "mod wallpapers;", "mod wallpapers;\nmod luna;"),
-    ("apps/settings/src-tauri/src/main.rs", "fonts::list_fonts\n        ])",
+    # 0.1.94: la lista de comandos ya no termina en list_fonts sino en install_google_font.
+    ("apps/settings/src-tauri/src/main.rs", "fonts::install_google_font\n        ])",
      # luna_luces: tarjeta Luces (2026-12-16, "agrega la configuracion de luces en el panel de luna").
-     "fonts::list_fonts,\n            luna::luna_plan,\n            luna::luna_aplicar,\n            luna::luna_estado,\n"
+     "fonts::install_google_font,\n            luna::luna_plan,\n            luna::luna_aplicar,\n            luna::luna_estado,\n"
      # luna_ventiladores: tarjeta Ventiladores (2026-12-16, "agrega los ventiladores al panel de luna").
      "            luna::luna_luces,\n            luna::luna_ventiladores\n        ])"),
     (TAURI, '"title": "Norbanner",', f'"title": "{NOMBRE}",'),
@@ -827,7 +834,87 @@ PARCHES_MOON = [
      f'resources.set("FileDescription", "{NOMBRE}");'),
 ]
 NUEVOS_SHELL.update({"assets/brand/norbanner-1024.png": "moon.png", "assets/brand/norbanner.ico": "moon.ico"})
-TODOS = PARCHES + PARCHES_PANEL + PARCHES_MOON
+# 2026-12-20, usuario: "hay que cambiar el logo y nombre de [la barra: dragón + 'Norbanner'] ... el logo es [el cubo
+# de luna] y el nombre es Moon". El texto de la barra cuando no hay ventana activa y el aviso de versión.
+PARCHES_MOON += [
+    ("apps/shell/src/modules/bar.rs", 'const DESKTOP_LABEL: &str = "Norbanner";', f'const DESKTOP_LABEL: &str = "{NOMBRE}";'),
+    ("apps/shell/src/modules/update.rs", '&format!("Norbanner {version}"),', f'&format!("{NOMBRE} {{version}}"),'),
+]
+
+# "también el diseño de la app cámbiala usando los colores de Tlalli y diseño" (2026-12-20). Paleta del logo de
+# Tlalli (naranja, azul, rojo, verde) y de su mascota (olivo, verde agua), sobre el azul noche de Moon; el estilo de
+# Tlalli es de colores planos con contorno negro grueso, como un códice. La app ya no toma los colores del fondo.
+STYLES = "apps/settings/src/styles.css"
+TLALLI = {
+    "primary": "#0a84f0", "onPrimary": "#ffffff", "primaryContainer": "#0b4f94", "onPrimaryContainer": "#d6e9ff",
+    "secondary": "#f39200", "secondaryContainer": "#7a4300", "onSecondaryContainer": "#ffe2bd",
+    "tertiary": "#7ba510", "tertiaryContainer": "#3d5a06", "error": "#e02010",
+    "surface": "#0b1020", "surfaceContainerLow": "#111a2e", "surfaceContainer": "#162138",
+    "surfaceContainerHigh": "#1d2b47", "surfaceContainerHighest": "#263858",
+    "onSurface": "#f2f4f8", "onSurfaceVariant": "#c4cee0", "outline": "#86bdb8", "outlineVariant": "#34476b",
+}
+_TLALLI_TS = ", ".join(f'"--m3-{re.sub("[A-Z]", lambda m: "-" + m.group(0).lower(), k)}": "{v}"'
+                       for k, v in TLALLI.items())
+PARCHES_TLALLI = [
+    (APP, "function paletteStyle(palette: Palette | null): CSSProperties {\n  if (!palette) return {};",
+     "// Moon: colores fijos de Tlalli (Luna, 2026-12-20).\n"
+     f"const TLALLI_STYLE = {{ {_TLALLI_TS} }} as CSSProperties;\n"
+     "const LUNA_TLALLI = true;\n\n"
+     "function paletteStyle(palette: Palette | null): CSSProperties {\n  if (LUNA_TLALLI || !palette) return TLALLI_STYLE;"),
+    (APP, "function isLightPalette(palette: Palette | null): boolean {\n",
+     "function isLightPalette(palette: Palette | null): boolean {\n  if (LUNA_TLALLI) return false;\n"),
+    (STYLES, ".glyph { flex: none; }\n",
+     ".glyph { flex: none; }\n\n"
+     "/* ---- Moon con el diseño de Tlalli (Luna, 2026-12-20): planos, contorno negro grueso, franja de 4 colores */\n"
+     ".app .card { border: 2px solid #04060c; box-shadow: 4px 4px 0 #04060c; }\n"
+     ".app .nav-header { position: relative; margin-bottom: 12px; }\n"
+     ".app .nav-header::after { content: \"\"; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 5px;"
+     " border: 1.5px solid #04060c; border-radius: 3px; background: linear-gradient(90deg, #f08000 0 25%,"
+     " #0080f0 25% 50%, #e02010 50% 75%, #70a000 75%); }\n"
+     ".app .nav-logo { filter: drop-shadow(0 0 10px rgba(180, 205, 255, 0.55)); }\n"
+     ".app .nav-item[aria-current=\"page\"] { box-shadow: inset 0 0 0 2px #04060c; }\n"
+     ".app button.primary, .app .btn-primary { border: 2px solid #04060c; box-shadow: 2px 2px 0 #04060c; }\n"),
+]
+# Moon es una IA (2026-12-20, usuario: "el panel debe ser solo un chat, estadísticas del equipo, etc." y "agrega el
+# registro de agentes para usar un solo chat"): las secciones son Chat, Equipo y Acerca de (MoonPages.tsx). Los
+# ajustes de antes siguen en el código pero fuera del menú: esos cambios se le piden a Luna en el chat.
+NUEVOS["apps/settings/src/MoonPages.tsx"] = "MoonPages.tsx"
+_ICONO_CHAT = '    chat: <><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z" /><path d="M8 10h8M8 13h5" /></>,'
+_ICONO_EQUIPO = '    equipo: <><rect x="3.5" y="4.5" width="17" height="11" rx="1.5" /><path d="M9 19.5h6M12 15.5v4" /><path d="m7 12 2.5-3 2.5 2 3-4 2 2" /></>,'
+
+
+def _moon_ia(nuevo):
+    """El nuevo texto de un parche del panel con Chat y Equipo (o el mismo si no cambia)."""
+    return (nuevo
+            .replace('"about" | "luna";', '"about" | "luna" | "chat" | "equipo";')
+            .replace('["luna", "style", "bar", "panels", "look", "performance", "general", "about"]',
+                     '["chat", "equipo", "about"]')
+            .replace('    luna: <><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10Z" /></>,',
+                     '    luna: <><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10Z" /></>,\n'
+                     + _ICONO_CHAT + "\n" + _ICONO_EQUIPO)
+            .replace('luna: "Luna",', 'luna: "Luna", chat: "Chat", equipo: "Equipo",')
+            .replace('    luna: <LunaPage />,\n', '    luna: <LunaPage />,\n    chat: <ChatPage />,\n    equipo: <EquipoPage />,\n')
+            .replace('import { LunaPage } from "./LunaPage";',
+                     'import { LunaPage } from "./LunaPage";\nimport { ChatPage, EquipoPage } from "./MoonPages";'))
+
+
+# Las copias ya parchadas tienen el texto de antes: estas "mejoras" lo suben (si no está, se saltan).
+SUBIR_MOON_IA = [(a, nuevo, _moon_ia(nuevo)) for a, _, nuevo in PARCHES_PANEL if _moon_ia(nuevo) != nuevo]
+PARCHES_PANEL = [(a, ancla, _moon_ia(nuevo)) for a, ancla, nuevo in PARCHES_PANEL]
+PARCHES_MOON_IA = [
+    (APP, 'useState<Section>("style")', 'useState<Section>("chat")'),
+    (APP, '<span className="nav-subtitle">{t.subtitle}</span>', '<span className="nav-subtitle">Tu IA local</span>'),
+    # Sin ajustes a la vista, el buscador de ajustes sobra.
+    (STYLES, ".sr-only {\n", "/* Moon: sin buscador de ajustes (Luna, 2026-12-20) */\n.app .header-search { display: none; }\n\n"
+                             ".sr-only {\n"),
+    # Sin el buscador, los botones de la ventana se iban junto al título: a la derecha.
+    (STYLES, "* { box-sizing: border-box; }\n",
+     "* { box-sizing: border-box; }\n.app .window-buttons { margin-left: auto; }\n"),
+    ("apps/settings/src-tauri/src/main.rs", "            fonts::list_fonts,\n",
+     "            fonts::list_fonts,\n            luna::luna_chat,\n            luna::luna_chat_para,\n"
+     "            luna::luna_chat_leer,\n            luna::luna_chat_registros,\n            luna::luna_sistema,\n"),
+]
+TODOS = PARCHES + SUBIR_MOON_IA + PARCHES_PANEL + PARCHES_MOON + PARCHES_TLALLI + PARCHES_MOON_IA
 
 # Las copias ya instaladas llevan el nombre intermedio. Se puede parchar desde cualquiera de las dos marcas.
 MIGRACIONES_MOON = {
@@ -881,6 +968,7 @@ MEJORAS.update(ancla for archivo, ancla, nuevo in PARCHES_MUSICA + PARCHES_ESTUD
                if archivo == APP_RS and ("*offset = (*offset + step * 250)" in nuevo
                                          or "let position = track.and_then" in nuevo))
 MEJORAS.add("*offset = (*offset + step * 250).clamp(-10_000, 10_000);")
+MEJORAS.update(ancla for _, ancla, _ in SUBIR_MOON_IA)  # el panel de antes de Chat/Equipo: solo en copias ya parchadas
 
 def parchar(raiz, parches=None):
     """Pone los parches en el código de `raiz` (los ya puestos se saltan) y copia los archivos nuevos de Luna
@@ -1000,6 +1088,59 @@ def compilar_panel(raiz, version):
     return exe
 
 
+INICIO = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+DESINSTALAR = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Norbanner"
+
+
+def marca_windows(inicio=None, cache_iconos=None):
+    """Windows también dice Moon (2026-12-20: en el buscador y en las apps seguía "Norbanner" con el dragón). El
+    instalador oficial crea Norbanner.lnk y la entrada de Programas: se llaman Moon y se borran los íconos guardados
+    (Moon y Windows los vuelven a sacar del exe, que ya trae la luna). Se repite sin daño."""
+    inicio = Path(inicio or INICIO)
+    viejo, nuevo = inicio / "Norbanner.lnk", inicio / f"{NOMBRE}.lnk"
+    hecho = []
+    # El ícono va en un archivo aparte (moon.ico junto al exe): Windows guarda el ícono de cada exe por su ruta y con
+    # el exe de siempre seguía mostrando el dragón (2026-12-20). Un archivo que nunca vio lo lee de nuevo.
+    icono = norbanner.PANEL.with_name("moon.ico")
+    if norbanner.PANEL.parent.is_dir():
+        shutil.copy2(PANEL_FUENTES / "moon.ico", icono)
+    # Se rehace siempre: es barato y así nunca queda con otro ícono o con un destino viejo.
+    q = lambda p: str(p).replace("'", "''")  # noqa: E731
+    if True:
+        ps = (f"$l=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(nuevo)}');"
+              f"$l.TargetPath='{q(norbanner.PANEL)}';$l.IconLocation='{q(icono)},0';$l.Description='{NOMBRE}';"
+              f"$l.WorkingDirectory='{q(norbanner.PANEL.parent)}';$l.Save()")
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=60)
+        if r.returncode != 0 or not nuevo.is_file():
+            raise RuntimeError(f"No pude crear el acceso de {NOMBRE} en Inicio: {r.stderr.strip()[:200]}")
+        viejo.unlink(missing_ok=True)
+        hecho.append(f"acceso de Inicio = {NOMBRE}, con la luna")
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, DESINSTALAR, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as k:
+            if winreg.QueryValueEx(k, "DisplayName")[0] != NOMBRE:
+                winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, NOMBRE)
+                hecho.append(f"Programas = {NOMBRE}")
+            if icono.is_file():
+                winreg.SetValueEx(k, "DisplayIcon", 0, winreg.REG_SZ, str(icono))
+    except OSError:
+        pass  # sin la entrada del instalador oficial no hay nada que renombrar
+    cache = Path(cache_iconos or norbanner.RUTA.parent / "icons")
+    borrados = 0
+    for f in cache.glob("*.bin") if cache.is_dir() else ():
+        try:
+            f.unlink()
+            borrados += 1
+        except OSError:
+            pass
+    if borrados:
+        hecho.append(f"{borrados} íconos guardados borrados")
+    subprocess.run(["ie4uinit.exe", "-show"], capture_output=True, timeout=60,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return ", ".join(hecho) or "ya decía Moon"
+
+
 def escribir_donde_luna():
     """luna.json: dónde está Luna, para que la página Luna del panel la encuentre (luna.rs)."""
     import sys
@@ -1078,6 +1219,7 @@ def actualizar(cfg, version="ultima"):
     _poner_exe(panel, norbanner.PANEL)
     norbanner.guardar_parche(exe, nueva, panel=panel, vidrio=True)
     escribir_donde_luna()
+    marca_windows()  # Inicio y Programas dicen Moon, con la luna
     norbanner.abrir()
     time.sleep(3)
     problemas = []

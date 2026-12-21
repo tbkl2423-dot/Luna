@@ -389,7 +389,8 @@ def nucleo_cfg():
 
 
 def _si(pregunta):
-    return input(pregunta).strip().lower() in ("s", "si", "sí")
+    from ..consola import entrada  # sin terminal contesta No en vez de tronar
+    return entrada(pregunta).strip().lower() in ("s", "si", "sí")
 
 
 def _fabricante(respuesta, confirmar):
@@ -466,7 +467,8 @@ def entregar(respuesta, cfg, confirmar):
     print(respuesta + "\n\nDrivers pendientes en Windows Update:")
     for i, u in enumerate(pendientes, 1):
         print(f"  {i}. {u['titulo']}")
-    ids = elegir(pendientes, input("¿Cuáles instalo? (números separados por coma; Enter = ninguno): "))
+    from ..consola import entrada
+    ids = elegir(pendientes, entrada("¿Cuáles instalo? (números separados por coma; Enter = ninguno): "))
     elegidos = [u["titulo"] for u in pendientes if u["id"] in ids]
     if not ids or not confirmar():
         if ids:

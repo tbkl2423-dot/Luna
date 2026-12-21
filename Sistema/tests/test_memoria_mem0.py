@@ -113,6 +113,6 @@ def test_chat_json_reintenta_con_el_error(monkeypatch):
         agente: str
     respuestas = iter(['{"otro": 1}', '{"agente": "tutor"}'])
     vistos = []
-    monkeypatch.setattr(nucleo, "_ollama", lambda cfg, ruta, datos: vistos.append(datos) or {"message": {"content": next(respuestas)}})
+    monkeypatch.setattr(nucleo, "_ollama", lambda cfg, ruta, datos, timeout=None: vistos.append(datos) or {"message": {"content": next(respuestas)}})
     assert nucleo.chat_json(CFG, "m", [{"role": "user", "content": "x"}], Ruta).agente == "tutor"
     assert vistos[0]["format"]["properties"]["agente"] and "no es válido" in vistos[1]["messages"][-1]["content"]

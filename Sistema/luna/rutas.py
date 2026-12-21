@@ -13,6 +13,7 @@ Luna es UNA carpeta (en esta PC, E:\\Luna) que se puede llevar a otra computador
 Nada aquí es una letra de disco fija: todo sale de dónde está este archivo. En config.json las rutas se escriben con
 {luna} (p. ej. "{luna}\\Datos\\Sensores"); cargar_config lo cambia por la carpeta real y guardar_config lo regresa.
 """
+import os
 from pathlib import Path
 
 SISTEMA = Path(__file__).resolve().parent.parent
@@ -24,6 +25,9 @@ FUENTES = BASE / "Fuentes"
 RESPALDOS = BASE / "Respaldos"
 INSTALAR = BASE / "Instalar"
 MARCA = "{luna}"
+# La pantalla de carga del instalador (Instalar-Luna.ps1) y el primer arranque se hablan aquí: avance.json (+ la
+# respuesta a las preguntas y un latido de la pantalla). Fuera de la carpeta de Luna: existe antes de descargarla.
+INSTALACION = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Luna" / "instalacion"
 
 
 def expandir(valor, base=None):

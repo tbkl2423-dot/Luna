@@ -132,20 +132,29 @@ def eventos():
     return r
 
 
+def arreglo_tarea(n):
+    """El comando que de verdad crea esa tarea (2026-12-20: se daban dos arreglos distintos para lo mismo, y
+    `luna automaticos instalar` no crea la tarea Optimizar)."""
+    return {"Optimizar": "`luna optimiza mi computadora`",
+            "Sensores CPU": "`luna instala LibreHardwareMonitor` (lo instala el diseñador con su tarea)"
+            }.get(n, "`luna automaticos instalar`")
+
+
 def tareas():
     hay = {t["nombre"]: t for t in _ps(TAREAS_PS)}
     r = []
     for n, para in TAREAS.items():
         t = hay.get(n)
         if not t:
-            arreglo = {"Optimizar": "`luna optimiza mi computadora`",
-                       "Sensores CPU": "`luna instala LibreHardwareMonitor` (lo instala el diseñador con su tarea)"
-                       }.get(n, "`luna automaticos instalar`")
-            r.append((False, f"Tarea {n} NO EXISTE ({para} no corre solo). Se arregla con {arreglo}."))
+            r.append((False, f"Tarea {n} NO EXISTE ({para} no corre solo). Se arregla con {arreglo_tarea(n)}."))
         elif t["estado"] == "Disabled":
             r.append((False, f"Tarea {n} está DESACTIVADA ({para})."))
+        elif t["estado"] == "Running":
+            # 2026-12-20: la vigía corría y salía como PROBLEMA por un resultado viejo (0x800710E0).
+            r.append((True, f"Tarea {n}: corriendo ahora."))
         elif t["ultima"] == "nunca":
-            r.append((False, f"Tarea {n} existe pero NUNCA se ha ejecutado ({para}); corre al cerrar e iniciar sesión."))
+            # Recién instalada es normal: corre al iniciar sesión (antes salía como anomalía en una PC nueva).
+            r.append((True, f"Tarea {n}: lista; todavía no le ha tocado correr ({para}, al iniciar sesión)."))
         elif t["resultado"] not in (0, 267009):  # 267009 = está corriendo ahora
             r.append((False, f"Tarea {n}: la última vez ({t['ultima']}) terminó con error {t['resultado']}."))
         else:
@@ -294,7 +303,9 @@ def revisar(cfg):
     poner(*ollama(cfg))
     try:
         for ok, t in informe.auditar(cfg, {}):  # estado vacío: no toca el estado del informe diario
-            if not ok and "`ia" not in t and "reaplicar_todo" not in t:
+            # Solo si el aviso no trae ya su comando (2026-12-20: "corre `luna hardware`... Se arregla con `luna
+            # arregla el diseño`" daba dos arreglos distintos).
+            if not ok and "`" not in t and "reaplicar_todo" not in t:
                 t += " Se arregla con `luna arregla el diseño`."
             poner(ok, "Optimización/diseño: " + t)
     except Exception as ex:

@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from . import nucleo
 from .herramientas.sistema import bitacora
+from .consola import entrada  # input() que no truena sin terminal
 
 if os.name == "nt":
     PRIORIDAD = {"alta": psutil.HIGH_PRIORITY_CLASS, "sobre_normal": psutil.ABOVE_NORMAL_PRIORITY_CLASS,
@@ -32,14 +33,21 @@ DEPENDENCIAS = frozenset({
     "codex.exe", "codex-code-mode-host.exe", "codex-windows-sandbox-service.exe",
     "node.exe", "node_repl.exe", "tabtip.exe",
 })
+# 2026-12-20 (prueba en otra PC): la IA proponía bajar llama-server.exe (el Ollama de Luna) y claude.exe.
+PROPIOS = frozenset({"llama-server.exe", "ollama_llama_server.exe", "ollama.exe", "ollama app.exe", "claude.exe"})
+
+
+def _de_luna(exe):
+    from . import rutas
+    return exe.startswith(str(rutas.BASE).lower() + "\\") or "\\programs\\ollama\\" in exe
 
 
 def intocable(nombre, exe, cfg):
-    """Nunca se toca: Windows, Defender, lo protegido, OBS y los juegos (esos los sube la vigía, no se bajan)."""
+    """Nunca se toca: Windows, Defender, lo protegido, Luna y su Ollama, OBS y los juegos."""
     v = cfg["vigia"]
     nombre, exe = (nombre or "").lower(), (exe or "").lower()
     return (not exe or exe.startswith(WINDIR) or "\\windows defender\\" in exe or nombre in SISTEMA
-            or nombre in DEPENDENCIAS
+            or nombre in DEPENDENCIAS or nombre in PROPIOS or _de_luna(exe)
             or nombre in [x.lower() for x in v["procesos_protegidos"] + v["exes_stream"] + v["exes_juego"]]
             or any(r.lower() in exe for r in v["rutas_juego"]))
 
@@ -102,7 +110,7 @@ def clasificar(cfg, procs, lote=30):
     return r
 
 
-def correr(cfg, preguntar=input):
+def correr(cfg, preguntar=entrada):
     print("  [procesos] revisando lo que corre ahora (solo lectura)...")
     procs = corriendo(cfg)
     print(f"  [procesos] {len(procs)} procesos que se podrían tocar; la IA decide...")

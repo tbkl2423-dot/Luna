@@ -156,7 +156,7 @@ def servicios(cfg):
         if ok or not n or n == "Vigia":  # la vigía somos nosotros: si corre esto, está viva
             continue
         que = "activar" if "DESACTIVADA" in texto else None if "NO EXISTE" in texto else "correr"
-        r.append(_anomalia(f"tarea:{n}", texto, False, "`luna automaticos instalar`",
+        r.append(_anomalia(f"tarea:{n}", texto, False, salud.arreglo_tarea(n),
                            auto="tareas" if que else None, datos={"tarea": n, "que": que}))
     return r
 
@@ -265,18 +265,17 @@ def _accion_panel(cfg, anomalias):
 
 
 def _ollama_exe(cfg):
-    import shutil
-    for c in (cfg.get("ollama_exe"), shutil.which("ollama"), str(rutas.PROGRAMAS / "Ollama" / "ollama.exe")):
-        if c and Path(c).exists():
-            return c
-    return None
+    """La misma lista que el instalador (antes no buscaba en %LOCALAPPDATA%\\Programs\\Ollama, 2026-12-20)."""
+    from . import apps_luna
+    exe = apps_luna.ollama_exe(cfg)
+    return str(exe) if exe else None
 
 
 def _accion_ollama(cfg, anomalias, esperar_s=20):
     from . import salud
     exe = _ollama_exe(cfg)
     if not exe:
-        return False, "Ollama: no encontré ollama.exe para arrancarlo"
+        return False, "Ollama: NO lo pude arrancar (no encontré ollama.exe; reinstala Luna o Ollama)"
     subprocess.Popen([exe, "serve"], creationflags=sensores.SIN_VENTANA | 0x00000008,  # DETACHED_PROCESS
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(esperar_s):
@@ -412,15 +411,15 @@ def resolver_solo(cfg, anomalias, estado, ahora, acciones=None, log=None):
         try:
             ok, texto = acciones[nombre](cfg, grupo)
             if texto:
-                bitacora(f"auto_{nombre}", "aplicado", {"problemas": [a["clave"] for a in grupo]}, None, texto,
-                         origen="centinela")
+                bitacora(f"auto_{nombre}", "aplicado" if ok else "falló", {"problemas": [a["clave"] for a in grupo]},
+                         None, texto, origen="centinela")
         except Exception as ex:  # noqa: BLE001 - un arreglo roto no tumba a los demás
             ok, texto = False, f"{nombre}: falló ({type(ex).__name__}: {ex})"
             bitacora(f"auto_{nombre}", "falló", {"problemas": [a["clave"] for a in grupo]}, None, texto, origen="centinela")
         if texto:
             textos.append(texto)
-            if log:
-                log("centinela arregló solo: " + texto[:300])
+            if log:  # 2026-12-20: decía "arregló solo: Ollama: no encontré ollama.exe" sin haber arreglado nada
+                log(("centinela arregló solo: " if ok else "centinela revisó (sin arreglarlo): ") + texto[:300])
         if ok:
             resueltos.add(nombre)
     return textos, resueltos

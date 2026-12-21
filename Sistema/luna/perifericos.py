@@ -12,6 +12,7 @@ import json
 import subprocess
 
 from . import nucleo, sensores
+from .consola import entrada  # input() que no truena sin terminal
 
 FABRICANTES = {"3151": "YICHIP (receptor 2.4G que usan VGN, ATK, Attack Shark y otros)", "2DC8": "8BitDo",
                "352F": "Maono", "1462": "MSI", "046D": "Logitech", "1532": "Razer", "1038": "SteelSeries",
@@ -223,7 +224,7 @@ def apps_faltantes(s=None):
     return salida
 
 
-def instalar_faltantes(confirmar=input, avisar=print):
+def instalar_faltantes(confirmar=entrada, avisar=print):
     import webbrowser
     from .herramientas.sistema import bitacora
     faltan = apps_faltantes()

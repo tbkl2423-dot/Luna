@@ -57,7 +57,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest tests -q        # 272 pruebas, sin Ollama
 ```
 
-- El lanzador `C:\Users\ERJM2\.local\bin\luna.cmd` ejecuta `.venv\Scripts\python.exe -m luna`.
+- El lanzador `%USERPROFILE%\.local\bin\luna.cmd` ejecuta `.venv\Scripts\python.exe -m luna`.
 - `luna lee` y `luna investiga` usan un entorno aparte, `.venv-extras`, con Docling y Crawl4AI.
 - `luna automaticos instalar` registra las tareas: Vigía, Informe, Optimizar, SMART y Sensores CPU.
 

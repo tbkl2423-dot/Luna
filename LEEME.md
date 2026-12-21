@@ -1,6 +1,6 @@
 # Luna
 
-Para llevar Luna a otra computadora, usa el [comando de instalación del README](README.md#instalar-luna).
+Para llevar Luna a otra computadora, usa el [comando de instalación del README](README.md#instalar-luna). No hace falta cuenta de GitHub.
 
 | Carpeta | Qué hay |
 | --- | --- |
@@ -8,22 +8,22 @@ Para llevar Luna a otra computadora, usa el [comando de instalación del README]
 | `Programas` | Los programas que usa Luna: Ollama, FanControl, OpenRGB, LibreHardwareMonitor, Lively-cli; `Instaladores` (driver PawnIO) |
 | `Modelos` | Los modelos de IA de Ollama (`OLLAMA_MODELS`) |
 | `Datos` | Asistente (hábitos y pendientes), Memoria, Sensores y Windows (diseño, bitácora, estado del panel) |
-| `Fuentes` | El código de Norbanner que Luna parcha y compila |
+| `Fuentes` | El código de Moon (basado en Norbanner) que Luna parcha y compila |
 | `Respaldos` | Lo que Luna guarda antes de cambiar algo, para deshacerlo |
-| `Instalar` | El instalador para otra PC |
+| `Instalar` | El instalador, el fondo de pantalla de Moon y los escritorios de Luna |
 
 ## Qué hace el instalador
 
-1. Python 3.12 (lo instala con winget si falta) y los entornos de Luna (los rehace si no sirven en esa PC).
-2. Los comandos `luna` e `ia` en la consola.
-3. Ollama con los modelos de esta carpeta.
-4. Las tareas de Luna: vigía, informe diario, salud de discos, sensores, ventiladores.
-5. El driver PawnIO, FanControl al iniciar Windows y el enlace con Norbanner (panel Luna System).
+Todo se ve y se contesta en la pantalla de carga (la luna que se llena cuadrito por cuadrito):
 
-## Lo que se hace a mano en cada PC
-
-- **Ventiladores:** en otra PC los ventiladores son distintos. Abre `Programas\FanControl\FanControl.exe`, haz la
-  configuración asistida, guarda, y pide a Luna "que luna maneje los ventiladores".
-- **Luces:** abre `Programas\OpenRGB` una vez, ajusta las zonas (*Save and close*) y pide "efecto vivo en las luces".
+1. Python 3.12 (con winget, o de python.org si no hay winget) y los entornos de Luna.
+2. Escanea el equipo y pregunta para qué lo usas (juegos, stream, oficina, creación, programación, general): con
+   eso decide qué instalar y cómo optimizar.
+3. Ollama y los modelos locales, Moon con sus escritorios y el fondo de pantalla.
+4. Los drivers de Windows Update y, con tarjeta NVIDIA, el driver de nvidia.com.
+5. Las tareas de Luna (vigía, informe diario, salud de discos, sensores), FanControl con perfiles según tu equipo y
+   las luces RGB con OpenRGB (si juegas y hay luces).
+6. Optimiza Windows: configuración, programas, procesos y discos, según tu uso.
+7. Reinicia y, al volver, revisa que todo funcione y arregla lo que falte.
 
 Las rutas de `config.json` se escriben con `{luna}` (esta carpeta), así que funciona desde cualquier letra de disco.

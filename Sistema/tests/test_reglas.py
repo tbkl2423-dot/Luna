@@ -216,6 +216,7 @@ def test_historiales_filtran_credenciales_y_correos(tmp_path):
 
 
 def test_memoria_compartida_solo_lectura_filtrada_y_verificada(cfg, tmp_path, monkeypatch):
+    cfg["memoria_compartida"]["activo"] = True  # en una PC nueva viene apagada (2026-12-20); aquí se prueba encendida
     f = _sesion_claude(tmp_path, [("user", "decidí dejar el plan de energía en Máximo rendimiento"),
                                   ("assistant", "Hecho, quedó en Máximo rendimiento.")])
     huella = hashlib.sha256(f.read_bytes()).hexdigest()

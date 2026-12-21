@@ -25,6 +25,21 @@ MENU = [
 ATAJOS = {n: comando for n, _, _, comando, _ in MENU}
 
 
+def entrada(texto=""):
+    """input() que no truena sin terminal (tarea programada, tubería, otro programa): ahí contesta "" = No.
+    2026-12-20: toda pregunta s/N sin terminal daba "EOFError: EOF when reading a line" con traceback."""
+    try:
+        return input(texto)
+    except EOFError:
+        print(f"{texto}(sin terminal para contestar: tomo No)")
+        return ""
+
+
+def preguntar_sn(texto, defecto="n"):
+    r = entrada(texto).strip().lstrip("\ufeff").lower()
+    return defecto if not r else ("s" if r in ("s", "si", "sí") else "n")
+
+
 def _color(clave, texto, activo=None):
     activo = sys.stdout.isatty() and "NO_COLOR" not in os.environ if activo is None else activo
     return f"{_ANSI[clave]}{texto}{_ANSI['reset']}" if activo else texto
