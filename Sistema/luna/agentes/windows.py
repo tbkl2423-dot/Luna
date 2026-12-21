@@ -247,6 +247,7 @@ def preparar(peticion, cfg, dominio=None):
         "apps_instaladas": optimizacion.apps_instaladas(cfg),
         "pantalla": sistema.pantalla(),
         "sensores": None if solo_diseno else sensores.contexto_ia(cfg),
+        "obs": None if solo_diseno else _obs_estado(peticion),
     }
     entrada = replicar.entrada_en(peticion)
     if entrada:
@@ -275,6 +276,19 @@ def preparar(peticion, cfg, dominio=None):
     return ctx
 
 
+def _obs_estado(peticion):
+    """Estado de OBS en vivo para la herramienta obs_vivo (solo si el pedido habla de OBS)."""
+    if not re.search(r"\bobs\b", peticion or "", re.I):
+        return None
+    from .. import obs_vivo
+    try:
+        return obs_vivo.resumen(obs_vivo.estado())
+    except obs_vivo.NoDisponible as error:
+        return f"OBS en vivo no disponible: {error}"
+    except Exception:  # noqa: BLE001 - sin OBS el agente sigue
+        return None
+
+
 def _texto_ctx(ctx, verificador=False):
     t = [f"Pantalla: {ctx['pantalla'][0]}x{ctx['pantalla'][1]} px.",
          f"Programas instalados: {ctx['instalados'] or 'ninguno'}.",
@@ -284,6 +298,7 @@ def _texto_ctx(ctx, verificador=False):
          # la lista entera de ajustes solo si hace falta: para deshacer sobra y no cabía (2026-12-15)
          *([norbanner.lista_ajustes()] if ctx.get("solo") == HERR_NORBANNER and not ctx.get("solo_deshacer")
            and not verificador else []),  # el verificador recibe el RESULTADO calculado, no la lista
+         *([ctx["obs"]] if ctx.get("obs") else []),
          "Historial (índice. fecha herramienta: resumen):\n" + ("\n".join(ctx["historial"]) or "vacío")]
     if ctx.get("sensores"):
         t.append("Sensores reales (decide con ellos, p. ej. plan de energía, servicios o widgets según el uso y las "

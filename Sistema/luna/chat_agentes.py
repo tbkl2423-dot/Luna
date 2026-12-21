@@ -214,7 +214,7 @@ def _firma(texto):
             re.match(r"^\s*\[\d+/\d+\]", l)]
 
 
-def responder_luna(cfg, h, texto, atender=None, charlar=None):
+def responder_luna(cfg, h, texto, atender=None, charlar=None, repetir=None):
     """(respuesta, pendiente). pendiente = {peticion, firma} si Luna propone cambios y espera tu 'sí'."""
     from . import cadena, dominios, nucleo
     atender = atender or cadena.atender
@@ -229,7 +229,12 @@ def responder_luna(cfg, h, texto, atender=None, charlar=None):
             return _firma(buf.getvalue()) == pend["firma"][:len(_firma(buf.getvalue()))]
 
         with contextlib.redirect_stdout(buf):
-            r = atender(pend["peticion"], cfg, confirmar)
+            if pend.get("plan"):  # el plan que te mostré, sin volver a preguntarle al modelo
+                r = (repetir or cadena.repetir_plan)(pend["plan"], cfg, confirmar)
+            else:
+                r = atender(pend["peticion"], cfg, confirmar)
+        if not r.get("aprobado", True) and not llamadas["n"]:
+            return (r.get("respuesta") or "No se aplicó nada.").strip()[:3000], None
         if _firma(buf.getvalue()) != pend["firma"]:
             return ("El plan cambió desde que te lo mostré, así que no hice nada. Pídemelo otra vez.", None)
         return (r.get("respuesta") or "Listo.").strip()[:3000], None
@@ -248,7 +253,10 @@ def responder_luna(cfg, h, texto, atender=None, charlar=None):
     respuesta = (r.get("respuesta") or "").strip()
     if plan.acciones:
         resumen = _limpiar_salida(salida)
-        return (f"{resumen}\n\n¿Lo hago? Responde «sí».", {"peticion": texto, "firma": _firma(salida)})
+        pendiente = {"peticion": texto, "firma": _firma(salida)}
+        if r.get("plan"):
+            pendiente["plan"] = r["plan"]
+        return (f"{resumen}\n\n¿Lo hago? Responde «sí».", pendiente)
     if not respuesta or respuesta == dominios.NO_SE:
         charlar = charlar or (lambda p: nucleo.chat(cfg, cfg["agentes"]["optimizacion"]["modelo"],
                                                     "Eres Luna, la IA local de esta PC, en un chat grupal con el "

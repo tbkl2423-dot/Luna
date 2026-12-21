@@ -1142,3 +1142,54 @@ def test_salto_directo_y_letra_a_tiempo(monkeypatch, tmp_path):
     assert "Accion::SaltarA(salto" in rs and "fn posicion_apple(" in rs and '"posicion_apple"' in rs
     assert "fn saltando(" in rs and "    if sonando {" in rs
     assert "if alfa == 0.0 {" in rs  # la palabra no se ve antes de cantarse
+
+
+def test_chat_si_aplica_el_plan_mostrado_sin_volver_al_modelo(tmp_path, monkeypatch):
+    """2026-12-20: «sí» volvía a preguntar al 9B, salía otro plan y Luna decía «El plan cambió». Ahora se repite
+    el plan guardado."""
+    monkeypatch.setattr(chat_agentes, "HISTORIAL", tmp_path / "h.json")
+    monkeypatch.setattr(chat_agentes, "CANDADO", tmp_path / "h.lock")
+    monkeypatch.setattr(widgets_datos, "CARPETA", tmp_path)
+    monkeypatch.setattr(chat_agentes, "agentes", lambda buscar=None: ["Luna"])
+    hechos, veces = [], []
+
+    def mostrar(args):
+        print("Plan: Optimizar para jugar.")
+        print("[1/1] ajustes_juego: Optimiza")
+        print(f"  Argumentos: {args}")
+
+    def atender(peticion, cfg, confirmar):
+        veces.append(peticion)
+        mostrar('{"ajustes": ["modo_juego_windows"]}' if len(veces) == 1 else '{"ajustes": ["otro"]}')
+        confirmar()
+        return {"respuesta": "cancelado", "aprobado": True,
+                "plan": {"dominio": "optimizacion", "respuesta": "R1", "peticion": peticion}}
+
+    def repetir(plan, cfg, confirmar):
+        assert plan["respuesta"] == "R1"
+        mostrar('{"ajustes": ["modo_juego_windows"]}')
+        if confirmar():
+            hechos.append(plan["respuesta"])
+        return {"respuesta": "Listo: modo juego.", "aprobado": True}
+
+    luna = lambda cfg, h, t: chat_agentes.responder_luna(cfg, h, t, atender=atender, repetir=repetir)  # noqa: E731
+    chat_agentes.enviar({}, "optimiza para jugar", luna=luna)
+    h = chat_agentes.enviar({}, "si", luna=luna)
+    assert len(veces) == 1 and hechos == ["R1"] and h["mensajes"][-1]["texto"] == "Listo: modo juego."
+
+
+def test_repetir_plan_revalida_y_no_aplica_si_ya_no_vale(monkeypatch):
+    from luna import cadena
+    from luna.agentes import AGENTES
+
+    agente = AGENTES["optimizacion"]
+    llamados = []
+    monkeypatch.setattr(agente, "prompt", lambda p, c, corr, d: llamados.append(("prompt", p)) or "")
+    monkeypatch.setattr(agente, "validar", lambda r, c: "ya no existe esa herramienta")
+    monkeypatch.setattr(agente, "entregar", lambda *a, **k: llamados.append("entregar") or "aplicado")
+    r = cadena.repetir_plan({"dominio": "optimizacion", "respuesta": "R", "peticion": "pide"}, {}, lambda: True)
+    assert not r["aprobado"] and "No se aplicó nada" in r["respuesta"] and "entregar" not in llamados
+    monkeypatch.setattr(agente, "validar", lambda r, c: None)
+    r = cadena.repetir_plan({"dominio": "optimizacion", "respuesta": "R", "peticion": "pide"}, {}, lambda: True)
+    assert r["aprobado"] and r["respuesta"] == "aplicado" and ("prompt", "pide") in llamados
+    assert not cadena.repetir_plan({"dominio": "diagnostico", "respuesta": "R"}, {}, lambda: True)["aprobado"]

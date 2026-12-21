@@ -749,6 +749,12 @@ def bucle(cfg=None):
                         _plan_visto["plan"] = None
                 except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
                     log(f"Ahorro de Limpio: {e}")
+                if not stream:  # obs-websocket se enciende con OBS cerrado, si se pidió OBS en vivo
+                    try:
+                        from . import obs_vivo
+                        obs_vivo.activar_si_pendiente(cfg, log)
+                    except Exception as e:  # noqa: BLE001 - nunca tumba la vigía
+                        log(f"OBS en vivo: {e}")
             # Dos lecturas seguidas antes de cambiar nada: un proceso de paso no activa ni corta el modo.
             cambio = (activo is not None) != (juego_en_curso is not None)
             seguidas = seguidas + 1 if cambio else 0

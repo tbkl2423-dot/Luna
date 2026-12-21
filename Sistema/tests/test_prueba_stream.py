@@ -145,3 +145,17 @@ def test_todo_bien():
     _, revisar = prueba_stream._evaluar(obs, ("cable", True), {"subida_mbps": 20},
                                         {"gpu_temp_c": 60, "cpu_temp_c": 60, "ram_pct": 40})
     assert revisar == []
+
+
+def test_arregla_obs_en_vivo_va_a_obs_y_da_pasos_a_mano(monkeypatch):
+    """2026-12-20: «arregla obs para el stream» caía en el agente de diseño."""
+    from luna import cadena, obs, obs_vivo
+
+    monkeypatch.setattr(obs_vivo, "_obs_abierto", lambda: False)  # sin obs-websocket: pasos a mano
+    monkeypatch.setattr(obs, "en_vivo", lambda: "transmitiendo")
+    monkeypatch.setattr(obs, "auditar_directo", lambda **k: {
+        "escena_programa": "Escritorio", "captura_juego_en_escena": False, "avisos_red_obs": 0,
+        "audio_fuentes": [{"fuente": "Escritorio (todo)", "en_escena": True, "silenciada": True}]})
+    r = cadena.respuesta_directa("arregla obs para el stream", {}, lambda *a, **k: False)
+    assert r["agente"] == "optimizacion" and "no lo toco en vivo" in r["respuesta"]
+    assert "«Escritorio» no tiene captura" in r["respuesta"] and "bocina" in r["respuesta"]

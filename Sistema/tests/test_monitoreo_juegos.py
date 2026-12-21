@@ -82,3 +82,58 @@ def test_cierre_conserva_las_capturas_validas_y_no_confunde_ventana_oculta(tmp_p
     assert log.count("Juego cerrado: juego.exe") == 1
     assert "900 cuadros en 2 capturas" in log and "45.0 FPS de promedio" in log
     assert "20.0 FPS en la última captura" in log
+
+
+def test_estado_minecraft_y_pedidos_del_chat(tmp_path, monkeypatch):
+    """2026-12-20: «como va el test» iba al 9B (dijo Roblox); «el juego es minecraft» acabó en un plan."""
+    cfg = {"sensores": {"carpeta": str(tmp_path)}}
+    monkeypatch.setattr(m, "_lanzar", lambda id: os.getpid())
+    monkeypatch.setattr(m.fps, "preparar_captura", lambda *a, **k: True)
+    assert prueba_stream.atajo("el juego es minecraft", cfg) is None  # sin test activo no lo intercepta
+    m.iniciar(cfg)
+    ruta, _ = m._rutas(cfg)
+    datos = m._leer(ruta)
+    datos["abiertos"] = [m.visible("javaw.exe")]
+    m._guardar(ruta, datos)
+    for frase in ("como va el test", "¿cómo va la prueba?", "como va el test del stream"):
+        assert "Minecraft (javaw.exe)" in prueba_stream.atajo(frase, cfg)
+    assert "detecta solo" in prueba_stream.atajo("el juego es minecraft", cfg)
+    assert prueba_stream.atajo("el juego se traba mucho", cfg) is None
+
+
+def test_stream_continuo_usa_el_monitor(tmp_path, monkeypatch):
+    cfg = {"sensores": {"carpeta": str(tmp_path)}}
+    lanzados = []
+    monkeypatch.setattr(m, "_lanzar", lambda id: lanzados.append(id) or os.getpid())
+    monkeypatch.setattr(m.fps, "preparar_captura", lambda *a, **k: True)
+    monkeypatch.setattr(prueba_stream, "correr", lambda cfg, texto="": "Prueba de stream (solo lectura)")
+    texto = prueba_stream.atajo("tambien un test continuo del Stream", cfg)
+    assert "Prueba de stream" in texto and "reviso el stream cada minuto" in texto and len(lanzados) == 1
+    texto = prueba_stream.atajo("test continuo del stream", cfg)
+    assert "ya está activo" in texto and len(lanzados) == 1
+
+
+def test_trabajador_anota_el_stream_y_el_motivo_limpio(tmp_path, monkeypatch):
+    cfg = {"sensores": {"carpeta": str(tmp_path)}}
+    ruta, _ = m._rutas(cfg)
+    registro = tmp_path / "monitoreo-juegos.txt"
+    monkeypatch.setattr(m, "_registro", lambda: registro)
+    monkeypatch.setattr(m, "_latencia", lambda cfg: "50 ms")
+    m._guardar(ruta, {"id": "s", "informes": {}})
+    monkeypatch.setattr(m, "juegos_abiertos", lambda cfg: {7: "javaw.exe"})
+    monkeypatch.setattr(m, "_mismo_proceso", lambda pid, nombre: True)
+    previos = []
+    monkeypatch.setattr(m, "_stream", lambda cfg, p: previos.append(p) or ("Stream: al aire.", 3))
+    monkeypatch.setattr(m.fps, "medir_actual",
+                        lambda *a, **k: (None, m.fps._motivo_claro("error: failed to start trace session: access denied.")))
+    m.trabajar(cfg, "s", esperar=lambda _: m.detener(cfg))
+    log = registro.read_text(encoding="utf-8")
+    assert "Stream: al aire." in log and previos == [None]
+    assert "Juego detectado: Minecraft (javaw.exe)" in log
+    assert "\x00" not in log and "permiso de administrador" in log
+
+
+def test_salida_utf16_de_presentmon_se_lee_bien():
+    datos = "error: failed to start trace session: access denied.\r\n".encode("utf-16-le")
+    assert m.fps._texto_salida(datos).strip().startswith("error: failed")
+    assert m.fps._motivo_claro("x\x00") == "x"

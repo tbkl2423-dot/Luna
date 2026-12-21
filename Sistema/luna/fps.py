@@ -123,8 +123,26 @@ def _captura_interrumpible(args, segundos, detener):
                     raise subprocess.TimeoutExpired(args, segundos + 15)
                 time.sleep(0.2)
             salida.seek(0)
-            return subprocess.CompletedProcess(args, proceso.returncode, "",
-                                               salida.read().decode("utf-8", errors="replace"))
+            return subprocess.CompletedProcess(args, proceso.returncode, "", _texto_salida(salida.read()))
+
+
+def _texto_salida(datos):
+    """2026-12-20: el test continuo mostró «FPS sin medir: \\x00». La salida venía en UTF-16 y se leyó como UTF-8.
+    Aquí se decodifica bien y se quitan los caracteres de control."""
+    if isinstance(datos, bytes):
+        utf16 = datos.count(b"\x00") > len(datos) // 4
+        datos = datos.decode("utf-16-le" if utf16 else "utf-8", errors="replace")
+    return "".join(c for c in datos if c in "\r\n\t" or c.isprintable())
+
+
+def _motivo_claro(texto):
+    """La última línea útil de PresentMon, en español si es el error de permisos."""
+    limpio = _texto_salida(texto or "")
+    bajo = limpio.casefold()
+    if "access denied" in bajo or "performance log users" in bajo:
+        return "PresentMon no tiene permiso de administrador (falta el ayudante elevado)."
+    lineas = [l.strip() for l in limpio.splitlines() if l.strip()]
+    return lineas[-1] if lineas else ""
 
 
 def _carpeta_ayudante():
@@ -168,20 +186,42 @@ def preparar_captura(avisar=None, espera=40):
     return False
 
 
-def _pedir_al_ayudante(args, segundos):
+def _pedir_al_ayudante(args, segundos, detener=None):
+    """El ayudante elevado corre la captura. Con `detener`, el test continuo puede cortarla (2026-12-20: antes el
+    test continuo saltaba el ayudante y PresentMon fallaba sin permiso de administrador)."""
     carpeta = _carpeta_ayudante()
+    for viejo in carpeta.glob("listo-*.json"):
+        try:
+            if time.time() - viejo.stat().st_mtime > 300:
+                viejo.unlink()
+        except OSError:
+            pass
     identificador = uuid4().hex
     pedido = carpeta / f"pedido-{identificador}.json"
     listo = carpeta / f"listo-{identificador}.json"
+    parar = carpeta / f"parar-{identificador}"
     pedido.write_text(json.dumps({"args": args, "segundos": segundos}), encoding="utf-8")
     limite = time.monotonic() + segundos + 20
-    while time.monotonic() < limite:
-        if listo.is_file():
-            datos = json.loads(listo.read_text(encoding="utf-8"))
-            listo.unlink(missing_ok=True)
-            return datos.get("detalle") or ""
-        time.sleep(0.2)
-    return "El ayudante de PresentMon no contestó."
+    try:
+        while time.monotonic() < limite:
+            if listo.is_file():
+                datos = json.loads(listo.read_text(encoding="utf-8"))
+                listo.unlink(missing_ok=True)
+                return _motivo_claro(datos.get("detalle") or "")
+            if detener and detener():
+                if pedido.exists():
+                    pedido.unlink(missing_ok=True)  # aún no empezaba: basta con retirarlo
+                else:
+                    parar.touch()
+                    fin = time.monotonic() + 5
+                    while time.monotonic() < fin and not listo.is_file():
+                        time.sleep(0.2)
+                    listo.unlink(missing_ok=True)
+                return "Captura detenida."
+            time.sleep(0.2)
+        return "El ayudante de PresentMon no contestó."
+    finally:
+        parar.unlink(missing_ok=True)
 
 
 def atender_ayudante():
@@ -197,14 +237,16 @@ def atender_ayudante():
         pedido = pedidos[0]
         try:
             datos = json.loads(pedido.read_text(encoding="utf-8"))
+            pedido.unlink(missing_ok=True)  # sin pedido = ya empezó; quien lo pidió usa parar-<id> para cortarla
             args = datos["args"]
             if not permitido or Path(args[0]).resolve() != Path(permitido).resolve():
                 detalle = "Pedido de captura rechazado."
             else:
-                resultado = subprocess.run(args, capture_output=True, text=True, errors="replace",
-                                           timeout=int(datos.get("segundos") or 12) + 15)
-                detalle = "" if not resultado.returncode else (
-                    (resultado.stderr or resultado.stdout or "").strip().splitlines() or [""])[-1]
+                parar = carpeta / pedido.name.replace("pedido-", "parar-").removesuffix(".json")
+                pedido_detener = parar.exists
+                resultado = _captura_interrumpible(args, int(datos.get("segundos") or 12), pedido_detener)
+                detalle = "" if not resultado.returncode else _motivo_claro(
+                    "\n".join((resultado.stderr or "", resultado.stdout or "")))
         except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
             detalle = str(error)
         pedido.unlink(missing_ok=True)
@@ -213,8 +255,8 @@ def atender_ayudante():
 
 
 def _capturar_actual(args, segundos, avisar, detener=None):
-    if _ayudante_vivo() and not detener:
-        return _pedir_al_ayudante(args, segundos)
+    if _ayudante_vivo() and not _admin():
+        return _pedir_al_ayudante(args, segundos, detener)
     if detener:
         resultado = _captura_interrumpible(args, segundos, detener)
     else:
@@ -233,8 +275,7 @@ def _capturar_actual(args, segundos, avisar, detener=None):
             'if ($LASTEXITCODE -ne 0) { "PresentMon terminó con código $LASTEXITCODE." }'
         )
         salida, _ = como_admin(script)
-    detalle = salida.strip().splitlines()
-    return detalle[-1] if detalle else ""
+    return _motivo_claro(salida)
 
 
 def _avisar_primer_cuadro(captura, juego, fin, avisar):
@@ -288,7 +329,8 @@ def medir_actual(juego, segundos=12, avisar=None, pid=None, detener=None):
                         avisar(f"Captura terminada: recibí {len(cuadros)} cuadros de {juego}.")
                     tiempos = [ms for _, ms in cuadros]
                     return {**resumen(tiempos), "duracion_ms": sum(tiempos)}, ""
-        return None, detalle or f"PresentMon no registró suficientes cuadros de {juego}."
+        return None, detalle or (f"PresentMon no registró suficientes cuadros de {juego} "
+                                 "(si está minimizado o en segundo plano no dibuja; vuelve al juego)")
     except subprocess.TimeoutExpired:
         return None, "La captura de PresentMon agotó el tiempo de espera."
     except OSError as error:

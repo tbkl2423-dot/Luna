@@ -74,6 +74,30 @@ def respuesta_directa(peticion, cfg, confirmar):
             and re.search(r"\b(configur|instal|baj|descarg)\w*", peticion, re.I)):
         from . import perifericos
         return _r("optimizacion", perifericos.bajar_y_configurar(), intentos=0)
+    # Canal del usuario (2026-12-21): «mi canal es <url>» lo guarda; «revisa mi canal» mide si se ve y se escucha.
+    url_canal = re.search(r"\bmi canal (?:es|de youtube es)\s+(\S+)", peticion, re.I)
+    if url_canal:
+        from . import canal
+        return _r("optimizacion", canal.guardar_canal(cfg, url_canal.group(1)), intentos=0)
+    if (re.search(r"\b(canal|(?:mis|los|esos) (?:directos|streams|videos))\b", peticion, re.I)
+            and re.search(r"revis|escane|analiz|se (?:ve|escucha|oye)|comprueb|verific|mid[ae]|volumen", peticion, re.I)
+            and not re.search(r"\bobs\b", peticion, re.I)):
+        from . import canal
+        # 2026-12-21: «verifica bien los directos y mide el volumen ... para ver cómo configurar el audio» (+ video):
+        # a fondo = todos los directos, más muestras, cruce con OBS, calidad de video y plan de audio/video.
+        a_fondo = bool(re.search(r"\bbien\b|a fondo|todos|volumen|audio|video|configur", peticion, re.I))
+        print("  [canal] leyendo tus directos del canal y midiendo imagen y sonido (muestras)"
+              + (", a fondo: puede tardar" if a_fondo else "") + "...")
+        cache = canal.cargar_cache(cfg)  # lo ya medido (también por la revisión en segundo plano) no se vuelve a bajar
+        texto = canal.revisar_canal(cfg, a_fondo=a_fondo, confirmar=confirmar, cache=cache)
+        canal.guardar_cache(cfg, cache)
+        return _r("diagnostico", texto, not texto.startswith(("No ", "No sé")), intentos=0)
+    # OBS en vivo (escena, audios, fuentes) por obs-websocket, sin IA y basado en los registros del directo.
+    from . import obs_vivo
+    if obs_vivo.pedido(peticion):
+        texto = obs_vivo.atender(peticion, cfg, confirmar)
+        if texto:
+            return _r("optimizacion", texto, not texto.startswith(("No ", "El servidor", "OBS no")))
     # OBS: audio de una grabación (medición digital, no intuición)
     if OBS.search(peticion) and re.search(r"audio|pista|volumen|satur|clip", peticion, re.I):
         from . import obs
@@ -88,7 +112,10 @@ def respuesta_directa(peticion, cfg, confirmar):
         except (OSError, RuntimeError, ValueError) as error:
             return _r("optimizacion", f"No pude analizar o configurar el audio: {error}", False)
     # OBS: perfiles de stream y grabación desde el catálogo (código: mide, respalda, escribe y comprueba)
-    if OBS.search(peticion) and re.search(r"configur|perfil|calidad|ajust|optimi|prepar|mejor", peticion, re.I):
+    # 2026-12-20: «arregla obs para el stream» caía en el agente de diseño («revisé el escritorio...»).
+    if OBS.search(peticion) and re.search(r"configur|perfil|calidad|ajust|optimi|prepar|mejor|arregl|corrig|repar"
+                                          r"|escane|analiz",
+                                          peticion, re.I):
         from . import obs
         respuesta, verificado = obs.configurar(cfg, confirmar)
         return _r("optimizacion", respuesta, verificado)
@@ -224,6 +251,7 @@ def _atender(peticion, cfg, confirmar, dominio):
     hoy = f"\n\n(Hoy es {date.today():%Y-%m-%d}.)"  # los modelos no saben qué día es
     peticion, original_con_fecha = peticion + hoy, original + hoy
 
+    peticion_contexto = peticion
     modelo, respaldo = nucleo.modelo_de(cfg, dominio)
     modelo_ver = cfg["agentes"]["verificador"]["modelo"]
     sistema = perfil["prompt_sistema"]
@@ -236,7 +264,11 @@ def _atender(peticion, cfg, confirmar, dominio):
             if intento == 1 and perfil.get("proveedor", "ollama") != "ollama":
                 # Lo externo recibe la petición SIN la memoria (la memoria es local y no sale de la PC).
                 respuesta = _externo(cfg, dominio, sistema, agente.prompt(original_con_fecha, cfg, None, dominio))
+                if respuesta is not None:
+                    peticion_contexto = original_con_fecha
             if respuesta is None:
+                if correccion is None:
+                    peticion_contexto = peticion  # con esta se preparó el contexto: repetir_plan la reusa
                 texto = agente.prompt(peticion, cfg, correccion, dominio)
                 usar = respaldo if en_cpu else modelo
                 print(f"  [{dominio}] intento {intento} con {usar}{' (CPU)' if en_cpu else ''}...")
@@ -288,4 +320,30 @@ def _atender(peticion, cfg, confirmar, dominio):
     if not aprobado:  # se dice claro y NO se aplica nada
         return _r(dominio, f"No quedó aprobado por el verificador tras {intento} intentos: {motivo[:300]}\n"
                            "No se aplicó nada.", False, intento)
-    return _r(dominio, agente.entregar(respuesta, cfg, confirmar), True, intento)
+    r = _r(dominio, agente.entregar(respuesta, cfg, confirmar), True, intento)
+    if dominio in REPETIBLES:
+        r["plan"] = {"dominio": dominio, "respuesta": respuesta, "peticion": peticion_contexto}
+    return r
+
+
+# 2026-12-20: al decir «sí» en el chat se volvía a preguntar al 9B, que armaba OTRO plan, y salía «El plan cambió
+# desde que te lo mostré». Ahora se guarda la respuesta aprobada y el «sí» aplica ESA, sin modelo.
+REPETIBLES = {"optimizacion", "diseno"}
+
+
+def repetir_plan(plan, cfg, confirmar):
+    """Aplica el plan aprobado que ya se mostró. Rehace el contexto con código (sin modelo) y lo vuelve a validar
+    con el estado de ahora: si algo cambió de verdad en la PC, lo dice y no aplica nada."""
+    dominio, respuesta = plan.get("dominio"), plan.get("respuesta")
+    if dominio not in REPETIBLES or not isinstance(respuesta, str):
+        return _r("luna", "No tengo guardado ese plan. Pídemelo otra vez.", False, 0)
+    agente = AGENTES[dominio]
+    try:
+        with nucleo.turno_ollama():
+            agente.prompt(plan.get("peticion") or "", cfg, None, dominio)
+            error = getattr(agente, "validar", lambda r, c: None)(respuesta, cfg)
+            if error:
+                return _r(dominio, f"Ya no puedo aplicar ese plan tal cual: {error}\nNo se aplicó nada.", False, 0)
+            return _r(dominio, agente.entregar(respuesta, cfg, confirmar), True, 0)
+    except TurnoOcupado:
+        return _r("luna", "Luna está atendiendo otra solicitud. Responde «sí» otra vez en un momento.", False, 0)

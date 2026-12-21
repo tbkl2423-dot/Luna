@@ -9,6 +9,8 @@ TIPO_JUEGOS = re.compile(r"\bjuegos?\b", re.I)
 PEDIDO = re.compile(r"\b(test|testea|prueba|revisa|checa|comprueba|corre|sigue)\w*\b.*\b(stream|directo|transmisi\w*|juegos?)\b",
                     re.I)
 PEDIDO_CONTINUO = re.compile(r"\b(hasta|asta)\b.*\b(pares|pare|para)\b|\bhasta que\b", re.I)
+CONTINUO = re.compile(r"\bcontinu\w*|\bhasta que\b|\btodo el (?:tiempo|directo|stream)\b", re.I)
+JUEGO_ES = re.compile(r"^\W*(?:no[,.]?\s*)?(?:el juego es|estoy jugando(?: a)?)\s+\w+(?:\s+\w+)?\W*$", re.I)
 
 
 def _evaluar(obs, red, velocidad, sens):
@@ -26,8 +28,12 @@ def _evaluar(obs, red, velocidad, sens):
     lat = (obs.get("red") or {}).get("latencia_tcp_cloudflare") or {}
     if lat.get("ms") is not None:
         txt = f"latencia {lat['ms']} ms, variación {lat.get('jitter_ms')} ms, pérdida {lat.get('perdida_pct')} %"
+        if lat.get("muestras"):
+            txt = f"mediana de {lat['muestras']} muestras en {lat['minutos']} min: " + txt
         (revisar if lat["ms"] > 60 or (lat.get("perdida_pct") or 0) > 0 or (lat.get("jitter_ms") or 0) > 15
          else bien).append(f"Red: {txt}.")
+        if (lat.get("pico_ms") or 0) > max(100, 2 * lat["ms"]):
+            revisar.append(f"Hubo un pico aislado de {lat['pico_ms']} ms en esos minutos.")
     subida = velocidad.get("subida_mbps")
     bitrate = obs.get("bitrate_configurado_kbps")
     if subida and bitrate:
@@ -155,6 +161,25 @@ PEDIDO_RESULTADOS = re.compile(r"\b(termin\w*|acab\w*|resultados?|como (me )?(fu
                                r"|\b(stream|directo)\b.*\b(resultados?|como (me )?(fue|salio))\b", re.I)
 
 
+# «¿ya terminó la revisión de los directos?» / «resultados del canal» (2026-12-21)
+PEDIDO_CANAL = re.compile(
+    r"\b(resultados?|termin\w*|acab\w*|c[oó]mo va|c[oó]mo (?:sali[oó]|fue)|encontr\w*)\b.*"
+    r"\b(canal|revisi[oó]n (?:de )?(?:los |mis |tus |esos )?(?:directos|streams))\b"
+    r"|\b(canal|revisi[oó]n (?:de )?(?:los |mis |tus )?(?:directos|streams))\b.*\b(resultados?|termin\w*|acab\w*)\b",
+    re.I)
+
+
+def _canal_fondo(cfg):
+    """Lanza la revisión de los directos guardados del canal en segundo plano (si hay canal guardado)."""
+    from . import canal
+    if not cfg.get("sensores", {}).get("carpeta") or not canal.url_canal(cfg):
+        return None
+    try:
+        return canal.lanzar_fondo(cfg)
+    except Exception as error:  # noqa: BLE001 - el test de stream no depende de esto
+        return f"No pude empezar la revisión de tus directos del canal: {error}"
+
+
 def resultados_obs(texto):
     """Lo que OBS anotó del último directo: inicio, fin y cuadros perdidos por red, render y codificación."""
     ini = list(re.finditer(r"^(\d\d:\d\d:\d\d)\.\d+: ==== Streaming Start", texto, re.M))
@@ -202,6 +227,8 @@ def resultados(cfg):
     lineas.append("Veredicto: " + ("excelente, menos del 0.5 % perdido." if intento and total / intento < 0.005 else
                                    "hubo pérdidas notables: revisa la red y el bitrate." if intento else "sin datos."))
     lineas.extend(_cierre_directo(cfg))
+    if fondo := _canal_fondo(cfg):  # el directo recién guardado en YouTube también se revisa (imagen y sonido)
+        lineas.append(fondo)
     try:
         with vigia._db(cfg) as con:
             s = con.execute("SELECT COUNT(*), AVG(cpu_pct), MAX(cpu_pct), MAX(gpu_temp_c), MAX(cpu_temp_c), "
@@ -247,10 +274,18 @@ def atajo(peticion, cfg, avisar=None):
 
     if respuesta_red := red_router.atajo(peticion, cfg, avisar):
         return respuesta_red
-    if monitoreo_juegos.PEDIDO_ESTADO.search(peticion) and not TIPO_STREAM.search(peticion):
+    if monitoreo_juegos.PEDIDO_ESTADO.search(peticion) and (
+            not TIPO_STREAM.search(peticion) or monitoreo_juegos.activo(cfg)):
         return monitoreo_juegos.estado(cfg)
+    if JUEGO_ES.match(peticion) and monitoreo_juegos.activo(cfg):
+        # 2026-12-20: «el juego es minecraft» acabó en un plan del 9B para optimizar. El test detecta solo el juego.
+        return ("No hace falta decírmelo: el test detecta solo el juego que tenga ventana abierta.\n\n"
+                + monitoreo_juegos.estado(cfg))
     if monitoreo_juegos.PEDIDO_PARAR.fullmatch(peticion.strip()) and cfg.get("sensores", {}).get("carpeta"):
         return monitoreo_juegos.detener(cfg)
+    if PEDIDO_CANAL.search(peticion) and cfg.get("sensores", {}).get("carpeta"):
+        from . import canal
+        return canal.resultado_fondo(cfg)
     if PEDIDO_RESULTADOS.search(peticion):
         return resultados(cfg)
     if PEDIDO_YT.search(peticion) and not re.fullmatch(r"verifica directo youtube \S+", peticion, re.I):
@@ -266,6 +301,17 @@ def atajo(peticion, cfg, avisar=None):
     secciones = []
     if TIPO_STREAM.search(tema):
         secciones.append(correr(cfg))
+        # 2026-12-21: «cuando haga test de directo tiene que hacer eso también para evitar que vea directo por
+        # directo»: imagen, sonido, volumen y calidad de los directos guardados, en segundo plano.
+        if fondo := _canal_fondo(cfg):
+            secciones.append(fondo)
+        if CONTINUO.search(peticion) and cfg.get("sensores", {}).get("carpeta") and not TIPO_JUEGOS.search(tema):
+            # 2026-12-20: «también un test continuo del Stream» solo hacía la prueba de una vez.
+            if monitoreo_juegos.activo(cfg):
+                secciones.append("El test continuo ya está activo y revisa el stream cada minuto mientras OBS "
+                                 "esté abierto. Pregúntame «cómo va el test» para ver lo último.")
+            else:
+                secciones.append(monitoreo_juegos.iniciar(cfg))
     if TIPO_JUEGOS.search(tema) or (roblox and not TIPO_STREAM.search(tema)):
         if cfg.get("sensores", {}).get("carpeta"):
             secciones.append(monitoreo_juegos.iniciar(cfg))
@@ -286,6 +332,8 @@ def correr(cfg, texto=""):
                "red": {"sensor": muestra, "latencia_tcp_cloudflare": muestra.get("wan", {})}}
     muestra = (obs.get("red") or {}).get("sensor", {})
     red = (muestra.get("tipo"), muestra.get("wan", {}).get("ms") is not None if muestra else None)
+    if obs.get("red") and (resumen := red_router.resumen_reciente(cfg)):
+        obs["red"]["latencia_tcp_cloudflare"] = resumen
     velocidad = sensores.velocidad_guardada(cfg)
     sens = sensores.leer(cfg.get("sensores"))
     bien, revisar = _evaluar(obs, red, velocidad, sens)

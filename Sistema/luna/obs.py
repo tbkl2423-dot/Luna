@@ -314,7 +314,7 @@ def aplicar_niveles_audio(analisis):
     return "Niveles guardados para el próximo inicio de OBS: " + ", ".join(cambios) + f". Respaldo: {respaldo}"
 
 
-# ---------------- Selecci?n desde los sensores ----------------
+# ---------------- Selección desde los sensores ----------------
 
 
 # CATÁLOGO CERRADO de perfiles probados para RTX 4060 Ti 8 GB + Ryzen 7 5800X + 16 GB (NVENC p5/hq, keyframe 2 s,
@@ -530,13 +530,13 @@ def describir(plan, d):
     motor = "NVENC" if d["nvenc"] else "x264"
     return "\n".join([
         (f"Stream ({d['plataforma']}): {s.resolucion} a {s.fps} fps, {s.bitrate_kbps} kbps, {s.codec.upper()} con {motor}."
-         if s else "Stream: pendiente de una medici?n de subida suficiente."),
+         if s else "Stream: pendiente de una medición de subida suficiente."),
         f"Grabar: {g.resolucion} a {g.fps} fps, {g.codec.upper()} con {motor}, calidad {g.calidad_cq}, MKV, "
         f"6 pistas de audio, en {d['carpeta_grabar']}.",
-        f"Micr?fono: {d['micro'][0]} (con compresor y limitador para que no sature).",
+        f"Micrófono: {d['micro'][0]} (con compresor y limitador para que no sature).",
         "Audio separado: " + ", ".join(f"pista {n} = {t}" for n, t in PISTAS.items()) + ".",
-        "Al stream va la pista 1: juego + micr?fono + Discord + Brave. El escritorio completo solo va a la pista 6 "
-        "de la grabaci?n.",
+        "Al stream va la pista 1: juego + micrófono + Discord + Brave. El escritorio completo solo va a la pista 6 "
+        "de la grabación.",
         plan.motivo])
 
 
@@ -567,7 +567,8 @@ def _escena(nombre, fuentes):
 
 def coleccion(d):
     m = lambda *pistas: sum(1 << (p - 1) for p in pistas)  # noqa: E731  bits de las pistas de audio
-    juego = _fuente("Juego", "game_capture", {"capture_mode": "any_fullscreen", "capture_audio": True,
+    # nunca el mismo nombre que una escena: OBS se queda sin escena al aire y obs-websocket se cae (2026-12-21)
+    juego = _fuente("Captura de juego", "game_capture", {"capture_mode": "any_fullscreen", "capture_audio": True,
                                               "capture_cursor": False, "allow_transparency": False}, m(1, 2))
     pantalla = _fuente("Pantalla", "monitor_capture", {"method": 0, "capture_cursor": True}, 0)
     micro = _fuente("Micrófono", "wasapi_input_capture", {"device_id": d["micro"][1]}, m(1, 3), [
@@ -717,6 +718,40 @@ def aplicar(cfg, plan, d):
 EXE = Path(r"C:\Program Files\obs-studio\bin\64bit\obs64.exe")
 
 
+def cerrar_obs(pid, espera_s=20):
+    """Cierra OBS como si se pulsara la X (WM_CLOSE a sus ventanas, también ocultas en la bandeja): sale limpio y
+    guarda la colección. `taskkill` sin /F no basta con --minimize-to-tray (2026-12-21) y /F deja el aviso de modo
+    seguro en el próximo arranque, así que /F solo es el último recurso. True si cerró."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def _cerrar(hwnd, _):
+        dueño = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(dueño))
+        if dueño.value == pid:
+            user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+        return True
+    try:
+        proceso = psutil.Process(pid)
+    except psutil.NoSuchProcess:
+        return True
+    # recién abierto, OBS aún no tiene su ventana principal: se repite hasta que la tenga y cierre
+    limite = time.time() + espera_s
+    while time.time() < limite:
+        user32.EnumWindows(_cerrar, 0)
+        try:
+            proceso.wait(timeout=2)
+            return True
+        except psutil.NoSuchProcess:
+            return True
+        except psutil.TimeoutExpired:
+            continue
+    subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+    return False
+
+
 def verificar(perfil, esperado, espera_s=25):
     """Abre OBS minimizado, lee su registro y lo cierra: ¿cargó de verdad lo que se escribió? (2026-12-08)
 
@@ -741,10 +776,16 @@ def verificar(perfil, esperado, espera_s=25):
                 texto = log.read_text(encoding="utf-8", errors="replace")
                 break
     if proceso.poll() is None:
-        subprocess.run(["taskkill", "/PID", str(proceso.pid)], capture_output=True)
-        try:
-            proceso.wait(timeout=10)
-        except subprocess.TimeoutExpired:
+        cerrado = cerrar_obs(proceso.pid)
+        # la instancia de comprobación deja su marca de «no se cerró bien» (con --disable-shutdown-check no la borra):
+        # sin quitarla, el usuario vería el aviso de modo seguro al abrir OBS. Solo las creadas por ESTA instancia.
+        for marca in (OBS / ".sentinel").glob("run_*"):
+            try:
+                if marca.stat().st_mtime >= inicio - 1:
+                    marca.unlink()
+            except OSError:
+                pass
+        if not cerrado:
             return False, ["No se pudo cerrar la instancia de OBS usada para comprobar el perfil."]
     if not texto:
         return False, ["OBS no escribió su registro a tiempo: no pude comprobar."]
@@ -774,23 +815,75 @@ def verificar(perfil, esperado, espera_s=25):
     return ok, r
 
 
+def _arreglos_a_mano(cfg):
+    """En vivo Luna no escribe en OBS; dice lo que el test vio y cómo arreglarlo tú en OBS (solo lee)."""
+    try:
+        a = auditar_directo(medir_red=False, cfg=cfg)
+    except Exception:  # noqa: BLE001 - sin auditoría basta el aviso de arriba
+        return ""
+    pasos = []
+    escena = a.get("escena_programa")
+    if escena and not a.get("captura_juego_en_escena"):
+        pasos.append(f"La escena al aire «{escena}» no tiene captura del juego: en OBS haz clic en la escena del "
+                     "juego (o agrega «Captura de juego» a esta escena).")
+    for fuente in a.get("audio_fuentes") or []:
+        if fuente.get("en_escena") and fuente.get("silenciada"):
+            pasos.append(f"El audio «{fuente['fuente']}» está silenciado: en el Mezclador de audio de OBS haz clic "
+                         "en su bocina para activarlo.")
+    if a.get("avisos_red_obs"):
+        pasos.append(f"OBS registró {a['avisos_red_obs']} avisos de red: si siguen subiendo, baja el bitrate.")
+    if not pasos:
+        return "\nEl test no vio nada que arreglar en este directo."
+    return "\n\nLo que vi y cómo arreglarlo tú ahora en OBS:\n" + "\n".join(f"- {p}" for p in pasos)
+
+
 def configurar(cfg, confirmar):
     estado = en_vivo()
     if estado:
-        return f"OBS está {estado}: no lo toco en vivo. Vuelve a pedirlo al terminar.", False
+        # 2026-12-20: en vivo los perfiles no se tocan, pero escena/audios/fuentes sí, por obs-websocket y según
+        # los registros del directo (luna/obs_vivo.py).
+        from . import obs_vivo
+        texto = obs_vivo.atender("arregla obs", cfg, confirmar)
+        if texto:
+            return (f"OBS está {estado}: el codificador y el bitrate no se cambian en vivo.\n" + texto
+                    + ("" if obs_vivo.disponible() else _arreglos_a_mano(cfg))), False
+        return f"OBS está {estado}: no lo toco en vivo. Vuelve a pedirlo al terminar." + _arreglos_a_mano(cfg), False
     d = datos(cfg)
     print(f"  [obs] subida {d['subida_mbps']} Mbps por {d['red']}, {d['gpu']}, monitor {d['monitor']}, "
           f"plataforma {d['plataforma']}, micrófono {d['micro'][0]}")
     print(f"  [obs] {d['cpu']}, {d['ram_gib']} GiB de RAM y {d['libre_gib']} GiB libres para grabar")
-    plan, avisos = calcular_plan(d, catalogo(cfg))
+    cat = catalogo(cfg)
+    plan, avisos = calcular_plan(d, cat)
+    # 2026-12-21: Luna escanea OBS y los directos del usuario y ajusta el plan a SU contenido y SU PC.
+    from . import obs_escaneo
+    print("  [obs] escaneando OBS y tus directos (registros de OBS + sensores de la Vigía)...")
+    lista = obs_escaneo.directos(cfg)
+    estado_obs = obs_escaneo.escena_actual()
+    print("\nEscaneo:\n" + obs_escaneo.informe(estado_obs, lista))
+    plan, motivos = obs_escaneo.ajustar(plan, d, lista, cat)
+    if plan.stream:
+        avisos = [a for a in avisos if "subida medida no alcanza" not in a]
+    capturas = obs_escaneo.capturas_a_crear(lista, estado_obs)
     print("\nPlan para OBS:\n" + describir(plan, d) + ("\n" + "\n".join(avisos) if avisos else ""))
+    print("Según tus directos:\n" + "\n".join(f"- {m}" for m in motivos))
+    for fuente, exe in capturas:
+        print(f"- {fuente}: la captura de juego nunca enganchó con {exe}; añado una captura de ventana debajo de la "
+              "de juego en la escena Juego (se ve sola cuando la de juego no puede).")
     print("Se guarda un respaldo de los archivos de perfil que se actualizan.")
     if not confirmar():
         return "No cambié nada en OBS.", False
+    extra = ""
+    if capturas:
+        try:
+            hecho, nombres = obs_escaneo.crear_capturas(capturas)
+            bitacora("obs_capturas", "aplicado", {"capturas": nombres}, None, hecho, origen="obs")
+            extra = "\n" + hecho
+        except Exception as error:  # noqa: BLE001  OBS cerrado o sin websocket: se intenta la próxima vez
+            extra = f"\nNo pude añadir las capturas de ventana ahora ({error}); abre OBS y vuelve a pedirlo."
     try:
-        texto = aplicar(cfg, plan, d)
+        texto = aplicar(cfg, plan, d) + extra
     except (OSError, RuntimeError, ValueError) as error:
-        return str(error), False
+        return str(error) + extra, bool(extra and "añadidas" in extra)
     if any((p.info["name"] or "").lower() == "obs64.exe" for p in psutil.process_iter(["name"])):
         return texto + "\nPerfiles comprobados en disco. La sesión de OBS que ya estaba abierta sigue activa.", True
     clave = "stream" if plan.stream else "grabar"

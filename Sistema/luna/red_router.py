@@ -111,6 +111,25 @@ def ultima(cfg):
         return {}
 
 
+def resumen_reciente(cfg, segundos=300):
+    """Internet (TCP) de los últimos minutos: mediana, pico y cuántas muestras. 2026-12-20: el test de stream tomó
+    una sola muestra con un pico de 290 ms (justo al abrir OBS) cuando el resto rondaba 50 ms."""
+    if not cfg.get("sensores", {}).get("carpeta"):
+        return {}
+    try:
+        muestras = [m["wan"] for m in recientes(cfg, segundos) if m.get("wan", {}).get("ms") is not None]
+    except sqlite3.Error:
+        return {}
+    if not muestras:
+        return {}
+    valores = [m["ms"] for m in muestras]
+    variaciones = [m["jitter_ms"] for m in muestras if m.get("jitter_ms") is not None]
+    return {"ms": round(statistics.median(valores), 1),
+            "jitter_ms": round(statistics.median(variaciones), 1) if variaciones else None,
+            "perdida_pct": max(m.get("perdida_pct") or 0 for m in muestras),
+            "pico_ms": max(valores), "muestras": len(valores), "minutos": round(segundos / 60)}
+
+
 def en_partida_o_directo(cfg):
     from . import obs, vigia
 

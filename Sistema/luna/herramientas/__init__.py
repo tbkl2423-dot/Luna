@@ -67,6 +67,20 @@ def _sin_args(args, cfg, ctx):
     return None
 
 
+def _obs_vivo():
+    from .. import obs_vivo
+    return obs_vivo
+
+
+def _obs_vivo_validar(args):
+    """Contra el OBS de ahora (nombres reales). Sin obs-websocket se dice cómo activarlo."""
+    m = _obs_vivo()
+    try:
+        return m.validar(args, m.estado())
+    except m.NoDisponible as error:
+        return f"{error} {m.como_activar()}"
+
+
 def _ventiladores(modo):
     """Pedido 2026-12-16: Luna decide la velocidad de los ventiladores. auto = según lo que haces; silencio | normal |
     juego = fijo hasta que pidas auto."""
@@ -414,6 +428,18 @@ HERRAMIENTAS = {
         "deshacer": lambda cfg, prev: _ventiladores_deshacer(prev or {}),
         "revertir": "Los ventiladores vuelven al perfil y modo que tenían.",
     },
+    "obs_vivo": {
+        # 2026-12-20: "luna debe ser capaz de configurar obs mientras estoy en stream" (obs-websocket, luna/obs_vivo.py)
+        "descripcion": ("Cambia OBS EN VIVO (también transmitiendo): escena al aire, silenciar/activar o volumen (dB) "
+                        "de un audio, mostrar u ocultar una fuente de la escena. Nombres EXACTOS del estado de OBS. "
+                        "Bitrate y codificador no se cambian en vivo."),
+        "args": '{"escena": "Juego", "audio": {"Micrófono": {"silenciar": false, "volumen_db": -3}}, '
+                '"fuentes": {"Pantalla": false}}',
+        "validar": lambda args, cfg, ctx: _obs_vivo_validar(args),
+        "ejecutar": lambda cfg, ctx, **args: _obs_vivo().aplicar(args),
+        "deshacer": lambda cfg, prev: _obs_vivo().deshacer(prev),
+        "revertir": "OBS vuelve a la escena, audios y fuentes que tenía (desde el historial).",
+    },
     "widgets_luna": {
         # 2026-12-16: gráficas de hábitos y del sistema, chat de agentes y menú de apps en el escritorio.
         # 2026-12-17: el verificador 9B rechazó 3 veces 'reproductor'/'visualizador'/'letra' diciendo que solo
@@ -524,7 +550,7 @@ diseno_mod = diseno
 # menos margen para equivocarse). Una herramienta nueva = una entrada en HERRAMIENTAS + su nombre aquí.
 DOMINIO = {
     "optimizacion": ("telemetria", "servicios", "ajustes_juego", "quitar_inicio", "quitar_apps", "plan_energia",
-                     "modo_juego", "ventiladores", "rendimiento_automatico", "deshacer"),
+                     "modo_juego", "ventiladores", "rendimiento_automatico", "obs_vivo", "deshacer"),
     "diseno": ("norbanner", "actualizar_norbanner", "escritorio", "fondo_video", "editar_panel", "bordes", "barra", "diseno", "tema", "reparar",
                "instalar_programa", "instalar_skin", "luces", "ajustar_luces", "widgets_luna", "ordenar_escritorios", "deshacer",
                "reaplicar_todo", "letra_motion"),

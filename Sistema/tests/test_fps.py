@@ -51,6 +51,7 @@ def test_medicion_actual_usa_cuadros_reales_y_reintenta_con_uac(monkeypatch, tmp
     from luna.herramientas import sistema
 
     monkeypatch.setattr(fps, "presentmon", lambda: Path("PresentMon.exe"))
+    monkeypatch.setattr(fps, "_ayudante_vivo", lambda: False)  # el ayudante real de la PC no debe atender el test
     monkeypatch.setattr(fps.tempfile, "gettempdir", lambda: str(tmp_path))
     monkeypatch.setattr(fps.subprocess, "run", lambda *a, **k: SimpleNamespace(
         returncode=1, stdout="", stderr="failed to start trace session: access denied."
@@ -70,3 +71,18 @@ def test_medicion_actual_usa_cuadros_reales_y_reintenta_con_uac(monkeypatch, tmp
     monkeypatch.setattr(sistema, "como_admin", capturar)
     resumen, error = fps.medir_actual("juego.exe", segundos=2)
     assert not error and resumen["fps"] == 100 and resumen["cuadros"] == 2
+
+
+def test_test_continuo_usa_el_ayudante_y_puede_cortarlo(monkeypatch, tmp_path):
+    """2026-12-20: con `detener` se saltaba el ayudante elevado y PresentMon fallaba sin permiso."""
+    monkeypatch.setattr(fps, "_carpeta_ayudante", lambda: tmp_path)
+    monkeypatch.setattr(fps, "_ayudante_vivo", lambda: True)
+    monkeypatch.setattr(fps, "_admin", lambda: False)
+    llamadas = []
+    monkeypatch.setattr(fps, "_pedir_al_ayudante", lambda a, s, d=None: llamadas.append(d) or "")
+    detener = lambda: False
+    assert fps._capturar_actual(["pm"], 1, None, detener) == "" and llamadas == [detener]
+    monkeypatch.undo()
+    monkeypatch.setattr(fps, "_carpeta_ayudante", lambda: tmp_path)
+    assert fps._pedir_al_ayudante(["pm"], 1, detener=lambda: True) == "Captura detenida."
+    assert not list(tmp_path.glob("pedido-*"))  # aún no empezaba: se retira el pedido
