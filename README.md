@@ -2,6 +2,13 @@
 
 Asistente local para diagnosticar y configurar una PC con Windows 11 de 64 bits. Su escritorio y su chat se llaman **Moon**.
 
+> ## ⚠️ EN DESARROLLO — no es una versión estable, ni siquiera beta
+>
+> Luna está **en desarrollo activo**. Esto **no** es una versión final, de producción ni beta: es trabajo en curso que
+> puede fallar, cambiar o romperse de una versión a otra. **Si la instalas, es solo para PROBARLA y reportar fallos.**
+> Hace cambios en Windows (drivers, servicios, optimización); aunque guarda respaldos para deshacer, **úsala bajo tu
+> propio riesgo y de preferencia en un equipo de pruebas, no en tu PC principal**. Sin garantías de ningún tipo.
+
 ## Instalar Luna
 
 No necesitas cuenta de GitHub. Abre PowerShell en la carpeta donde quieres guardar Luna (por ejemplo `cd D:\`) y pega esta línea:

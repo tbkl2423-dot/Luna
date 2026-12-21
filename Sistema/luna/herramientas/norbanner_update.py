@@ -798,7 +798,9 @@ PARCHES_PANEL = [
     (APP, '<img className="about-logo brand-logo" src={norbannerLogo} alt="" />', ""),
     (APP, '<h2 className="about-title">Norbanner</h2>', f'<h2 className="about-title">{NOMBRE}</h2>'),
     (APP, '<p className="about-body">{t.aboutBody}</p>',
-     '<p className="about-body">Tu escritorio y tu PC, configurados por Luna. Basado en Norbanner (licencia MIT).</p>'),
+     '<p className="about-body">Tu escritorio y tu PC, configurados por Luna. Basado en Norbanner (licencia MIT).</p>'
+     '<p className="about-body" style={{ color: "#6a2cf5", fontWeight: 600 }}>En desarrollo — no es una versión '
+     'estable ni beta. Si la usas, es solo para probarla.</p>'),
     (APP, '<img className="nav-logo brand-logo" src={norbannerLogo} alt="" />', ""),
     (APP, '<span className="nav-title">{t.title}</span>', f'<span className="nav-title">{NOMBRE}</span>'),
     (APP, '<span>Norbanner{version ? ` v${version}` : ""}</span>', f'<span>{NOMBRE}{{version ? ` v${{version}}` : ""}}</span>'),

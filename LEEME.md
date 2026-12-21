@@ -1,5 +1,8 @@
 # Luna
 
+> ⚠️ **EN DESARROLLO — no es estable ni beta.** Trabajo en curso; si la usas, es solo para **probarla**. Hace cambios
+> en Windows (guarda respaldos para deshacer); úsala bajo tu propio riesgo, de preferencia en un equipo de pruebas.
+
 Para llevar Luna a otra computadora, usa el [comando de instalación del README](README.md#instalar-luna). No hace falta cuenta de GitHub.
 
 | Carpeta | Qué hay |

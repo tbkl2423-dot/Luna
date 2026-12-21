@@ -9,7 +9,7 @@
   --moon-papel: #efe9df;
   --moon-morado: #6a2cf5;
   --moon-lila: #c9a6ff;
-  --moon-grano: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.55 0 0 0 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --moon-grano: none;  /* usuario 2026-12-20: "quita el granulado al sistema Moon" (antes era ruido SVG) */
   --moon-titular: "Bahnschrift", "Impact", "Arial Narrow", sans-serif;
 }
 

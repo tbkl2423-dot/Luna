@@ -1,5 +1,7 @@
 # Créditos y cómo funciona Luna
 
+> ⚠️ **Luna está en desarrollo — no es una versión estable ni beta.** Si la usas, es solo para probarla.
+
 Luna es un asistente local: todo corre en tu PC (la IA incluida) y nada se sube salvo que tú lo permitas
 (ver [Mejoras](#mejoras-opcionales-y-anónimas)). Para configurar Windows, Luna **no reinventa** lo que ya existe:
 usa programas libres y gratuitos de otras personas, con mucho agradecimiento. Aquí están todos, con qué hace Luna con
