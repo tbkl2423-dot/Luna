@@ -935,16 +935,8 @@ fn wallpapers(
     config: &Config,
     previews: &std::collections::HashMap<PathBuf, Arc<norbanner_shell::icons::IconImage>>,
 ) -> Vec<Item> {
-    let Some(folder) = norbanner_shell::wallpaper::folder(&config.paths.wallpaper_dir) else {
-        return vec![command(
-            text().no_wallpapers,
-            "",
-            icons::IMAGE,
-            Kind::Complete("wallpaper ".into()),
-        )];
-    };
     let query = fuzzy::fold(filter.trim());
-    let files: Vec<PathBuf> = norbanner_shell::wallpaper::list(&folder);
+    let files: Vec<PathBuf> = norbanner_shell::wallpaper::choices(&config.paths.wallpaper_dir);
     if files.is_empty() {
         return vec![command(
             text().no_wallpapers,

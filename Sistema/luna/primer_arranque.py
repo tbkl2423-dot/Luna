@@ -658,11 +658,13 @@ def _temporales(dias=2):
     return f"{n} temporales viejos borrados ({libre / 2**30:.1f} GB)"
 
 
-def _optimizar(cfg, avance=None, e=None):
+def _optimizar(cfg, avance=None, e=None, solo_windows=False):
     """Usuario 2026-12-20: "la optimización debe modificar los procesos, programas, configuraciones de Windows,
     etc." y "Luna debe tener todos los permisos y herramientas de Windows para una optimización adecuada".
     Al instalar, Luna corre como administrador: aplica todo esto sin preguntar (todo es reversible con `deshaz`
-    salvo los temporales y la limpieza de DISM). Lo que BORRA programas sigue preguntándose al final."""
+    salvo los temporales y la limpieza de DISM). Lo que BORRA programas sigue preguntándose al final.
+    solo_windows (PC nueva, usuario 2026-12-22): sin registros de uso no se tocan juegos, rendimiento ni componentes; eso lo decide
+    Ollama al cumplirse la semana (semana_uso.cerrar)."""
     from . import herramientas, limpieza, nucleo, optimizar, perfiles, procesos
     from .herramientas import optimizacion
     avance = avance or (lambda *a, **k: None)
@@ -722,9 +724,10 @@ def _optimizar(cfg, avance=None, e=None):
         nucleo.guardar_config(cfg)
         bitacora("procesos_fondo", "aplicado", {"bajar": bajar}, antes, "primer arranque", origen="primer arranque")
         return f"{len(bajar)} proceso(s) de fondo ceden la CPU al jugar: " + ", ".join(bajar[:10])
-    parte(0.55, "La IA revisa los procesos que corren", procs)
-    parte(0.7, "Rendimiento automático", lambda: herramientas.ejecutar(
-        cfg, {}, {"herramienta": "rendimiento_automatico", "args": {"activo": True}}, origen="primer arranque"))
+    if not solo_windows:
+        parte(0.55, "La IA revisa los procesos que corren", procs)
+    parte(0.7, "Rendimiento automático" + (" (espera a tu semana de uso)" if solo_windows else ""), lambda: herramientas.ejecutar(
+        cfg, {}, {"herramienta": "rendimiento_automatico", "args": {"activo": not solo_windows}}, origen="primer arranque"))
 
     # 4. Herramientas de Windows: TRIM, limpieza de componentes, hibernación, temporales.
     from .herramientas.sistema import datos_ps
@@ -908,7 +911,7 @@ def correr(cfg, avance, pantalla=None):
         "luces": p_luces,
         "diagnostico": p_diagnostico,
         "hardware": p_hardware,
-        "optimizar": lambda: _optimizar(cfg, avance, e),
+        "optimizar": lambda: _optimizar(cfg, avance, e, solo_windows=True),
         "inicio": p_inicio,
         "norbanner": lambda: _norbanner(cfg, e, avance),
         "ordenar": p_ordenar,
@@ -1282,7 +1285,7 @@ def main(argv):
         reiniciar(av)  # pregunta en la pantalla ("Reiniciar ahora"; si no contestas, a los 2 min) y reinicia en 15 s
     av.terminar(ok, fallidos(st), texto, mensaje=(
         "Todo se descargó y configuró. Luna reinicia tu equipo en unos segundos y, al volver, revisa que todo "
-        "funcione. Durante una semana Luna aprende cómo usas tu PC y después la ajusta a eso." if reinicia else "Todo está listo: se descargó y configuró todo en tu equipo."))
+        "funcione. Durante una semana Luna mide cómo usas tu PC; con eso configura después tus juegos, tu red y tus componentes." if reinicia else "Todo está listo: se descargó y configuró todo en tu equipo."))
     return 0 if ok else 1
 
 

@@ -190,7 +190,8 @@ REGISTROS = {
 def leer(cfg, cual, buscar="", completo=False):
     """completo=True: sin cortar (el modelo lo lee por partes, lectura.py)."""
     if cual not in REGISTROS:
-        return "ERROR: registro desconocido."
+        return ("ERROR: ese registro no existe. Los tests y sus resultados se piden con pedir_sistema area=pruebas, y los directos o "
+                "el canal con area=obs. Registros: " + ", ".join(REGISTROS) + ".")
     try:
         texto = (REGISTROS[cual][1](cfg, buscar) or "").strip()
     except Exception as e:  # noqa: BLE001 - un registro que falta no tumba la conversación

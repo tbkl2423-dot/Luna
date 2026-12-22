@@ -11,33 +11,48 @@ import re
 MANDOS = {
     "norbanner": ("barra y marco de Moon: lado, ocultar, qué muestra, menú, iconos, color, ciudad", "escritorio"),
     "escritorio": ("cambiar a un escritorio guardado (Música, Juego, Limpio, Home)", "escritorio"),
-    "widgets_luna": ("poner o quitar widgets", "escritorio"),
+    "widgets_luna": ("poner o quitar un widget del escritorio (no arregla los que fallan)", "escritorio"),
     "ordenar_escritorios": ("renombrar, vaciar o decir para qué es un escritorio y qué luces, ventiladores y "
                             "rendimiento lleva", "escritorio"),
     "fondo_video": ("video de fondo", "escritorio"),
     "tema": ("Windows oscuro o claro", "escritorio"),
-    "luces": ("modo de las luces LED de la PC (no colores de la pantalla)", "escritorio"),
-    "ajustar_luces": ("brillo, velocidad y detalle de las luces", "escritorio"),
-    "ventiladores": ("velocidad de los ventiladores: automática según lo que haces, silencio, normal o juego", "optimizar"),
-    "rendimiento_automatico": ("encender o apagar el perfil de rendimiento automático (no ventiladores)", "optimizar"),
+    "luces": ("QUÉ siguen las luces LED de la PC: la pantalla, el fondo, la música, un color fijo, un efecto; o apagarlas", "escritorio"),
+    "ajustar_luces": ("CÓMO se ven los LED: brillo, más lentas o rápidas, un color distinto en cada LED o varios por ventilador", "escritorio"),
+    "ventiladores": ("TODO lo de ventiladores: ruido, velocidad, y que se ajusten solos según lo que haces", "optimizar"),
+    "rendimiento_automatico": ("que la PC cambie sola, o deje de cambiar, su modo de rendimiento y energía; nada de ventiladores", "optimizar"),
     "plan_energia": ("plan de energía", "optimizar"),
-    "obs_vivo": ("OBS abierto: escena, silenciar, volumen, fuentes", "obs"),
+    "grafica": ("tarjeta de video: panel de NVIDIA (energía, latencia, vsync, texturas, tope de FPS) y watts", "optimizar"),
+    "red_pc": ("DNS y cable de red de esta PC", "optimizar"),
+    "router": ("conectarse al router y cambiar sus ajustes", "optimizar"),
+    "obs_vivo": ("OBS abierto: escena, silenciar, volumen de una fuente de OBS", "obs"),
+}
+# Los que se parecen: el manual le dice cuándo le toca al otro (2026-12-22: los confundía).
+VECINOS = {
+    "luces": "Si pidió brillo, velocidad o cuántos colores lleva cada LED o ventilador, usa el mando ajustar_luces.",
+    "ajustar_luces": "Si pidió qué deben seguir las luces (pantalla, fondo, música), un color fijo o apagarlas, usa el mando luces.",
+    "ventiladores": "Si pidió el rendimiento o la energía de la PC y no ventiladores, usa el mando rendimiento_automatico.",
+    "rendimiento_automatico": "Si habló de ventiladores, usa el mando ventiladores.",
+    "red_pc": "Si habló de su router, usa el mando router. Si solo quiere medir, pedir_sistema con area=pruebas.",
+    "grafica": "Si pidió drivers nuevos, usa pedir_sistema con area=drivers.",
+    "widgets_luna": "Si un widget falla o quiere otro diseño, usa pedir_sistema con area=escritorio.",
+    "norbanner": "Si la barra o el menú fallan o se traban, usa pedir_sistema con area=escritorio.",
 }
 MAX_MANUAL = 3000  # 4096 tokens de contexto: el manual no puede comerse la conversación
 
 
-def funcion():
+def funcion(corta=False):
+    """corta = ya leyó el manual: sin repetir para qué sirve cada mando (el contexto es de 4096 tokens y se llenaba)."""
     return {"type": "function", "function": {
         "name": "controlar",
         "description": "Maneja Moon y tus aplicaciones. La primera vez devuelve el manual del mando; luego llámala con args. "
-                       "Varios cambios: varias llamadas en el mismo mensaje. Mandos: "
-                       + "; ".join(f"{k} = {v[0]}" for k, v in MANDOS.items()) + ".",
+                       "Varios cambios: varias llamadas en el mismo mensaje."
+                       + ("" if corta else " Mandos: " + "; ".join(f"{k} = {v[0]}" for k, v in MANDOS.items()) + "."),
         "parameters": {"type": "object", "required": ["mando"], "properties": {
             "mando": {"type": "string", "enum": list(MANDOS)},
             "args": {"type": "object", "description": "según el manual del mando"}}}}}
 
 
-def _estado(mando, peticion):
+def _estado(mando, peticion, cfg=None):
     """Cómo está AHORA lo que maneja ese mando."""
     if mando in ("norbanner", "escritorio", "widgets_luna", "ordenar_escritorios"):
         from .herramientas import norbanner
@@ -48,6 +63,16 @@ def _estado(mando, peticion):
             if otros:
                 texto += "\nOtros ajustes parecidos: " + "; ".join(otros[:15])
         return texto
+    if mando in ("grafica", "red_pc", "router"):
+        from . import grafica, nucleo, red_pc, router
+        cfg = cfg or nucleo.cargar_config()
+        return red_pc.resumen() if mando == "red_pc" else (grafica if mando == "grafica" else router).resumen(cfg)
+    if mando in ("ventiladores", "rendimiento_automatico"):
+        from . import panel_luna
+        est = panel_luna.leer_estado()
+        if mando == "ventiladores":
+            return f"modo {est.get('ventiladores_fijo') or 'auto'}, perfil puesto {est.get('ventiladores') or 'ninguno'}"
+        return "activo" if est.get("automatico", True) else "apagado"
     if mando == "ajustar_luces":
         from . import luces
         return "Ajustes: " + json.dumps(luces.leer_ajustes(), ensure_ascii=False)
@@ -60,15 +85,19 @@ def _estado(mando, peticion):
     return ""
 
 
-def manual(mando, peticion):
+def manual(mando, peticion, cfg=None, final=True):
     from . import herramientas
     h = herramientas.HERRAMIENTAS[mando]
     try:
-        ahora = _estado(mando, peticion)
-    except (OSError, ValueError, KeyError) as e:
+        ahora = _estado(mando, peticion, cfg)
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
         ahora = f"no pude leerlo ({type(e).__name__})"
     texto = f"MANUAL de {mando}: {h['descripcion']}\nEjemplo de args: {h['args']}\n" + (f"Ahora: {ahora}\n" if ahora else "")
-    return texto[:MAX_MANUAL] + "\nTodavía no se hizo nada. Llama controlar con args: SOLO lo que pidió el usuario."
+    if not final:
+        return texto[:MAX_MANUAL]
+    return (texto[:MAX_MANUAL] + (f"\n{VECINOS[mando]}" if mando in VECINOS else "")
+            + "\nTodavía no se hizo nada. Llama controlar con args: SOLO lo que pidió el usuario. No le preguntes cuál opción: elige "
+              "la que mejor cumple lo que dijo; él la ve y la aprueba antes.")
 
 
 def acciones_de(llamadas):
@@ -103,14 +132,14 @@ def quita_de_mas(acciones):
     return None
 
 
-def aplicar(acciones, peticion, cfg, confirmar):
+def aplicar(acciones, peticion, cfg, confirmar, explicacion=None):
     """(error para el modelo, None) o (None, (texto, bien)). Las mismas revisiones que el resto de Luna."""
     from .agentes import windows
-    dominio = "optimizacion" if all(MANDOS[a["herramienta"]][1] != "escritorio" for a in acciones) else "diseno"
+    dominio = "optimizacion" if all(MANDOS.get(a["herramienta"], ("", "optimizar"))[1] != "escritorio" for a in acciones) else "diseno"
     windows._ctx.clear()
     windows._ctx.update(windows.preparar(re.sub(r"https?://\S+", "", peticion), cfg, dominio))
     windows._ctx["solo"] = tuple(dict.fromkeys(a["herramienta"] for a in acciones))
-    plan = json.dumps({"acciones": acciones, "explicacion": f"Voy a hacer esto: {peticion[:200]}"}, ensure_ascii=False)
+    plan = json.dumps({"acciones": acciones, "explicacion": explicacion or f"Voy a hacer esto: {peticion[:200]}"}, ensure_ascii=False)
     if error := windows.validar(plan, cfg):
         return error, None
     texto = windows.entregar(plan, cfg, confirmar, origen="Luna (Ollama)")

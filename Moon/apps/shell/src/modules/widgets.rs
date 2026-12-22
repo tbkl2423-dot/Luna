@@ -405,6 +405,7 @@ pub fn draw(
             now: motion::own_now(widget, ui.now),
             layer: ui.layer,
         };
+        crate::render::paint::usar_letra(&widget.font);
         motion::enter_widget(widget);
         let moved = motion::of(widget, i, ui.now, w_ui.state.spectrum.beat);
         w_ui.p.push_motion(moved.dx, moved.dy, moved.turn, moved.scale, r.center().0, r.center().1);

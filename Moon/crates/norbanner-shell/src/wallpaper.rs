@@ -329,21 +329,23 @@ pub fn set(path: &Path) -> windows::core::Result<()> {
     }
 }
 
-/// The folder the switcher lists: `configured`, or `Pictures\Wallpapers`,
-/// or `Pictures`.
+/// The images the switcher lists: those of the `configured` folder, or only
+/// the ones the user uploaded in Construir (`mis_fondos.json`, written by
+/// Luna). The user's own folders are never searched.
 #[must_use]
-pub fn folder(configured: &str) -> Option<PathBuf> {
+pub fn choices(configured: &str) -> Vec<PathBuf> {
     if !configured.trim().is_empty() {
-        let path = PathBuf::from(configured.trim());
-        return path.is_dir().then_some(path);
+        return list(Path::new(configured.trim()));
     }
-    let pictures = PathBuf::from(std::env::var_os("USERPROFILE")?).join("Pictures");
-    let wallpapers = pictures.join("Wallpapers");
-    if wallpapers.is_dir() {
-        Some(wallpapers)
-    } else {
-        pictures.is_dir().then_some(pictures)
-    }
+    std::env::var_os("LOCALAPPDATA")
+        .and_then(|dir| {
+            std::fs::read(PathBuf::from(dir).join("Norbanner").join("mis_fondos.json")).ok()
+        })
+        .and_then(|json| serde_json::from_slice::<Vec<PathBuf>>(&json).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|path| is_image(path) && path.is_file())
+        .collect()
 }
 
 /// Image files directly inside `folder`, sorted by name.

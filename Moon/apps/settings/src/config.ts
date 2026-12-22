@@ -71,6 +71,8 @@ export interface Config {
     persistent: boolean;
     /** Image file for the logo; empty uses Norbanner's. */
     logo: string;
+    /** Moon: your button, the logo and the power button in one. */
+    userButton?: { picture: "photo" | "logo" | "image" | "power"; shape: "round" | "soft" | "square" | "none"; ring: boolean; beat: boolean; size: number; color: string; click: "menu" | "session"; hover: boolean };
     showOnHover: boolean;
     dragThreshold: number;
     entries: Entry[];
@@ -137,6 +139,8 @@ export interface Config {
     /** Moon: the theme that is on, and the ones the desktop switcher offers. */
     current?: string;
     switcher?: string[];
+    /** Moon: the bar those desktops come in: where, when and how it shows. */
+    switcherBar?: { enabled: boolean; side: "left" | "right" | "top" | "bottom"; place: number; always: boolean; size: number; opacity: number; rounding: number; color: string; font: string; labels: Record<string, string> };
   };
 }
 

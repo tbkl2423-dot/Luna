@@ -358,6 +358,32 @@ pub struct Placements {
     pub size: (f32, f32),
 }
 
+/// Moon: where the desktop switcher sits once open, on `edge` of `inner`,
+/// `place` (0–1) along it.
+fn cambiador_abierto(inner: Rect, edge: Edge, place: f32, w: f32, h: f32) -> Rect {
+    let x = inner.x + (inner.w - w).max(0.0) * place;
+    let y = inner.y + (inner.h - h).max(0.0) * place;
+    match edge {
+        Edge::Top => Rect::new(x, inner.y, w, h),
+        Edge::Bottom => Rect::new(x, inner.bottom() - h, w, h),
+        Edge::Left => Rect::new(inner.x, y, w, h),
+        Edge::Right => Rect::new(inner.right() - w, y, w, h),
+    }
+}
+
+/// Moon: whether the pointer calls the switcher, or stays on it.
+pub fn cambiador_llamado(open: Rect, edge: Edge, abierto: bool, margen: f32, (x, y): (f32, f32)) -> bool {
+    let (dw, dh) = if abierto { (open.w, open.h) } else { (0.0, 0.0) };
+    let a_lo_ancho = x >= open.x - margen && x <= open.right() + margen;
+    let a_lo_alto = y >= open.y - margen && y <= open.bottom() + margen;
+    match edge {
+        Edge::Top => a_lo_ancho && y < open.y.max(3.0) + dh,
+        Edge::Bottom => a_lo_ancho && y > open.bottom() - 3.0 - dh,
+        Edge::Left => a_lo_alto && x < open.x.max(3.0) + dw,
+        Edge::Right => a_lo_alto && x > open.right() - 3.0 - dw,
+    }
+}
+
 impl Screen {
     /// Whether a point (logical) is over the bar's edge strip, where a
     /// dragged app is pinned. A bar that slides away still takes drops on
@@ -1061,11 +1087,15 @@ impl Screen {
             },
             escritorios: {
                 let (ew, eh) = crate::modules::luna_widgets::escritorios_con_controles_size(ctx);
-                place(inner, Edge::Top, center_x, ew, eh, self.escritorios.progress(now), radius, k)
+                let edge = Edge::from(config.desktop.switcher_bar.side);
+                let r = cambiador_abierto(inner, edge, config.desktop.switcher_bar.place, ew, eh);
+                let along = if matches!(edge, Edge::Left | Edge::Right) { r.center().1 } else { r.center().0 };
+                place(inner, edge, along, ew, eh, self.escritorios.progress(now), radius, k)
             },
             escritorios_open: {
                 let (ew, eh) = crate::modules::luna_widgets::escritorios_con_controles_size(ctx);
-                Rect::new(center_x - ew / 2.0, inner.y, ew, eh)
+                let edge = Edge::from(config.desktop.switcher_bar.side);
+                cambiador_abierto(inner, edge, config.desktop.switcher_bar.place, ew, eh)
             },
             osd: osd_place,
             mixer: mixer_place,

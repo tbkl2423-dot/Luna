@@ -72,6 +72,43 @@ const TILTS: [(f32, &str); 5] = [
     (-26.0, "tilt_right_strong"),
 ];
 
+/// The widget a press at `(x, y)` chooses while editing: the corner of the
+/// one already chosen, else the smallest there, so a piece as big as the
+/// screen does not cover the others.
+fn widget_under(placed: &[(usize, Rect)], focus: Option<usize>, (x, y): (f32, f32)) -> Option<(usize, Rect)> {
+    let grip = placed
+        .iter()
+        .find(|(n, r)| Some(*n) == focus && widgets::grip(*r).contains(x, y));
+    grip.or_else(|| {
+        placed
+            .iter()
+            .rev()
+            .filter(|(_, r)| r.contains(x, y))
+            .min_by(|(_, a), (_, b)| (a.w * a.h).total_cmp(&(b.w * b.h)))
+    })
+    .copied()
+}
+
+#[cfg(test)]
+mod widget_under_tests {
+    use super::*;
+
+    #[test]
+    fn a_big_piece_does_not_swallow_the_small_one() {
+        let placed = [
+            (0, Rect::new(100.0, 100.0, 200.0, 100.0)),
+            (1, Rect::new(0.0, 0.0, 1920.0, 1080.0)),
+        ];
+        let which = |focus, at| widget_under(&placed, focus, at).map(|(n, _)| n);
+        assert_eq!(which(None, (150.0, 150.0)), Some(0));
+        assert_eq!(which(Some(1), (150.0, 150.0)), Some(0));
+        assert_eq!(which(None, (900.0, 900.0)), Some(1));
+        assert_eq!(which(None, (3000.0, 0.0)), None);
+        let (cx, cy) = widgets::grip(placed[0].1).center();
+        assert_eq!(which(Some(0), (cx, cy)), Some(0));
+    }
+}
+
 impl App {
     /// Creates, moves or removes desktop layers to match the screens (none
     /// while the desktop is turned off).
@@ -985,7 +1022,9 @@ impl App {
     fn desk_action_at(&self, i: usize, x: f32, y: f32) -> Option<Action> {
         let action = self.desk_hit(i, x, y);
         // Editing, a press takes the widget; its own buttons do nothing.
-        action.filter(|a| !self.desk_editing || matches!(a, Action::Desk(_)))
+        // In Construir there is no toolbar either: a note's own buttons would
+        // take the press and the note could not be chosen.
+        action.filter(|a| !self.desk_editing || (!self.desk_catalogue && matches!(a, Action::Desk(_))))
     }
 
     /// Tells Construir which widget is chosen.
@@ -1237,12 +1276,7 @@ impl App {
             }
             return;
         }
-        let under = self.desks[i]
-            .placed
-            .iter()
-            .rev()
-            .find(|(_, r)| r.contains(lx, ly))
-            .copied();
+        let under = widget_under(&self.desks[i].placed, self.desk_focus, (lx, ly));
         // A press on bare desktop while editing closes the inspector.
         if under.is_none() {
             self.desk_focus = None;

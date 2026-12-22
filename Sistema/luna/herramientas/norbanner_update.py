@@ -849,10 +849,12 @@ STYLES = "apps/settings/src/styles.css"
 # registro de agentes para usar un solo chat"): las secciones son Chat, Equipo y Acerca de (MoonPages.tsx). Los
 # ajustes de antes siguen en el código pero fuera del menú: esos cambios se le piden a Luna en el chat.
 NUEVOS["apps/settings/src/MoonPages.tsx"] = "MoonPages.tsx"
+NUEVOS["apps/settings/src/Botones.tsx"] = "Botones.tsx"  # 2026-12-22: pedidos a Luna de un toque
 # Construir (2026-12-21): "que los cambios de diseño sean interactivos, como construir una casa de los Sims".
 NUEVOS.update({f"apps/settings/src/{n}": n for n in ("Obra.tsx", "construirCuentas.ts", "ConstruirUsos.ts", "ConstruirPiezas.tsx", "ConstruirAjustes.tsx",
-                                                       "ConstruirControles.tsx", "LucesMoon.tsx", "construir.css")})
+                                                       "ConstruirControles.tsx", "ConstruirFotos.tsx", "ConstruirCambiador.tsx", "ConstruirBoton.tsx", "LucesMoon.tsx", "construir.css")})
 NUEVOS["apps/settings/src-tauri/src/construir.rs"] = "construir.rs"
+NUEVOS_SHELL["apps/shell/src/app/estudio.rs"] = "estudio.rs"  # 2026-12-22: las vistas previas reales de Construir
 NUEVOS["apps/settings/tests/construir.test.mjs"] = "construir.test.mjs"
 _ICONO_CHAT = '    chat: <><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z" /><path d="M8 10h8M8 13h5" /></>,'
 _ICONO_EQUIPO = '    equipo: <><rect x="3.5" y="4.5" width="17" height="11" rx="1.5" /><path d="M9 19.5h6M12 15.5v4" /><path d="m7 12 2.5-3 2.5 2 3-4 2 2" /></>,'

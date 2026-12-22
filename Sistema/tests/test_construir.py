@@ -50,15 +50,36 @@ def test_el_fondo_animado_lo_reproduce_moon_y_lively_se_cierra(tmp_path, monkeyp
     assert fondo.cambiar({}, str(foto))[1:] == ("v.mp4", "") and hecho[3] == str(foto)
 
 
-def test_galeria_salta_lo_chico_y_lo_que_no_es_fondo(tmp_path, monkeypatch):
+def test_los_fondos_son_solo_los_que_sube_el_usuario(tmp_path, monkeypatch):
+    """2026-12-22, usuario: "los fondos de pantalla los debo de subir yo, moon no debe escanear todo"."""
     from pathlib import Path
 
-    from luna.herramientas import fondo
-    (tmp_path / "f").mkdir()
-    for n, t in (("grande.jpg", 200_000), ("icono.png", 900), ("nota.txt", 200_000), ("clip.mp4", 200_000),
-                 ("Captura de pantalla 1.png", 200_000)):
-        (tmp_path / "f" / n).write_bytes(b"0" * t)
+    from luna import panel_luna
+    from luna.herramientas import fondo, norbanner
+
+    def no_escanear(*a, **k):
+        raise AssertionError("Moon escaneó las carpetas del usuario")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setattr(fondo, "carpetas_usuario", no_escanear)
+    monkeypatch.setattr(Path, "rglob", no_escanear)
     monkeypatch.setattr(fondo, "_ffmpeg", lambda: "ffmpeg")
     monkeypatch.setattr(fondo.subprocess, "run", lambda a, **k: Path(a[-1]).write_bytes(b"m"))
-    r = fondo.galeria([tmp_path / "f"], destino=tmp_path / "m")
-    assert [(x["nombre"], x["tipo"]) for x in r] == [("clip", "video"), ("grande", "imagen")]  # los videos primero
+    puesto, foto, ajena, nota = (tmp_path / n for n in ("puesto.mp4", "foto.jpg", "ajena.jpg", "nota.txt"))
+    for x in (puesto, foto, ajena, nota):
+        x.write_bytes(b"x")
+    monkeypatch.setattr(norbanner, "leer", lambda: {"desktop": {"liveWallpaper": str(puesto)}})
+    minis = tmp_path / "local" / "Norbanner" / "construir_fondos"
+    minis.mkdir(parents=True)
+    (minis / "vieja.jpg").write_bytes(b"m")
+
+    def ver(*args):
+        return [(x["nombre"], x["tipo"]) for x in panel_luna.construir({}, list(args))["fondos"]]
+    assert ver("fondos") == [("puesto", "video")]  # el que ya tenía puesto
+    assert ver("subir", str(foto)) == [("foto", "imagen"), ("puesto", "video")]
+    assert ver("subir", str(foto)) == [("foto", "imagen"), ("puesto", "video")]  # no se repite
+    assert ver("quitar", str(puesto)) == [("foto", "imagen")] and puesto.is_file()  # el archivo no se borra
+    assert ver("quitar", str(foto)) == [] and ver("fondos") == []
+    assert [m.name for m in minis.iterdir()] == ["vieja.jpg"]  # solo se borra la miniatura de lo que se quita
+    import pytest
+    with pytest.raises(RuntimeError):
+        fondo.subir(nota)

@@ -3,7 +3,13 @@
 //! mueven las piezas; esta ventana solo lleva las herramientas. Mientras está abierta deja `en_obra.json` con su
 //! proceso, para que Luna no cambie el escritorio.
 
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    path::PathBuf,
+    sync::Mutex,
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
 
 use norbanner_shell::shell_link;
 use tauri::{
@@ -17,7 +23,9 @@ const VENTANA: &str = "construir";
 /// El shell busca este título: si la tira se cierra de golpe, él sale de la obra.
 const TITULO: &str = "Moon Construir";
 const ANCHO: f64 = 1240.0;
-const ALTO: f64 = 330.0;
+const ALTO: f64 = 372.0;
+/// Lo que queda libre entre la tira y la orilla de la pantalla.
+const ORILLA: f64 = 14.0;
 
 fn archivo(nombre: &str) -> PathBuf {
     PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default())
@@ -48,7 +56,7 @@ pub fn abrir(app: &AppHandle) {
         let ancho = ANCHO.min(mide.width - 40.0);
         obra = obra.inner_size(ancho, ALTO).position(
             sitio.x + (mide.width - ancho) / 2.0,
-            sitio.y + mide.height - ALTO - 14.0,
+            sitio.y + mide.height - ALTO - ORILLA,
         );
     }
     match obra.build() {
@@ -82,6 +90,8 @@ pub async fn construir_abrir(app: AppHandle) {
 #[tauri::command]
 pub async fn construir_listo(app: AppHandle) -> Result<(), String> {
     let ventana = app.get_webview_window(VENTANA).ok_or("Construir ya se cerró")?;
+    // Lo que se eligió la vez pasada ya no cuenta.
+    let _ = fs::remove_file(archivo("luna_construir.json"));
     let marca = format!("{{\"pid\": {}}}", std::process::id());
     fs::write(archivo("en_obra.json"), marca).map_err(|error| error.to_string())?;
     let puesto = shell_link::send("desktop edit panel") == Some(1);
@@ -90,12 +100,118 @@ pub async fn construir_listo(app: AppHandle) -> Result<(), String> {
     if puesto { Ok(()) } else { Err("Moon no está abierto: ábrelo y vuelve a entrar a Construir.".into()) }
 }
 
-/// Qué pieza está elegida en el escritorio (la escribe el shell).
+/// Lo que se eligió en el escritorio (lo escribe el shell): la pieza (`foco`) o una de las barras (`zona`, con un
+/// número que sube en cada clic). `None`: todavía nada, o se está escribiendo.
 #[tauri::command]
-pub fn construir_foco() -> Option<usize> {
-    let texto = fs::read_to_string(archivo("luna_construir.json")).ok()?;
-    let dato: serde_json::Value = serde_json::from_str(&texto).ok()?;
-    usize::try_from(dato["foco"].as_u64()?).ok()
+pub fn construir_foco() -> Option<serde_json::Value> {
+    serde_json::from_str(&fs::read_to_string(archivo("luna_construir.json")).ok()?).ok()
+}
+
+/// La barra que se está cambiando: Moon la deja a la vista mientras tanto ("none" = ninguna).
+#[tauri::command]
+pub async fn construir_zona(zona: String) {
+    if matches!(zona.as_str(), "barra" | "cambiador" | "none") {
+        let _ = shell_link::send(&format!("desktop zone {zona}"));
+    }
+}
+
+/// Fotos de diseños o de letras, dibujadas por Moon tal como quedan en el escritorio (`app/estudio.rs` del shell). Cada una
+/// llega como imagen, o `None` si no se pudo.
+#[tauri::command]
+pub async fn construir_disenos(fotos: Vec<serde_json::Value>) -> Result<Vec<Option<String>>, String> {
+    static UNO_A_LA_VEZ: Mutex<()> = Mutex::new(());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _turno = UNO_A_LA_VEZ.lock().map_err(|error| error.to_string())?;
+        let id = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |t| t.as_millis() as u32);
+        let pedido = serde_json::json!({ "id": id, "fotos": fotos });
+        fs::write(archivo("disenos.json"), pedido.to_string()).map_err(|error| error.to_string())?;
+        if shell_link::send("desktop designs") != Some(1) {
+            return Err("Moon no contestó".to_string());
+        }
+        // El shell lo hace en su turno: se espera su respuesta, la que lleva este número.
+        let limite = Instant::now() + Duration::from_secs(6);
+        while Instant::now() < limite {
+            if let Ok(datos) = fs::read(archivo("disenos.bin"))
+                && datos.get(..4) == Some(&id.to_le_bytes()[..])
+            {
+                return leer_fotos(&datos).ok_or_else(|| "la respuesta de Moon llegó incompleta".to_string());
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        Err("Moon tardó demasiado en dibujar".to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn leer_fotos(datos: &[u8]) -> Option<Vec<Option<String>>> {
+    let numero = |en: usize| Some(u32::from_le_bytes(datos.get(en..en + 4)?.try_into().ok()?));
+    let mut en = 8;
+    let mut fotos = Vec::new();
+    for _ in 0..numero(4)? {
+        let (ancho, alto) = (numero(en)?, numero(en + 4)?);
+        en += 8;
+        let largo = (ancho as usize).checked_mul(alto as usize)?.checked_mul(4)?;
+        let bgra = datos.get(en..en.checked_add(largo)?)?;
+        en += largo;
+        fotos.push(if largo == 0 { None } else { imagen(ancho, alto, bgra) });
+    }
+    Some(fotos)
+}
+
+fn imagen(ancho: u32, alto: u32, bgra: &[u8]) -> Option<String> {
+    use base64::Engine;
+    let rgb: Vec<u8> = bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut bytes, ancho, alto);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        encoder.write_header().ok()?.write_image_data(&rgb).ok()?;
+    }
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lee_las_fotos_y_no_se_cae_si_vienen_a_medias() {
+        let mut datos = Vec::new();
+        for n in [7u32, 2, 2, 1] {
+            datos.extend(n.to_le_bytes());
+        }
+        datos.extend([0, 0, 255, 255, 255, 0, 0, 255]);
+        datos.extend([0; 8]);
+        let fotos = leer_fotos(&datos).expect("completa");
+        assert!(fotos[0].as_deref().is_some_and(|f| f.starts_with("data:image/png;base64,")));
+        assert_eq!(fotos[1], None);
+        assert!(leer_fotos(&datos[..20]).is_none());
+        assert!(leer_fotos(&[1, 2, 3]).is_none());
+    }
+}
+
+/// Lleva la tira arriba o abajo de la pantalla, para ver lo que tapaba.
+#[tauri::command]
+pub async fn construir_lugar(app: AppHandle, arriba: bool) -> Result<(), String> {
+    let ventana = app.get_webview_window(VENTANA).ok_or("Construir ya se cerró")?;
+    let hacer = || -> tauri::Result<()> {
+        let Some(monitor) = ventana.current_monitor()? else {
+            return Ok(());
+        };
+        let escala = monitor.scale_factor();
+        let area = monitor.work_area();
+        let sitio: LogicalPosition<f64> = area.position.to_logical(escala);
+        let pantalla: LogicalSize<f64> = area.size.to_logical(escala);
+        let mide: LogicalSize<f64> = ventana.outer_size()?.to_logical(escala);
+        let y = if arriba { sitio.y + ORILLA } else { sitio.y + pantalla.height - mide.height - ORILLA };
+        ventana.set_position(LogicalPosition::new(sitio.x + (pantalla.width - mide.width) / 2.0, y))
+    };
+    hacer().map_err(|error| error.to_string())
 }
 
 /// Elige una pieza en el escritorio (o ninguna).
@@ -109,9 +225,10 @@ pub async fn construir_elegir(pieza: Option<usize>) {
     let _ = shell_link::send(&format!("desktop select {cual}"));
 }
 
-/// Encoge la tira a su renglón de arriba, o la devuelve a su alto. La orilla de abajo no se mueve.
+/// Encoge la tira a su renglón de arriba, o la devuelve a su alto. Abajo de la pantalla no se mueve su orilla de abajo;
+/// arriba, la de arriba.
 #[tauri::command]
-pub async fn construir_alto(app: AppHandle, alto: Option<f64>) -> Result<(), String> {
+pub async fn construir_alto(app: AppHandle, alto: Option<f64>, arriba: Option<bool>) -> Result<(), String> {
     let ventana = app.get_webview_window(VENTANA).ok_or("Construir ya se cerró")?;
     let hacer = || -> tauri::Result<()> {
         let escala = ventana.scale_factor()?;
@@ -119,6 +236,9 @@ pub async fn construir_alto(app: AppHandle, alto: Option<f64>) -> Result<(), Str
         let sitio: LogicalPosition<f64> = ventana.outer_position()?.to_logical(escala);
         let alto = alto.unwrap_or(ALTO).clamp(44.0, 900.0);
         ventana.set_size(LogicalSize::new(mide.width, alto))?;
+        if arriba == Some(true) {
+            return Ok(());
+        }
         ventana.set_position(LogicalPosition::new(sitio.x, (sitio.y + mide.height - alto).max(0.0)))
     };
     hacer().map_err(|error| error.to_string())

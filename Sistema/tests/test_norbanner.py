@@ -350,3 +350,27 @@ def test_enrutamiento(nb, monkeypatch):
     assert p("pon los bordes de las ventanas en azul") == disenador.HERR_BORDES
     monkeypatch.setattr(norbanner, "instalado", lambda: False)  # sin Norbanner: como antes
     assert p("deja la barra de tareas oculta") == disenador.HERR_BARRA
+
+
+def test_un_solo_boton_en_la_barra(nb):
+    """2026-12-22, usuario: "estos dos botones deben ser uno solo". Lo fijado con los dos no los vuelve a separar."""
+    d = norbanner.leer()
+    d["bar"]["logo"] = "C:/usuario_redondo.png"
+    nb.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    norbanner.fijar(d, ["bar.entries"])
+    dos = norbanner.fijos()["ajustes"]["bar.entries"]
+    assert {"logo", "power"} <= {e["id"] for e in dos}
+    d["bar"]["entries"] = norbanner._juntas(d["bar"]["entries"])  # así lo guarda Moon
+    d["bar"]["userButton"] = {"picture": "power", "click": "menu", "shape": "soft"}
+    nb.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    assert [e["id"] for e in d["bar"]["entries"]].count("power") == 1 and "logo" not in [e["id"] for e in d["bar"]["entries"]]
+    assert norbanner.cambiados(d) == {}
+    e = norbanner.estado(d)
+    assert "usuario" in e["mostrar"] and "logo" not in e["mostrar"] and e["usuario_abre"] == "menu"
+    d2 = norbanner.con_general(d, {"mostrar": ["apps"], "usuario_abre": "sesion"})
+    assert [x["id"] for x in d2["bar"]["entries"] if x["enabled"]] == ["workspaces"]
+    assert d2["bar"]["userButton"] == {"picture": "power", "click": "session", "shape": "soft"}  # el diseño no se toca
+    solo_logo = [{"id": "logo", "enabled": True}, {"id": "clock", "enabled": True}, {"id": "power", "enabled": False}]
+    assert [e["id"] for e in norbanner._juntas(solo_logo)] == ["power", "clock"]
+    assert norbanner._validar_ajustes({"bar.userButton.shape": "square"}, d) is None
+    assert norbanner._validar_ajustes({"bar.userButton.shape": "triangulo"}, d)

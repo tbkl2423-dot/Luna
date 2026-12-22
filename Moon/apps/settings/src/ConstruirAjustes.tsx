@@ -65,8 +65,8 @@ export const GRUPOS_AJUSTES: Record<string, Tema[]> = {
 };
 
 export const EN_BARRA: Record<string, string> = {
-  logo: "Logo o tu foto", workspaces: "Escritorios", activeWindow: "Ventana activa", music: "Canción", tray: "Programas ocultos",
-  weather: "Clima", clock: "Reloj", statusIcons: "Red, sonido y batería", power: "Apagar",
+  workspaces: "Escritorios", activeWindow: "Ventana activa", music: "Canción", tray: "Programas ocultos",
+  weather: "Clima", clock: "Reloj", statusIcons: "Red, sonido y batería", power: "Tu botón",
 };
 
 /** Cada animación de Moon, junta (2026-12-21, usuario: "todo el escritorio debe ser modificable con detalle, cada animación"). Las de una pieza van en la pieza. */
@@ -83,13 +83,17 @@ export const RANGOS: Record<string, [number, number, number, string]> = {
   "appearance.neonExpand": [0, 3, 0.05, " ×"], "appearance.neonIntensity": [0.2, 2, 0.05, " ×"], "osd.hideDelay": [500, 8000, 100, " ms"],
   ...Object.fromEntries(["launcher", "dashboard", "windows", "desktops", "mixer", "osd", "tray", "session", "network", "battery", "keyboard", "folder", "lyrics", "update"].map((k) => [`appearance.paces.${k}`, [0, 5, 0.05, " ×"]])),
   "appearance.spacing.scale": [0.25, 3, 0.05, " ×"], "appearance.padding.scale": [0.25, 3, 0.05, " ×"], "appearance.font.size.scale": [0.5, 2, 0.05, " ×"],
-  "appearance.transparency.layers": [0, 1, 0.05, ""], "border.smoothing": [0, 80, 1, " px"], "services.maxVolume": [0.5, 1.5, 0.05, ""], "desktop.customIconSize": [16, 64, 1, " px"],
+  "appearance.transparency.layers": [0, 1, 0.05, ""], "border.smoothing": [0, 80, 1, " px"], "services.maxVolume": [0.1, 1, 0.05, ""], "desktop.customIconSize": [16, 64, 1, " px"],
 };
 
-const PROPIAS = new Set(["bar.entries", ...ANIMACIONES.flatMap((x) => x[1]), "bar.statusIcons", "dashboard.sections", "theme.variant", "theme.sourceColor",
+/** La barra de escritorios tiene su propia sección (ConstruirCambiador). */
+const CAMBIADOR = ["enabled", "side", "place", "always", "size", "opacity", "rounding", "color", "font"].map((k) => `desktop.switcherBar.${k}`);
+/** Y tu botón, la suya (ConstruirBoton). */
+const BOTON = ["bar.logo", ...["picture", "shape", "ring", "beat", "size", "color", "click", "hover"].map((k) => `bar.userButton.${k}`)];
+const PROPIAS = new Set(["bar.entries", ...BOTON, ...CAMBIADOR, "appearance.font.family.sans", ...ANIMACIONES.flatMap((x) => x[1]), "bar.statusIcons", "dashboard.sections", "theme.variant", "theme.sourceColor",
   ...Object.values(GRUPOS_AJUSTES).flat().flatMap((t) => t.opciones.flatMap((x) => Object.keys(x.pone)))]);
 /** Lo único que no se construye: datos internos de Moon, y su actualizador viejo (instalaría Norbanner encima). Las piezas van aparte. */
-const INTERNO = /^(version|launcher\.settingsSeen|general\.(autoUpdate|checkUpdates)|dashboard\.mascot|desktop\.(layoutKey|locked|liveWallpaper|widgets|layouts|themes|current|switcher|iconCells|iconCategories|fences)|bar\.(pins|folders))(\.|$)/;
+const INTERNO = /^(version|launcher\.settingsSeen|general\.(autoUpdate|checkUpdates)|dashboard\.mascot|desktop\.(layoutKey|locked|liveWallpaper|widgets|layouts|themes|current|switcher|switcherBar\.labels|iconCells|iconCategories|fences)|bar\.(pins|folders))(\.|$)/;
 
 /** Todos los ajustes de Moon, por ruta. Sale de la configuración real: un ajuste nuevo aparece solo. */
 export function leer(config: Config): Ajustes {
@@ -118,7 +122,7 @@ const NOMBRE: Record<string, string> = {
   "appearance.font.family.mono": "Letra de números y código", "appearance.font.family.material": "Letra de los iconos", "appearance.font.size.scale": "Tamaño de la letra",
   "appearance.neonSpeed": "Neón: velocidad", "appearance.neonWidth": "Neón: grosor", "appearance.neonHeight": "Neón: alcance", "appearance.neonExpand": "Neón: cuánto sigue la música", "appearance.neonIntensity": "Neón: brillo",
   "appearance.transparency.layers": "Opacidad de las tarjetas (0 a 1)", "border.smoothing": "Suavidad al salir los paneles", "general.language": "Idioma", "general.reserveSpace": "Ventanas dentro del marco",
-  "bar.logo": "Imagen del logo o tu foto", "bar.dragThreshold": "Cuánto jalar para abrir", "bar.workspaces.activeIndicator": "Marcar el escritorio actual", "bar.workspaces.maxWindowIcons": "Máximo de iconos por escritorio",
+  "bar.dragThreshold": "Cuánto jalar para abrir", "bar.workspaces.activeIndicator": "Marcar el escritorio actual", "bar.workspaces.maxWindowIcons": "Máximo de iconos por escritorio",
   "bar.clock.showIcon": "Icono junto al reloj", "bar.scrollActions.workspaces": "Rueda del mouse: cambia de escritorio", "bar.scrollActions.volume": "Rueda del mouse: volumen", "bar.scrollActions.brightness": "Rueda del mouse: brillo",
   "bar.popouts.activeWindow": "Globo de la ventana activa", "bar.popouts.tray": "Globo de programas ocultos", "bar.popouts.statusIcons": "Globo de red y sonido",
   "dashboard.enabled": "Usar el tablero", "dashboard.dragThreshold": "Cuánto jalar para abrir", "dashboard.resourceUpdateInterval": "Actualizar medidores cada (ms)", "dashboard.lyricsAnimation": "Cómo se mueve la letra",
@@ -171,9 +175,8 @@ export function Barra({ a, p, W, H }: { a: Ajustes; p: Palette; W: number; H: nu
   const dibujo = (id: string, l: number): ReactNode => {
     const m = G / 2, punto = (k: number, r: number, col: string) => <circle key={k} cx={vertical ? m : k} cy={vertical ? k : m} r={r} fill={col} />;
     if (id === "workspaces") return Array.from({ length: nEsc }, (_, i) => punto(25 + i * 40, i ? 9 : 14, i ? alto : c));
-    if (id === "logo") return punto(23, 18, c);
     if (id === "statusIcons") return [0, 1, 2].map((i) => punto(22 + i * 40, 8, on));
-    if (id === "power") return <circle cx={vertical ? m : 23} cy={vertical ? 23 : m} r={12} fill="none" stroke={on} strokeWidth={4} />;
+    if (id === "power") return <circle cx={vertical ? m : 23} cy={vertical ? 23 : m} r={15} fill={alto} stroke={c} strokeWidth={4} />;
     if (id === "weather") return <>{punto(20, 11, p.tertiary ?? c)}{punto(30, 8, on)}</>;
     if (id === "clock" && !vertical) return <text x={l / 2} y={m + 8} fontSize={22} fontWeight={700} textAnchor="middle" fill={on}>9:41</text>;
     if (id === "clock") return <><text x={m} y={36} fontSize={22} fontWeight={700} textAnchor="middle" fill={on}>09</text><text x={m} y={62} fontSize={22} fontWeight={700} textAnchor="middle" fill={c}>41</text></>;
@@ -193,13 +196,13 @@ const w = (kind: string, style: string, x: number, y: number, width: number, hei
 const lleva = (...ids: string[]) => [...ids, ...Object.keys(EN_BARRA).filter((k) => !ids.includes(k))].map((id, i) => ({ id, enabled: i < ids.length }));
 export const CASAS_LUNA: { id: string; nombre: string; dice: string; piezas: DeskWidget[]; a: Ajustes }[] = [
   { id: "muelle", nombre: "Muelle", dice: "Barra al centro abajo, reloj grande", piezas: [w("luna_reloj", "", 0.3125, 0.24, 720, 260, { background: "none" }), w("music", "pill", 0.40625, 0.54, 360, 84)],
-    a: { "bar.side": "bottom", "bar.centered": true, "bar.persistent": true, "bar.entries": lleva("logo", "workspaces", "music", "clock", "statusIcons"), "launcher.side": "bottom", "dashboard.side": "top", "border.thickness": 0, "appearance.transparency.enabled": true, "appearance.transparency.base": 0.6 } },
+    a: { "bar.side": "bottom", "bar.centered": true, "bar.persistent": true, "bar.entries": lleva("power", "workspaces", "music", "clock", "statusIcons"), "launcher.side": "bottom", "dashboard.side": "top", "border.thickness": 0, "appearance.transparency.enabled": true, "appearance.transparency.base": 0.6 } },
   { id: "clasico", nombre: "Clásico", dice: "Barra completa abajo, como Windows", piezas: [w("clock", "digital", 0.81, 0.06, 340, 160), w("calendar", "month", 0.841, 0.25, 280, 280)],
-    a: { "bar.side": "bottom", "bar.centered": false, "bar.persistent": true, "bar.entries": lleva("logo", "workspaces", "activeWindow", "spacer", "tray", "statusIcons", "clock"), "launcher.side": "bottom", "desktop.icons": true, "border.thickness": 0, "appearance.transparency.enabled": false } },
+    a: { "bar.side": "bottom", "bar.centered": false, "bar.persistent": true, "bar.entries": lleva("power", "workspaces", "activeWindow", "spacer", "tray", "statusIcons", "clock"), "launcher.side": "bottom", "desktop.icons": true, "border.thickness": 0, "appearance.transparency.enabled": false } },
   { id: "despejado", nombre: "Despejado", dice: "Nada a la vista; la barra se esconde", piezas: [],
     a: { "bar.side": "left", "bar.centered": true, "bar.persistent": false, "bar.showOnHover": true, "desktop.icons": false, "border.thickness": 0, "appearance.neonFrame": false } },
   { id: "concierto", nombre: "Concierto", dice: "Todo para la música, con luz de neón", piezas: [w("visualizer", "bars", 0.05, 0.72, 1728, 240, { background: "none", color: "tertiary" }), w("music", "record", 0.375, 0.1, 480, 200), w("lyrics", "beautiful", 0.302, 0.34, 760, 340, { background: "none" })],
     a: { "bar.side": "left", "bar.centered": true, "bar.persistent": false, "bar.showOnHover": true, "theme.mode": "dark", "theme.variant": "vibrant", "border.thickness": 2, "appearance.neonFrame": true } },
   { id: "diaClaro", nombre: "Día claro", dice: "Modo claro, calendario y notas", piezas: [w("clock", "stacked", 0.05, 0.08, 220, 300), w("calendar", "month", 0.05, 0.4, 280, 280), w("notes", "list", 0.215, 0.4, 260, 280, { background: "solid" }), w("system", "bars", 0.05, 0.7, 300, 180)],
-    a: { "theme.mode": "light", "theme.variant": "tonalSpot", "bar.side": "top", "bar.centered": false, "bar.persistent": true, "bar.entries": lleva("logo", "workspaces", "spacer", "clock", "spacer", "music", "statusIcons"), "launcher.side": "left", "border.thickness": 0, "appearance.transparency.enabled": false } },
+    a: { "theme.mode": "light", "theme.variant": "tonalSpot", "bar.side": "top", "bar.centered": false, "bar.persistent": true, "bar.entries": lleva("power", "workspaces", "spacer", "clock", "spacer", "music", "statusIcons"), "launcher.side": "left", "border.thickness": 0, "appearance.transparency.enabled": false } },
 ];

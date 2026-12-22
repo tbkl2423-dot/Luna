@@ -91,10 +91,16 @@ def test_cierre_aplica_lo_marcado(cfg, monkeypatch):
     monkeypatch.setattr("luna.herramientas.sistema.CARPETA", semana_uso.sensores.carpeta(cfg))
     preguntas, optimizado = [], []
     monkeypatch.setattr(pa, "preguntar", lambda av, p, defecto, **k: preguntas.append(p) or
-                        {"boton": "aplicar", "elegidos": {"optimizar": [0]}})
+                        {"boton": "aplicar", "elegidos": {"componentes": [0], "optimizar": [0]}})
+    from luna import herramientas, metricas
+    puestos = []
+    monkeypatch.setattr(pa, "requiere_ollama", lambda c: None)
+    monkeypatch.setattr(metricas, "de_la_semana", lambda c, usos, e: [({"herramienta": "red_pc", "args": {"dns": "google"}}, "Red: x"),
+                                                                      ({"herramienta": "grafica", "args": {}}, "Tarjeta de video: y")])
+    monkeypatch.setattr(herramientas, "ejecutar", lambda c, ctx, a, origen: puestos.append(a["herramienta"]) or "listo")
     monkeypatch.setattr(pa, "_optimizar", lambda c, av, e: optimizado.append(e["usos"]) or "optimizado")
     semana_uso.cerrar(cfg, esperar_juego=False)
-    assert optimizado == [["juegos", "oficina"]]
+    assert optimizado == [["juegos", "oficina"]] and puestos == ["red_pc"]  # solo lo marcado
     assert cfg["uso_equipo"]["usos"] == ["juegos", "oficina"] and cfg["test_semana"]["estado"] == "terminado"
     assert "Fortnite.exe".lower() in preguntas[0]["texto"]
 
@@ -138,3 +144,22 @@ def test_obs_ya_instalado_no_baja_nada(monkeypatch, tmp_path):
     monkeypatch.setattr(apps_luna, "obs_exe", lambda: tmp_path / "obs64.exe")
     monkeypatch.setattr(apps_luna, "bajar", lambda *a, **k: pytest.fail("no debe descargar"))
     assert apps_luna.obs() == "ya estaba"
+
+
+def test_al_instalar_solo_se_configura_windows(monkeypatch):
+    from luna import herramientas, limpieza, optimizar, perfiles, procesos
+    from luna.herramientas import optimizacion, sistema
+    pedidas = []
+    monkeypatch.setattr(perfiles, "aplicar", lambda *a, **k: "ok")
+    monkeypatch.setattr(pa, "requiere_ollama", lambda c: (_ for _ in ()).throw(RuntimeError("sin IA")))
+    monkeypatch.setattr(optimizar, "aplicar", lambda *a, **k: pedidas.append("windows") or "ok")
+    monkeypatch.setattr(optimizacion, "apps_instaladas", lambda c: [])
+    monkeypatch.setattr(procesos, "corriendo", lambda c: pytest.fail("los procesos de juegos esperan a la semana"))
+    monkeypatch.setattr(herramientas, "ejecutar", lambda c, ctx, a, origen: pedidas.append((a["herramienta"], a["args"])) or "ok")
+    monkeypatch.setattr(pa, "ps", lambda s: ("ok", None))
+    monkeypatch.setattr(pa, "como_admin", lambda s: ("ok", None))
+    monkeypatch.setattr(pa, "_temporales", lambda: "ok")
+    pa._optimizar({"windows": {"ajustes_juego": {"catalogo": {}}}}, None, {"usos": ["juegos"]}, solo_windows=True)
+    assert pedidas == ["windows", ("rendimiento_automatico", {"activo": False})]
+    import inspect
+    assert "solo_windows=True" in inspect.getsource(pa.correr)
