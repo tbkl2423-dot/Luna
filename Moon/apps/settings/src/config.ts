@@ -22,10 +22,14 @@ export interface DeskWidget {
   kind: string; style: string; color: string; background: string; screen: number;
   x: number; y: number; width: number; height: number;
   text: string; parts: string[]; font: string; tilt: number; tiltY?: number; drip?: string; note?: number;
+  /** Moon: its own fine settings, over the general ones. */
+  options?: Record<string, string>;
 }
 /** An arrangement of the desktop saved as a theme. */
 export interface DeskTheme {
   name: string; widgets: DeskWidget[]; arrange: "free" | "categories"; hoverEffect: HoverEffect;
+  /** Moon: what it is for, and what Luna sets while it is on (`ConstruirUsos.ts`). */
+  purpose?: string; settings?: Record<string, string>;
 }
 export interface Scale { scale: number }
 
@@ -130,6 +134,9 @@ export interface Config {
     liveWallpaper?: string;
     widgets?: DeskWidget[];
     themes?: DeskTheme[];
+    /** Moon: the theme that is on, and the ones the desktop switcher offers. */
+    current?: string;
+    switcher?: string[];
   };
 }
 

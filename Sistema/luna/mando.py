@@ -12,7 +12,8 @@ MANDOS = {
     "norbanner": ("barra y marco de Moon: lado, ocultar, qué muestra, menú, iconos, color, ciudad", "escritorio"),
     "escritorio": ("cambiar a un escritorio guardado (Música, Juego, Limpio, Home)", "escritorio"),
     "widgets_luna": ("poner o quitar widgets", "escritorio"),
-    "ordenar_escritorios": ("renombrar o vaciar escritorios", "escritorio"),
+    "ordenar_escritorios": ("renombrar, vaciar o decir para qué es un escritorio y qué luces, ventiladores y "
+                            "rendimiento lleva", "escritorio"),
     "fondo_video": ("video de fondo", "escritorio"),
     "tema": ("Windows oscuro o claro", "escritorio"),
     "luces": ("modo de las luces LED de la PC (no colores de la pantalla)", "escritorio"),

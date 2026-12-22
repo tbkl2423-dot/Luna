@@ -484,8 +484,23 @@ def fijar(d, nuevos=()):
     f.write_text(json.dumps(e, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+EN_OBRA = Path(os.environ.get("LOCALAPPDATA", "")) / "Norbanner" / "en_obra.json"
+
+
+def en_obra(ruta=None):
+    """¿El usuario tiene abierto Construir? (2026-12-21) Moon deja ahí el proceso; si se cerró de golpe, ya no cuenta."""
+    import psutil
+    try:
+        pid = int(json.loads((ruta or EN_OBRA).read_text(encoding="utf-8"))["pid"])
+        return "norbanner" in psutil.Process(pid).name().lower()
+    except (OSError, ValueError, KeyError, TypeError, psutil.Error):
+        return False
+
+
 def cambiados(d):
-    """{ajuste: valor fijo} de lo que ya no está como Luna lo dejó."""
+    """{ajuste: valor fijo} de lo que ya no está como Luna lo dejó. Mientras el usuario construye, nada."""
+    if en_obra():
+        return {}
     ahora, quiero = estado(d), fijos()
     salida = {k: v for k, v in quiero.items() if k != "ajustes" and k in ahora
               and (set(ahora[k]) != set(v) if k == "mostrar" else ahora[k] != v)}
@@ -749,6 +764,7 @@ def con_escritorio(d, nombre):
     t = _buscar_tema(d, nombre)
     desk = d["desktop"]
     desk["widgets"] = copy.deepcopy(t.get("widgets", []))
+    desk["current"] = t.get("name", "")
     desk["layouts"][desk.get("layoutKey") or "1920x1080"] = copy.deepcopy(desk["widgets"])
     desk["arrange"] = t.get("arrange", desk.get("arrange", "free"))
     desk["hoverEffect"] = t.get("hoverEffect", desk.get("hoverEffect", "lift"))
@@ -845,6 +861,7 @@ def foto_escritorio(d=None):
         "widgets": copy.deepcopy(desk.get("widgets") or []),
         "arrange": desk.get("arrange"),
         "hoverEffect": desk.get("hoverEffect"),
+        "current": desk.get("current") or "",
     }
 
 
@@ -857,6 +874,7 @@ def aplicar_foto(foto):
         desk["arrange"] = foto["arrange"]
     if foto.get("hoverEffect"):
         desk["hoverEffect"] = foto["hoverEffect"]
+    desk["current"] = foto.get("current") or ""
     clave = desk.get("layoutKey") or "1920x1080"
     desk.setdefault("layouts", {})[clave] = copy.deepcopy(desk["widgets"])
     aplicar_vivo(d)

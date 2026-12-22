@@ -528,13 +528,14 @@ pub fn fondo_de_panel(ui: &mut Ui, r: Rect) {
 pub fn draw(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect, index: usize, view: DeskView) {
     match widget.kind.as_str() {
         "luna_habitos" => habitos(ui, widget, r, index, view),
-        "luna_sistema" => sistema(ui, r),
+        "luna_sistema" => sistema(ui, widget, r),
         "luna_chat" => chat(ui, widget, r, index, view),
         "luna_apps" => apps(ui, r, index, view),
-        "luna_reloj" => reloj(ui, r),
+        "luna_reloj" => reloj(ui, widget, r),
+        "luna_escritorios" => crate::modules::window_list::luna_escritorios_tarjetas(ui, card.inset(8.0)),
         "luna_control" if widget.style == "luna_cajon" => {},
         "luna_control" if widget.style == "luna_lateral" => lateral(ui, r),
-        "luna_control" => control(ui, r),
+        "luna_control" => control(ui, widget, r),
         _ => {}
     }
     let _ = card;
@@ -558,43 +559,49 @@ pub fn con_vidrio(kind: &str) -> bool {
 /// la fecha chica arriba ("Thu 30 Apr") y la hora ENORME de vidrio, que deja ver el fondo]. La fecha en español con
 /// los grados; la hora con un relleno de vidrio (blanco translúcido que se desvanece hacia abajo), un filo claro y una
 /// sombra suave para que se lea sobre cualquier fondo. Clic en la fecha = el clima de Norbanner.
-fn reloj(ui: &mut Ui, r: Rect) {
+fn reloj(ui: &mut Ui, widget: &Widget, r: Rect) {
     let t = *ui.t;
     let pal = *ui.pal;
     let c = ui.state.clock;
     let doce = ui.config.services.use_twelve_hour_clock;
-    let hora = if doce {
-        format!("{}:{:02}", if c.hour % 12 == 0 { 12 } else { c.hour % 12 }, c.minute)
-    } else {
-        format!("{}:{:02}", c.hour, c.minute)
-    };
+    let hora = crate::modules::clocks::full_time(widget, &c, doce, false);
     const DIAS: [&str; 7] = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
     const MESES: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-    let mut fecha = format!(
-        "{} {} {}",
-        DIAS[(c.weekday % 7) as usize],
-        c.day,
-        MESES[(c.month.clamp(1, 12) - 1) as usize]
-    );
-    if let Some(report) = ui.state.weather.report.as_ref() {
-        let v = if ui.config.services.use_fahrenheit { report.temperature * 9.0 / 5.0 + 32.0 } else { report.temperature };
-        fecha.push_str(&format!("  ·  {v:.0}°"));
-    }
-    let blanco = Color::rgba(1.0, 1.0, 1.0, 1.0);
+    let fecha = if widget.option("fecha").is_empty() {
+        let mut partes = Vec::new();
+        if widget.shows("date") {
+            partes.push(format!(
+                "{} {} {}",
+                DIAS[(c.weekday % 7) as usize],
+                c.day,
+                MESES[(c.month.clamp(1, 12) - 1) as usize]
+            ));
+        }
+        if widget.shows("weather") {
+            partes.extend(crate::modules::clocks::degrees(ui));
+        }
+        partes.join("  ·  ")
+    } else {
+        crate::modules::clocks::date(ui, widget, "ddd d MMM").unwrap_or_default()
+    };
+    let blanco = norbanner_config::parse_hex(widget.option("texto")).map_or(Color::rgba(1.0, 1.0, 1.0, 1.0), Color::from_u32);
+    let letra = if widget.font.is_empty() { "Segoe UI Variable Display" } else { widget.font.as_str() };
     let alto_fecha = (r.h * 0.13).max(t.font.normal);
-    let caja_fecha = Rect::new(r.x, r.y, r.w, alto_fecha * 1.35);
+    let caja_fecha = Rect::new(r.x, r.y, r.w, if fecha.is_empty() { 0.0 } else { alto_fecha * 1.35 });
     let estilo_fecha = TextStyle::new(alto_fecha).weight(600.0).center();
     ui.p.text(&fecha, Rect::new(caja_fecha.x + 1.0, caja_fecha.y + 2.0, caja_fecha.w, caja_fecha.h), estilo_fecha,
               pal.shadow.with_alpha(0.35));
     ui.p.text(&fecha, caja_fecha, estilo_fecha, blanco.with_alpha(0.92));
-    ui.click(caja_fecha, Action::OpenWeather);
+    if !fecha.is_empty() {
+        ui.click(caja_fecha, Action::OpenWeather);
+    }
     // La hora: tan alta como quepa (el reloj del iPhone ocupa casi todo el ancho).
     let mut alto_hora = (r.h - caja_fecha.h) * 0.98;
-    let mut estilo = TextStyle::new(alto_hora).weight(600.0).center().face("Segoe UI Variable Display");
+    let mut estilo = TextStyle::new(alto_hora).weight(600.0).center().face(letra);
     let (ancho, _) = ui.p.measure(&hora, estilo);
     if ancho > r.w * 0.98 {
         alto_hora *= r.w * 0.98 / ancho;
-        estilo = TextStyle::new(alto_hora).weight(600.0).center().face("Segoe UI Variable Display");
+        estilo = TextStyle::new(alto_hora).weight(600.0).center().face(letra);
     }
     let caja = Rect::new(r.x, caja_fecha.bottom() - alto_hora * 0.12, r.w, alto_hora * 1.15);
     ui.p.text(&hora, Rect::new(caja.x, caja.y + 4.0, caja.w, caja.h), estilo, pal.shadow.with_alpha(0.18));
@@ -656,24 +663,27 @@ fn columna(ui: &mut Ui, r: Rect, valor: f32, color: Color, icono: char, al_icono
 
 /// Volumen y brillo en vertical, y los iconos del sistema (las apps de la bandeja) en una columna, sin la flechita
 /// (2026-12-16: "el volumen y brillo deben estar en vertical y los iconos deben estar igual en vertical").
-fn control(ui: &mut Ui, r: Rect) {
+fn control(ui: &mut Ui, widget: &Widget, r: Rect) {
     let t = *ui.t;
     let pal = *ui.pal;
     let ancho_col = 52.0;
     let iconos_w = 52.0;
     let espacio = ((r.w - ancho_col * 2.0 - iconos_w) / 2.0).max(6.0);
     // Volumen
-    let vol = Rect::new(r.x, r.y, ancho_col, r.h);
-    if let Some(v) = ui.state.volume {
+    let (con_vol, con_bri) = (widget.shows("volumen"), widget.shows("brillo"));
+    let vol = Rect::new(r.x, r.y, if con_vol { ancho_col } else { 0.0 }, r.h);
+    if let Some(v) = ui.state.volume.filter(|_| con_vol) {
         let icono = if v.muted || v.percent == 0 { icons::VOLUME_OFF } else { icons::VOLUME_UP };
         let valor = if v.muted { 0.0 } else { f32::from(v.percent) / 100.0 };
         columna(ui, vol, valor, pal.primary, icono, Action::ToggleMute, Action::VolumeStep(1), Action::VolumeStep(-1),
                 Action::VolumeStep(0));
     }
     // Brillo (por DDC/CI: no todos los monitores dejan cambiarlo desde Windows)
-    let bri = Rect::new(vol.right() + espacio, r.y, ancho_col, r.h);
+    let bri = Rect::new(vol.right() + if con_vol { espacio } else { 0.0 }, r.y, if con_bri { ancho_col } else { 0.0 }, r.h);
     let brillo = ui.state.brightness.iter().next().map(|(m, v)| (*m, *v));
-    if let Some((monitor, valor)) = brillo {
+    if !con_bri {
+        // Este panel no lleva brillo.
+    } else if let Some((monitor, valor)) = brillo {
         let icono = if valor < 0.34 { icons::BRIGHTNESS_LOW } else { icons::BRIGHTNESS_HIGH };
         columna(ui, bri, valor, pal.tertiary, icono, Action::BrightnessStep(monitor, 0),
                 Action::BrightnessStep(monitor, 1), Action::BrightnessStep(monitor, -1),
@@ -690,6 +700,9 @@ fn control(ui: &mut Ui, r: Rect) {
     // Los iconos del sistema en columnas, de arriba abajo. 2026-12-17, usuario: "el widget de los iconos del sistema
     // no salen todos": con una sola columna cabían 8 y había 10. Ahora usan todo el ancho que dejan volumen y brillo
     // y, si aun así no caben, se hacen más chicos (hasta 24 px). Clic derecho en uno = su menú (abrir, cerrar...).
+    if !widget.shows("iconos") {
+        return;
+    }
     let apps = ui.state.tray.clone();
     let hueco = 6.0;
     let izq = bri.right() + espacio.min(12.0);
@@ -1047,7 +1060,7 @@ fn avisar_ondas(paleta: &[Color; 4]) {
 fn liquido_marmol(ui: &mut Ui, widget: &Widget, r: Rect) {
     std::hint::black_box(LIQUIDO); // que la marca quede en el exe
     let _ = widget;
-    let sonido = ui.state.spectrum;
+    let sonido = crate::modules::motion::sound(ui.state.spectrum);
     let nivel = sonido.level.clamp(0.0, 1.0);
     let golpe = sonido.beat.clamp(0.0, 1.0);
     let negro = Color::rgba(0.0, 0.0, 0.0, 1.0);
@@ -1089,7 +1102,7 @@ fn liquido_marmol(ui: &mut Ui, widget: &Widget, r: Rect) {
         let dt = ahora.duration_since(m.antes).as_secs_f32().min(0.1);
         m.antes = ahora;
         // El flujo corre despacio en silencio y más rápido con la música (sin saltos: se acumula).
-        m.fase += dt * (0.05 + 0.30 * nivel + 0.25 * golpe) * impulso;
+        m.fase += dt * (0.05 + 0.30 * nivel + 0.25 * golpe) * impulso * crate::modules::motion::speed();
         let pedido = Pedido { paleta, fase: m.fase, torcer: 1.0 + 0.6 * nivel, golpe, visto: ahora };
         m.pedido = Some(pedido);
         match m.hecha.clone() {
@@ -1380,7 +1393,7 @@ fn habitos(ui: &mut Ui, widget: &Widget, r: Rect, index: usize, view: DeskView) 
 
 // ---------------------------------------------------------------- sistema
 
-fn sistema(ui: &mut Ui, r: Rect) {
+fn sistema(ui: &mut Ui, widget: &Widget, r: Rect) {
     let t = *ui.t;
     let pal = *ui.pal;
     let d = datos("luna_sistema.json");
@@ -1417,15 +1430,17 @@ fn sistema(ui: &mut Ui, r: Rect) {
             pal.tertiary.with_alpha(0.8),
         ));
     }
-    let discos = d["discos"].as_array().cloned().unwrap_or_default();
-    let fans = d["ventiladores"].as_array().cloned().unwrap_or_default();
+    tarjetas.retain(|(nombre, ..)| widget.shows(&nombre.to_lowercase()));
+    let lista = |k: &str| widget.shows(k).then(|| d[k].as_array().cloned()).flatten().unwrap_or_default();
+    let discos = lista("discos");
+    let fans = lista("ventiladores");
     let fila = t.font.smaller * 2.3;
     let alto_discos = if discos.is_empty() { 0.0 } else { fila * (discos.len() as f32 + 1.0) };
     let alto_fans = if fans.is_empty() { 0.0 } else { fila * 2.2 };
     let alto_graf = (r.bottom() - y - alto_discos - alto_fans - t.spacing.medium * 2.0).max(80.0);
     // Las gráficas, de dos en dos.
     let cols = 2;
-    let filas_g = tarjetas.len().div_ceil(cols);
+    let filas_g = tarjetas.len().div_ceil(cols).max(1);
     let tw = (r.w - t.spacing.medium) / cols as f32;
     let th = alto_graf / filas_g as f32;
     for (i, (nombre, s, valor, color)) in tarjetas.iter().enumerate() {
@@ -1441,7 +1456,7 @@ fn sistema(ui: &mut Ui, r: Rect) {
         texto_derecha(ui, valor, tx + tw, ty, cab, TextStyle::new(t.font.smaller), pal.on_surface_variant);
         grafica(ui, Rect::new(tx, ty + cab, tw, th - cab - t.spacing.small), s, *color);
     }
-    let mut yy = y + alto_graf + t.spacing.medium;
+    let mut yy = y + if tarjetas.is_empty() { 0.0 } else { alto_graf + t.spacing.medium };
     if !discos.is_empty() {
         let lee = num(&d["lee_mb"]);
         let escribe = num(&d["escribe_mb"]);
@@ -1804,6 +1819,13 @@ pub fn fijo(widget: &Widget) -> bool {
         || (widget.kind == "visualizer" && widget.style == "liquido")
         || (widget.kind == "luna_control" && matches!(widget.style.as_str(), "luna_lateral" | "luna_cajon"))
         || (widget.kind == "lyrics" && widget.style == "luna_genero")
+}
+
+/// Lo que ni construyendo se mueve: lo que cubre toda la pantalla o sale solo de la orilla.
+#[must_use]
+pub fn clavado(widget: &Widget) -> bool {
+    (widget.kind == "visualizer" && widget.style == "liquido")
+        || (widget.kind == "luna_control" && matches!(widget.style.as_str(), "luna_lateral" | "luna_cajon"))
 }
 
 /// Barra que se está arrastrando en el escritorio: (escritorio, barra). El escritorio de Norbanner no tenía barras
@@ -2828,7 +2850,7 @@ fn perfil_musical(ui: &Ui) -> PerfilMusical {
     let e = estado.as_mut().unwrap();
     let dt = ahora.saturating_duration_since(e.actualizada).as_secs_f32();
     if dt >= 0.008 {
-        let sonido = ui.state.spectrum;
+        let sonido = crate::modules::motion::sound(ui.state.spectrum);
         let mezcla = 1.0 - (-dt / 0.36).exp();
         let (masa, alta) = sonido.bands.iter().enumerate().fold((0.0, 0.0), |(m, a), (i, b)| {
             let b = b.clamp(0.0, 1.0);
@@ -2849,7 +2871,7 @@ fn perfil_musical(ui: &Ui) -> PerfilMusical {
         let velocidad = if e.periodo.coincidencias >= 3 { (0.55 / e.periodo.segundos).clamp(0.4, 1.9) }
             else { 0.7 };
         if tocando {
-            e.fase += dt.min(0.12) * velocidad;
+            e.fase += dt.min(0.12) * velocidad * crate::modules::motion::speed();
         } else {
             e.ultimo = None;
             e.periodo = PeriodoPulso::default();
@@ -2894,7 +2916,7 @@ fn escena_musical(ui: &mut Ui, r: Rect) {
             }
         }
         FormaEscena::Rayos => {
-            let bandas = ui.state.spectrum.bands;
+            let bandas = crate::modules::motion::sound(ui.state.spectrum).bands;
             for (i, banda) in bandas.iter().step_by(2).enumerate() {
                 let a = i as f32 * tau / 24.0 - fase * 0.065;
                 let origen = diametro * (0.62 + 0.10 * variacion);
@@ -3134,7 +3156,7 @@ fn letra_cinetica(
         return;
     }
     let azar = |k: u32| ((semilla.rotate_left(k * 7) % 1000) as f32) / 1000.0;
-    let golpe = ui.state.spectrum.beat.clamp(0.0, 1.0);
+    let golpe = crate::modules::motion::sound(ui.state.spectrum).beat.clamp(0.0, 1.0);
     let late = 1.0 + 0.06 * golpe;
     let entra = |k: usize| -> (f32, f32) {
         match edades.get(k).copied().flatten() {

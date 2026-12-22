@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
@@ -14,7 +15,6 @@ import { WallpaperGallery } from "./WallpaperGallery";
 import { DesktopThemes } from "./DesktopThemes";
 import { LunaPage } from "./LunaPage";
 import { ChatPage, EquipoPage } from "./MoonPages";
-import { ConstruirPage } from "./ConstruirPage";
 import { FONTS_CHANGED, GoogleFonts } from "./GoogleFonts";
 import moonLogo from "./assets/moon.png";
 
@@ -330,6 +330,7 @@ export function App() {
   }, [t]);
 
   const jumpTo = useCallback((next: Section, target?: string) => {
+    if (next === "construir") { void invoke("construir_abrir"); return; }
     setSearchOpen(false);
     setSearch("");
     setSearchIndex(0);
@@ -1073,7 +1074,7 @@ export function App() {
     luna: <LunaPage />,
     chat: <ChatPage />,
     equipo: <EquipoPage />,
-    construir: <ConstruirPage config={config} change={change} />,
+    construir: null, // it is a button: it opens Construir over the desktop itself
     about: <>
       <Card id="about">
         <div className="about">
@@ -1109,7 +1110,7 @@ export function App() {
         </div>
         {SECTIONS.map((id) => (
           <button key={id} type="button" className="nav-item" aria-current={section === id ? "page" : undefined}
-            onClick={() => { setSection(id); setSearchOpen(false); setSearch(""); setJump(null); }}>
+            onClick={() => { if (id === "construir") { void invoke("construir_abrir"); return; } setSection(id); setSearchOpen(false); setSearch(""); setJump(null); }}>
             <NavIcon section={id} />
             <span>{sectionLabel(t, id)}</span>
           </button>

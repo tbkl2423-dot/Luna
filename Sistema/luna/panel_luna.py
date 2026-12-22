@@ -152,6 +152,8 @@ def tick(cfg, lectura, avisar=print, ahora=None, *, al_cambiar_plan=None):
     perfil = perfil_norbanner()
     if perfil is None:
         return None
+    from . import escritorio_uso
+    propios = escritorio_uso.ajustes_puestos()[1]  # lo que el usuario le puso a este escritorio en Construir
     texto = None
     if est.get("visto") and perfil != est["visto"]:
         # Lo cambiaste tú (página Rendimiento del panel): ése es tu perfil base.
@@ -168,7 +170,7 @@ def tick(cfg, lectura, avisar=print, ahora=None, *, al_cambiar_plan=None):
         carga = max(lectura.get("cpu_pct") or 0, lectura.get("gpu_pct") or 0)
         _cargas.append(carga)
         _largas.append(carga)
-        quiere, motivo = decidir(lectura, est.get("perfil_base", "balanced"), _cargas)
+        quiere, motivo = decidir(lectura, propios.get("rendimiento") or est.get("perfil_base", "balanced"), _cargas)
         if quiere == perfil:
             _candidato.update(perfil=None, desde=0.0)
         elif _candidato["perfil"] != quiere:
@@ -207,7 +209,7 @@ def tick(cfg, lectura, avisar=print, ahora=None, *, al_cambiar_plan=None):
                 perfil = quiere
         est["plan"] = plan
     # Ventiladores: siempre según lo que haces (aunque el rendimiento automático esté apagado).
-    aviso = _ventiladores(est, lectura, perfil, modo_plan(cfg), ahora)
+    aviso = _ventiladores(est, lectura, perfil, modo_plan(cfg), ahora, propios.get("ventiladores"))
     if aviso:
         texto = f"{texto} {aviso}" if texto else aviso
     est["visto"] = perfil
@@ -226,7 +228,7 @@ def _fanctrl_corriendo():
     return r.returncode == 0 and b"fancontrol.exe" in r.stdout.lower()
 
 
-def _ventiladores(est, lectura, perfil, plan, ahora):
+def _ventiladores(est, lectura, perfil, plan, ahora, propio=None):
     """Ventiladores (2026-12-16, "la velocidad de los ventiladores que la determine luna"): Juego al instante con
     juego/stream o trabajo fuerte; Silencio con el Economizador; Normal el resto (30 s estable). Solo si FanControl
     corre y las tareas de Luna existen. Devuelve el aviso o None."""
@@ -235,6 +237,8 @@ def _ventiladores(est, lectura, perfil, plan, ahora):
     if not ventiladores.EXE.is_file() or est.get("ventiladores_fijo"):  # fijo: lo pediste tú (herramienta)
         return None
     quiere = ventiladores.decidir(lectura, perfil, plan)
+    if propio and not (lectura.get("juego") or lectura.get("stream")):  # todas las curvas suben si algo se calienta
+        quiere = propio
     if quiere == est.get("ventiladores") or quiere == est.get("ventiladores_falla"):
         _fan_candidato.update(perfil=None, desde=0.0)
         return None
@@ -365,8 +369,9 @@ def luces_panel(args):
     """Tarjeta Luces del panel (2026-12-16, "agrega la configuracion de luces en el panel de luna"). Son los botones y
     deslizadores del usuario: se aplican directo, sin IA.
       luces                      -> estado
-      luces modo vivo|pantalla|apagar|soltar
+      luces modo espejo|vivo|pantalla|apagar|soltar
       luces modo fijo #RRGGBB
+      luces modo efecto [cuál]
       luces ajustes {"silencio": 8, ...}"""
     from . import luces
     texto = ""
@@ -377,7 +382,13 @@ def luces_panel(args):
         elif modo == "fijo" and len(args) == 3:
             luces.guardar_ajustes({"color": args[2]})
             texto = luces.iniciar("fijo", args[2])
-        elif modo in ("vivo", "pantalla", "apagar"):
+        elif modo == "efecto":
+            if len(args) == 3:
+                luces.guardar_ajustes({"efecto": args[2]})
+            # Si ya corre, toma el efecto nuevo solo: reiniciarlo apagaría las luces unos segundos.
+            if not (luces.leer_estado().get("modo") == "efecto" and luces.corriendo()):
+                texto = luces.iniciar("efecto")
+        elif modo in ("espejo", "vivo", "pantalla", "apagar"):
             texto = luces.iniciar(modo)
         else:
             return {"tipo": "error", "texto": "Modo de luces desconocido."}
@@ -389,7 +400,8 @@ def luces_panel(args):
     est = luces.leer_estado()
     vivo = luces.corriendo()
     return {"tipo": "luces", "texto": texto, "modo": est.get("modo") if vivo else "ninguno",
-            "openrgb": luces.OPENRGB.is_file(), "ajustes": luces.leer_ajustes(), "rangos": luces.RANGOS}
+            "openrgb": luces.OPENRGB.is_file(), "ajustes": luces.leer_ajustes(), "rangos": luces.RANGOS,
+            "efectos": luces.luces_efectos.catalogo()}
 
 
 def _gpu_ventilador():

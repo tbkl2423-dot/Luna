@@ -1445,6 +1445,18 @@ impl<'a> Painter<'a> {
         self.apply();
     }
 
+    /// Moves, turns (degrees) and scales what is drawn next, around
+    /// `(cx, cy)`, until `pop_transform`.
+    pub fn push_motion(&mut self, dx: f32, dy: f32, degrees: f32, scale: f32, cx: f32, cy: f32) {
+        let next = Matrix3x2::translation(-cx, -cy)
+            * Matrix3x2::scale(scale, scale)
+            * Matrix3x2::rotation(degrees)
+            * Matrix3x2::translation(cx + dx, cy + dy)
+            * self.current();
+        self.transforms.push(next);
+        self.apply();
+    }
+
     /// Undoes the last `push_scale`.
     pub fn pop_transform(&mut self) {
         self.transforms.pop();

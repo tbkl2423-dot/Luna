@@ -116,6 +116,11 @@ def _letra_motion():
     return letra_motion
 
 
+def _efectos_luces():
+    from ..luces_efectos import EFECTOS
+    return EFECTOS
+
+
 def _luces_mod():
     from .. import luces  # tardío: solo cuando se usan las luces
     return luces
@@ -124,8 +129,8 @@ def _luces_mod():
 def _luces_valido(args):
     import re
     modo = args.get("modo")
-    if set(args) - {"modo", "color"} or modo not in ("pantalla", "vivo", "fijo", "apagar", "soltar"):
-        return "luces lleva modo = pantalla|vivo|fijo|apagar|soltar (y color = \"#RRGGBB\" con fijo)."
+    if set(args) - {"modo", "color"} or modo not in ("espejo", "pantalla", "vivo", "efecto", "fijo", "apagar", "soltar"):
+        return "luces lleva modo = espejo|pantalla|vivo|efecto|fijo|apagar|soltar (y color = \"#RRGGBB\" con fijo)."
     if modo == "fijo" and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(args.get("color", ""))):
         return "Con modo fijo, color debe ser como \"#00AAFF\"."
     if not _luces_mod().OPENRGB.is_file():
@@ -374,8 +379,9 @@ HERRAMIENTAS = {
         "revertir": "Regresa el fondo que había.",
     },
     "luces": {
-        "descripcion": ("Las luces LED de la PC (placa MSI y lo conectado a ella) con OpenRGB. modo = pantalla (cambian "
-                        "de color según lo que se ve en la pantalla, como ambilight) | vivo (RECOMENDADO: con música los colores del álbum que suena; sin música los de la pantalla en arcoíris, cada LED de un color distinto; el brillo pulsa con el sonido; en modo juego copian la pantalla, de izquierda a derecha) | fijo (un color, con color = "
+        "descripcion": ("Las luces LED de la PC (placa MSI y lo conectado a ella) con OpenRGB. modo = espejo (cada LED refleja SU "
+                        "parte de la pantalla, cada uno un color diferente, siempre lo que se está viendo) | pantalla (TODAS "
+                        "del mismo color, el que más se ve) | vivo (con música los colores del álbum que suena; sin música los de la pantalla en arcoíris, cada LED de un color distinto; el brillo pulsa con el sonido; en modo juego copian la pantalla, de izquierda a derecha) | efecto (la animación y los colores que diga ajustar_luces en efecto y paleta) | fijo (un color, con color = "
                         "\"#RRGGBB\") | apagar (las apaga) | soltar (Luna deja de manejarlas)."),
         "args": '{"modo": "pantalla"} o {"modo": "fijo", "color": "#00AAFF"}',
         "validar": lambda args, cfg, ctx: _luces_valido(args),
@@ -396,7 +402,7 @@ HERRAMIENTAS = {
     },
     "ajustar_luces": {
         "descripcion": ("Ajusta cómo se ven las luces del modo vivo, sin reiniciarlas (se nota en 1 segundo). "
-                        "cambios = {nombre: valor}, con UNO O VARIOS de estos 9 nombres:\n"
+                        "cambios = {nombre: valor}, con UNO O VARIOS de estos nombres:\n"
                         "    cada_led: 1 = cada LED del ventilador con un color DIFERENTE (6 colores, degradado más "
                         "uniforme); 0 = los LEDs a la misma altura comparten color (4 colores)\n"
                         "    brillo: brillo máximo de todas las luces, % (10-100)\n"
@@ -407,7 +413,13 @@ HERRAMIENTAS = {
                         "    silencio: brillo entre golpes con música, % (0-60)\n"
                         "    destello: blanco en los golpes de la música, % (0-80)\n"
                         "    transicion_s: segundos para pasar al color nuevo de la pantalla (0.5-10)\n"
-                        "    color: \"#RRGGBB\" del modo fijo"),
+                        "    color: \"#RRGGBB\" del modo fijo\n"
+                        "    Del modo efecto (hay que ponerlo con luces modo = efecto):\n"
+                        "    efecto: " + " | ".join(_efectos_luces()) + "\n"
+                        "    paleta: de 1 a 6 colores, [\"#RRGGBB\", ...]\n"
+                        "    al_reves: 1 = gira al otro lado; juntos: 1 = un solo efecto entre todos los ventiladores; "
+                        "con_musica: 1 = el brillo sigue el sonido (0 = no)\n"
+                        "    apagar_limpio: 1 = el escritorio Limpio apaga las luces (también en vivo)"),
         "args": '{"cambios": {"brillo": 100, "abajo": 100, "vuelta_s": 20}}',
         "validar": lambda args, cfg, ctx: _ajustar_luces_valido(args, ctx),
         "ejecutar": lambda cfg, ctx, cambios: _ajustar_luces(cambios),
@@ -478,10 +490,14 @@ HERRAMIENTAS = {
     "ordenar_escritorios": {
         "descripcion": ("Cambia el NOMBRE de escritorios guardados de Norbanner y/o los deja vacíos (sin widgets). "
                         "renombrar = {nombre actual: nombre nuevo} (todos a la vez); vaciar = nombres (los que "
-                        "quedan después de renombrar)."),
-        "args": '{"renombrar": {"Limpio": "Home"}, "vaciar": []}',
+                        "quedan después de renombrar). configurar = para qué es cada escritorio y qué pone Luna al entrar: "
+                        "{nombre: {uso: jugar | musica | diario | trabajo | peliculas | descanso, luces: espejo | vivo | efecto | "
+                        "pantalla | apagar, ventiladores: silencio | normal | juego, rendimiento: max | balanced | visual}}; "
+                        "solo el uso = con lo recomendado para ese uso; vacío = como siempre."),
+        "args": '{"renombrar": {"Limpio": "Home"}, "vaciar": []} o {"configurar": {"Home": {"uso": "trabajo"}}}',
         "validar": lambda args, cfg, ctx: widgets_luna.validar_nombres(args),
-        "ejecutar": lambda cfg, ctx, renombrar=None, vaciar=(): widgets_luna.ordenar(cfg, renombrar, vaciar),
+        "ejecutar": lambda cfg, ctx, renombrar=None, vaciar=(), configurar=None:
+            widgets_luna.ordenar(cfg, renombrar, vaciar, configurar),
         "deshacer": lambda cfg, prev: norbanner.deshacer(cfg, prev),
         "revertir": "Los escritorios vuelven a sus nombres y widgets de antes.",
     },

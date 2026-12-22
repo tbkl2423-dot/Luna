@@ -3,7 +3,8 @@
 // Escribes lo que quieres, Luna arma su plan (validado y revisado por su verificador) y tú decides Aplicar o Cancelar.
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Card, ColourInput, Row, Segmented, Slider } from "./controls";
+import { Card, Row, Segmented } from "./controls";
+import { PanelLuces } from "./LucesMoon";
 
 type Accion = { herramienta: string; args: Record<string, unknown>; descripcion: string; revertir: string };
 type Respuesta =
@@ -11,96 +12,9 @@ type Respuesta =
   | { tipo: "respuesta" | "aplicado" | "error"; texto: string };
 export type Estado = { perfil: string; plan: string; texto: string };
 
-// Tarjeta Luces (2026-12-16, "agrega la configuracion de luces en el panel de luna"): botones y deslizadores
-// directos, sin IA. Los deslizadores se guardan al soltarlos y el efecto los toma en un segundo.
-type ModoLuces = "vivo" | "pantalla" | "fijo" | "apagar" | "soltar" | "ninguno";
-type AjustesLuces = { silencio: number; destello: number; vuelta_s: number; brillo: number; color: string };
-type Luces = { tipo: "luces"; texto: string; modo: ModoLuces; openrgb: boolean; ajustes: AjustesLuces }
-  | { tipo: "error"; texto: string };
-const MODOS: readonly { value: ModoLuces; label: string }[] = [
-  { value: "vivo", label: "Vivo" },
-  { value: "pantalla", label: "Pantalla" },
-  { value: "fijo", label: "Color fijo" },
-  { value: "apagar", label: "Apagadas" },
-  { value: "ninguno", label: "Libres" },
-];
-
-const DESCRIPCION: Record<ModoLuces, string> = {
-  vivo: "Vivo: los colores de la pantalla giran por los ventiladores y el brillo sigue el sonido.",
-  pantalla: "Pantalla: un solo color, el de lo que ves.",
-  fijo: "Color fijo: el color de abajo.",
-  apagar: "Apagadas.",
-  soltar: "Libres: Luna no las maneja.",
-  ninguno: "Libres: Luna no las maneja.",
-};
-
+/** Las luces LED: los mismos controles que en Construir. */
 export function TarjetaLuces() {
-  const [luces, setLuces] = useState<Luces | null>(null);
-  const [ajustes, setAjustes] = useState<AjustesLuces | null>(null);
-  const [ocupada, setOcupada] = useState(false);
-
-  const pedir = (args: string[]) => {
-    setOcupada(true);
-    invoke<Luces>("luna_luces", { args })
-      .then((r) => { setLuces(r); if (r.tipo === "luces") setAjustes(r.ajustes); })
-      .catch((error) => setLuces({ tipo: "error", texto: String(error) }))
-      .finally(() => setOcupada(false));
-  };
-  useEffect(() => pedir([]), []);
-
-  // Guarda un ajuste un momento después de dejar de mover el deslizador.
-  const [pendiente, setPendiente] = useState<Partial<AjustesLuces> | null>(null);
-  useEffect(() => {
-    if (!pendiente) return;
-    const t = setTimeout(() => { pedir(["ajustes", JSON.stringify(pendiente)]); setPendiente(null); }, 350);
-    return () => clearTimeout(t);
-  }, [pendiente]);
-  const mover = (cambio: Partial<AjustesLuces>) => {
-    setAjustes((a) => (a ? { ...a, ...cambio } : a));
-    setPendiente((p) => ({ ...(p ?? {}), ...cambio }));
-  };
-
-  const modo = luces?.tipo === "luces" ? luces.modo : "ninguno";
-  const elegir = (m: ModoLuces) => {
-    if (m === "ninguno") pedir(["modo", "soltar"]);
-    else if (m === "fijo") pedir(["modo", "fijo", ajustes?.color ?? "#00AAFF"]);
-    else pedir(["modo", m]);
-  };
-
-  return (
-    <Card id="luna-luces" title="Luces" hint="Las luces LED de la PC (placa y tarjeta de video) con OpenRGB. Vivo: los colores de la pantalla giran por los ventiladores y el brillo sigue el sonido.">
-      {luces?.tipo === "error" ? (
-        <Row label="No se pudo" stacked><pre className="luna-salida luna-error">{luces.texto}</pre></Row>
-      ) : null}
-      <Row label="Modo" hint={ocupada ? "Luna está cambiando las luces…" : luces?.tipo === "luces" && luces.texto ? luces.texto : DESCRIPCION[modo]} stacked>
-        <Segmented label="Modo de las luces" value={modo} options={MODOS} onChange={elegir} />
-      </Row>
-      {ajustes ? (
-        <>
-          <Row label="Color fijo" hint="El color del modo Color fijo.">
-            <ColourInput label="Color fijo" value={ajustes.color}
-              onChange={(color) => { mover({ color }); if (modo === "fijo") pedir(["modo", "fijo", color]); }} />
-          </Row>
-          <Row label="Brillo en silencio" hint="Qué tanto brillan cuando no suena nada (modo Vivo).">
-            <Slider label="Brillo en silencio" min={0} max={60} value={ajustes.silencio} unit="%"
-              onChange={(silencio) => mover({ silencio })} />
-          </Row>
-          <Row label="Destello" hint="Qué tanto se acercan al blanco en los golpes fuertes del sonido.">
-            <Slider label="Destello" min={0} max={80} value={ajustes.destello} unit="%"
-              onChange={(destello) => mover({ destello })} />
-          </Row>
-          <Row label="Velocidad de la ola" hint="Segundos por vuelta de los colores (menos = más rápido).">
-            <Slider label="Velocidad de la ola" min={1} max={30} value={ajustes.vuelta_s} unit="s"
-              onChange={(vuelta_s) => mover({ vuelta_s })} />
-          </Row>
-          <Row label="Brillo máximo" hint="El tope de brillo de las luces.">
-            <Slider label="Brillo máximo" min={10} max={100} value={ajustes.brillo} unit="%"
-              onChange={(brillo) => mover({ brillo })} />
-          </Row>
-        </>
-      ) : null}
-    </Card>
-  );
+  return <Card id="luna-luces" title="Luces"><div className="construir en-tarjeta"><PanelLuces /></div></Card>;
 }
 
 // Tarjeta Ventiladores (2026-12-16, "agrega los ventiladores al panel de luna"): el perfil de FanControl que elige

@@ -15,6 +15,7 @@ pub mod lyric_fx;
 pub mod lyrics;
 pub mod luna_widgets;
 pub mod mixer;
+pub mod motion;
 pub mod neon;
 pub mod osd;
 pub mod overlay;
@@ -59,6 +60,9 @@ impl From<norbanner_config::Side> for Edge {
 pub struct Drawer {
     open: Anim,
     pub wanted: bool,
+    /// Moon: its own duration multiplier, and whether it springs open.
+    pub pace: f32,
+    pub bounce: bool,
 }
 
 impl Default for Drawer {
@@ -66,11 +70,21 @@ impl Default for Drawer {
         Self {
             open: Anim::new(0.0),
             wanted: false,
+            pace: 1.0,
+            bounce: true,
         }
     }
 }
 
 impl Drawer {
+    fn opening(&self) -> Curve {
+        if self.bounce {
+            Curve::ExpressiveDefaultSpatial
+        } else {
+            Curve::Emphasized
+        }
+    }
+
     /// Opens or closes. Opening uses the expressive spatial curve, which
     /// overshoots a little so the drawer seems to spring out of the frame.
     pub fn set(&mut self, open: bool, anim_scale: f32, now: Instant) {
@@ -78,9 +92,9 @@ impl Drawer {
             return;
         }
         self.wanted = open;
+        let anim_scale = anim_scale * self.pace;
         if open {
-            self.open
-                .set(1.0, Curve::ExpressiveDefaultSpatial, anim_scale, now);
+            self.open.set(1.0, self.opening(), anim_scale, now);
         } else {
             self.open.set(0.0, Curve::Emphasized, anim_scale * 0.8, now);
         }
@@ -97,7 +111,7 @@ impl Drawer {
         if self.wanted && self.open.value(now) < progress {
             self.open.snap(progress);
             self.open
-                .set(1.0, Curve::ExpressiveDefaultSpatial, anim_scale, now);
+                .set(1.0, self.opening(), anim_scale * self.pace, now);
         }
     }
 

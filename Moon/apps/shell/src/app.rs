@@ -362,7 +362,8 @@ pub fn is_known_command(command: &str) -> bool {
             | ["scheme", "variant" | "mode", _]
             | ["mpris", "playPause" | "next" | "previous"]
             | ["lyrics", "toggle"]
-            | ["desktop", "edit", "on" | "off"]
+            | ["desktop", "edit", "on" | "off" | "panel"]
+            | ["desktop", "select", _]
             | ["workspace", _]
             | ["osd", "show" | "mixer"]
             | [
@@ -963,6 +964,10 @@ pub struct App {
     desks: Vec<crate::desktop::DesktopLayer>,
     /// The desktop is being edited.
     desk_editing: bool,
+    /// Moon: Construir is open (its strip draws the tools), and the widget it
+    /// was last told is chosen.
+    desk_catalogue: bool,
+    desk_told: Option<Option<usize>>,
     /// How far each box is scrolled, by category key (not saved).
     fence_scroll: std::collections::BTreeMap<String, f32>,
     /// The notes widget being written in.
@@ -1190,6 +1195,8 @@ impl App {
             screens: Vec::new(),
             desks: Vec::new(),
             desk_editing: false,
+            desk_catalogue: false,
+            desk_told: None,
             fence_scroll: std::collections::BTreeMap::new(),
             desk_note: None,
             desk_focus: None,
@@ -1719,6 +1726,9 @@ impl App {
             } else {
                 self.screens
                     .push(Screen::new(&self.gpu, monitor, rect, scale)?);
+                if let Some(screen) = self.screens.last_mut() {
+                    screen.set_paces(&self.config.appearance);
+                }
             }
         }
         // Which edges another monitor continues past.
@@ -2116,13 +2126,14 @@ impl App {
 
     /// Parche Luna: el panel de arriba elige Juegos (0) o Música (1).
     fn luna_poner_escritorio(&mut self, n: usize) {
-        const ELEGIBLES: [&str; 2] = ["Juego", "Música"];
-        let Some(nombre) = ELEGIBLES.get(n).copied() else { return };
+        let elegibles = crate::modules::window_list::luna_elegibles(&self.config);
+        let Some((nombre, _)) = elegibles.get(n).cloned() else { return };
         let Some(tema) = self.config.desktop.themes.iter().find(|tema| tema.name == nombre).cloned() else {
             return;
         };
         self.save_config(|c| {
             c.desktop.widgets = tema.widgets.clone();
+            c.desktop.current = tema.name.clone();
             c.desktop.arrange = tema.arrange.clone();
             c.desktop.hover_effect = tema.hover_effect.clone();
             if !c.desktop.layout_key.is_empty() {
@@ -2174,6 +2185,9 @@ impl App {
             .and_then(|m| m.modified())
             .ok();
         self.tokens = Tokens::new(&self.config);
+        for screen in &mut self.screens {
+            screen.set_paces(&self.config.appearance);
+        }
         strings::set_language(self.config.general.language);
         paint::with_cache(|cache| {
             cache.sans = self.config.appearance.font.family.sans.clone();
@@ -2217,6 +2231,7 @@ impl App {
             saved.appearance.neon_frame = config.appearance.neon_frame;
             // The desktop is the shell's to keep (widgets, icon places).
             saved.desktop.widgets.clone_from(&config.desktop.widgets);
+            saved.desktop.current.clone_from(&config.desktop.current);
             saved.desktop.icons = config.desktop.icons;
             saved.desktop.arrange.clone_from(&config.desktop.arrange);
             saved.desktop.hover_effect.clone_from(&config.desktop.hover_effect);
@@ -2250,6 +2265,7 @@ impl App {
         }) {
             Ok(saved) => {
                 self.config.desktop.widgets = saved.desktop.widgets;
+                self.config.desktop.current = saved.desktop.current;
                 self.config.desktop.icons = saved.desktop.icons;
                 self.config.desktop.arrange = saved.desktop.arrange;
                 self.config.desktop.hover_effect = saved.desktop.hover_effect;
@@ -3663,7 +3679,7 @@ impl App {
             .entries
             .iter()
             .any(|e| e.enabled && e.id == "weather")
-            || self.config.desktop.widgets.iter().any(|w| w.kind == "luna_reloj")
+            || self.config.desktop.widgets.iter().any(|w| w.shows("weather"))
     }
 
     /// Settings found a newer version (and the user installs by hand): it
@@ -4782,7 +4798,14 @@ impl App {
             ["mpris", "previous"] => self.perform(Action::Media(Control::Previous)),
             ["lyrics", "toggle"] => self.perform(Action::ToggleLyrics),
             ["desktop", "edit", on] => {
-                self.perform(Action::Desk(crate::actions::Desk::Edit(*on != "off")))
+                self.desk_catalogue = *on == "panel";
+                self.perform(Action::Desk(crate::actions::Desk::Edit(*on != "off")));
+            }
+            ["desktop", "select", n] => {
+                // Not checked: the widget may be in the file but not read yet.
+                self.desk_focus = n.parse().ok();
+                self.desk_told = Some(self.desk_focus);
+                self.mark_desks_dirty();
             }
             ["workspace", n] => {
                 if let Ok(n) = n.parse::<usize>() {
@@ -5873,7 +5896,7 @@ impl App {
                 .desktop
                 .widgets
                 .iter()
-                .any(|w| w.kind == "visualizer");
+                .any(|w| w.kind == "visualizer" || w.option("mueve") == "latir");
         if playing {
             self.spectrum_hasta = Some(Instant::now() + std::time::Duration::from_secs(4));
         }

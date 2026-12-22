@@ -140,6 +140,9 @@ pub struct DeskView {
     pub screen: u32,
     /// The caret blinks: shown this frame.
     pub caret: bool,
+    /// Moon's Construir is open: its strip replaces the toolbar and the
+    /// inspector.
+    pub catalogue: bool,
     /// The widget the editor's inspector shows.
     pub focus: Option<usize>,
 }
@@ -384,29 +387,54 @@ pub fn draw(
         let r = rect_of(widget, bounds, safe);
         placed.push((i, r));
         // Each widget in the palette that reads over what is behind it.
-        let palette = palette_for(ui, widget, bounds, r, extras.palettes);
+        let palette = own_palette(
+            widget,
+            palette_for(ui, widget, bounds, r, extras.palettes),
+        );
+        let tokens = own_tokens(widget, ui.t);
+        let config = own_config(widget, ui.config);
         let mut w_ui = Ui {
             p: &mut *ui.p,
             pal: &palette,
-            t: ui.t,
-            config: ui.config,
+            t: &tokens,
+            config: config.as_ref().unwrap_or(ui.config),
             state: ui.state,
             hits: &mut *ui.hits,
             pointer: ui.pointer,
             pressed: ui.pressed,
-            now: ui.now,
+            now: motion::own_now(widget, ui.now),
             layer: ui.layer,
         };
+        motion::enter_widget(widget);
+        let moved = motion::of(widget, i, ui.now, w_ui.state.spectrum.beat);
+        w_ui.p.push_motion(moved.dx, moved.dy, moved.turn, moved.scale, r.center().0, r.center().1);
         // Turned in depth, while editing too: what is seen is what it is.
         let tilt = w_ui.p.begin_tilt(r, widget.tilt, widget.tilt_y);
         // Paper notes are their own card.
         let paper = (widget.kind == "notes" && matches!(widget.style.as_str(), "list" | "sticky"))
             // The drip card is its own melting shape.
             || (widget.kind == "music" && widget.style == "drip");
+        let opacity = w_ui.p.opacity;
+        let share = |key: &str| widget.number(key).map_or(1.0, |v| (v / 100.0).clamp(0.0, 1.0));
+        let whole = opacity * share("opacidad") * moved.opacity;
+        w_ui.p.opacity = whole * share("fondo");
         if widget.background == "glass" && crate::modules::luna_widgets::con_vidrio(&widget.kind) {
             crate::modules::luna_widgets::fondo_de_panel(&mut w_ui, r);
         } else if !paper {
             card(&mut w_ui, widget, r, bounds);
+        }
+        w_ui.p.opacity = whole;
+        // Only what nobody clicks: a scaled button would be hit elsewhere.
+        let scale = matches!(
+            widget.kind.as_str(),
+            "clock" | "luna_reloj" | "calendar" | "system" | "lyrics" | "visualizer"
+        )
+        .then(|| widget.number("contenido"))
+        .flatten()
+        .map(|v| (v / 100.0).clamp(0.4, 2.0));
+        if let Some(scale) = scale {
+            let (cx, cy) = r.center();
+            w_ui.p.push_scale(scale, cx, cy);
         }
         let inner = r.inset(w_ui.t.padding.large);
         match widget.kind.as_str() {
@@ -442,7 +470,13 @@ pub fn draw(
             }
             _ => {}
         }
+        if scale.is_some() {
+            w_ui.p.pop_transform();
+        }
+        w_ui.p.opacity = opacity;
         w_ui.p.end_tilt(tilt);
+        w_ui.p.pop_transform();
+        motion::leave_widget();
         if view.editing {
             ui.hits
                 .retain(|h| !matches!(&h.kind, crate::ui::HitKind::Click(Action::OpenPlayer)));
@@ -452,8 +486,11 @@ pub fn draw(
         }
     }
     if view.editing {
-        toolbar(ui, bounds, safe, view.screen);
-        if let Some(focus) = view.focus
+        if !view.catalogue {
+            toolbar(ui, bounds, safe, view.screen);
+        }
+        if !view.catalogue
+            && let Some(focus) = view.focus
             && let Some(widget) = widgets.get(focus).filter(|w| w.screen == view.screen)
         {
             inspector(
@@ -623,9 +660,7 @@ fn draw_fence(ui: &mut Ui, fence: &Fence, bounds: Rect, palettes: (Palette, Pale
 /// the cells they will take lit in the accent.
 /// Seconds since the shell started, for animations that run on their own.
 fn anim_time(now: Instant) -> f32 {
-    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-    now.duration_since(*START.get_or_init(Instant::now))
-        .as_secs_f32()
+    now.duration_since(motion::start()).as_secs_f32()
 }
 
 fn drop_places(ui: &mut Ui, slots: &[Rect], targets: &[Rect], fade: f32) {
@@ -949,6 +984,8 @@ fn liquid_glass(ui: &mut Ui, r: Rect, radius: f32, bounds: Rect) {
     );
 }
 
+use crate::modules::motion;
+
 // ---- clock ---------------------------------------------------------------
 
 fn clock(ui: &mut Ui, widget: &Widget, r: Rect) {
@@ -1014,10 +1051,10 @@ fn clock(ui: &mut Ui, widget: &Widget, r: Rect) {
                 style,
                 p.on_surface,
             );
-            if widget.shows("date") {
+            if let Some(date) = crate::modules::clocks::date(ui, widget, "dddd d") {
                 // In the hour's gradient, like the time.
                 ui.p.text_gradient(
-                    &capitalize(&format_date(c.year, c.month, c.day, "dddd d")),
+                    &date,
                     Rect::new(r.x, top + line * 2.0, r.w, line * 0.3),
                     TextStyle::new(line * 0.2).weight(700.0).center(),
                     main,
@@ -1027,14 +1064,11 @@ fn clock(ui: &mut Ui, widget: &Widget, r: Rect) {
         }
         _ => {
             let seconds = widget.shows("seconds");
-            let size = (r.h * 0.55).min(r.w / if seconds { 4.6 } else { 3.2 });
-            let time = if seconds {
-                format!("{}:{:02}:{:02}", c.hour_text(twelve), c.minute, c.second)
-            } else {
-                format!("{}:{:02}", c.hour_text(twelve), c.minute)
-            };
-            let date = format_date(c.year, c.month, c.day, "dddd, d MMMM");
-            let date_h = if widget.shows("date") {
+            let time = crate::modules::clocks::full_time(widget, &c, twelve, true);
+            let room = if seconds { 4.6 } else { 3.2 } + if time.ends_with('M') { 1.7 } else { 0.0 };
+            let size = (r.h * 0.55).min(r.w / room);
+            let date = crate::modules::clocks::date(ui, widget, "dddd, d MMMM");
+            let date_h = if date.is_some() {
                 size * 0.32
             } else {
                 0.0
@@ -1050,10 +1084,10 @@ fn clock(ui: &mut Ui, widget: &Widget, r: Rect) {
                 main,
                 p.secondary,
             );
-            if date_h > 0.0 {
+            if let Some(date) = date {
                 // In the time's gradient.
                 ui.p.text_gradient(
-                    &capitalize(&date),
+                    &date,
                     Rect::new(r.x, top + size * 1.15, r.w, date_h * 1.4),
                     TextStyle::new(date_h).weight(650.0).center(),
                     main,
@@ -1243,7 +1277,7 @@ fn music_vinyl(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect) {
     let radius = side * 0.48;
     let (dcx, dcy) = (cover.x + side * 0.62, cover.y + side / 2.0);
     let (position, _) = position_of(track);
-    let turn = position * 40.0;
+    let turn = position * 40.0 * motion::speed();
     ui.p.circle(dcx, dcy, radius, Color::rgba(0.06, 0.06, 0.07, 1.0));
     for k in 1..7 {
         let g = radius * (0.42 + k as f32 * 0.085);
@@ -1644,7 +1678,7 @@ fn spectrum_bars(
     let (bar, gap) = (3.0_f32, 3.5_f32);
     let count = ((r.w + gap) / (bar + gap)).floor().max(1.0) as usize;
     let cy = r.y + r.h / 2.0;
-    let time = anim_time(Instant::now());
+    let time = anim_time(ui.now);
     for i in 0..count {
         let mut h = seed.wrapping_add((i as u32).wrapping_mul(2_654_435_761));
         h ^= h >> 15;
@@ -1753,7 +1787,7 @@ fn music_record(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect) {
     let radius = d / 2.0;
     let (dcx, dcy) = (r.x + radius, r.y + r.h / 2.0);
     let (position, _) = position_of(track);
-    let turn = position * 40.0;
+    let turn = position * 40.0 * motion::speed();
     let white = |a: f32| Color::rgba(1.0, 1.0, 1.0, a);
     ui.p.glow(
         Rect::new(dcx - radius, dcy - radius, d, d),
@@ -3060,7 +3094,11 @@ fn month(ui: &mut Ui, widget: &Widget, r: Rect) {
         TextStyle::new(header * 0.5).weight(600.0),
         main,
     );
-    let first = state::first_weekday();
+    let first = match widget.option("semana") {
+        "domingo" => 0,
+        "lunes" => 1,
+        _ => state::first_weekday(),
+    };
     let cell = r.w / 7.0;
     let mut y = r.y + header;
     let names_h = header * 0.75;
@@ -3509,7 +3547,7 @@ fn band_at(bands: &[f32], u: f32) -> f32 {
 /// a wave, a ring, liquid, a few pills or a pulse. In the cover's colour
 /// unless the user picked another; it breathes quietly in silence.
 fn visualizer(ui: &mut Ui, widget: &Widget, r: Rect) {
-    let sound = ui.state.spectrum;
+    let sound = motion::sound(ui.state.spectrum);
     let clock = anim_time(ui.now);
     let (picked, _, _) = accent(ui, widget);
     let main = if widget.color == "primary" {
@@ -3687,7 +3725,7 @@ fn system(ui: &mut Ui, widget: &Widget, r: Rect) {
     let (main, _, _) = accent(ui, widget);
     let usage = ui.state.usage;
     let s = text();
-    let meters = [
+    let mut meters = vec![
         (s.cpu.to_string(), usage.cpu, String::new(), main),
         (
             s.memory.to_string(),
@@ -3702,8 +3740,11 @@ fn system(ui: &mut Ui, widget: &Widget, r: Rect) {
             p.tertiary,
         ),
     ];
+    let mut shown = ["cpu", "memory", "disk"].map(|part| widget.shows(part)).into_iter();
+    meters.retain(|_| shown.next().unwrap_or(true));
+    let count = meters.len().max(1) as f32;
     if widget.style == "bars" {
-        let row = r.h / 3.0;
+        let row = r.h / count;
         for (i, (label, value, detail, colour)) in meters.into_iter().enumerate() {
             let y = r.y + row * i as f32;
             let label_h = t.font.normal * 1.5;
@@ -3735,7 +3776,7 @@ fn system(ui: &mut Ui, widget: &Widget, r: Rect) {
         }
         return;
     }
-    let column = r.w / 3.0;
+    let column = r.w / count;
     let ring = (column * 0.38).min(r.h * 0.32);
     let width = (ring * 0.18).max(4.0);
     for (i, (label, value, _, colour)) in meters.into_iter().enumerate() {
@@ -3961,6 +4002,60 @@ fn palette_for(
         Some(_) => light_p,
         None => theme,
     }
+}
+
+/// Moon: the palette with the colours the user gave this widget.
+fn own_palette(widget: &Widget, mut palette: Palette) -> Palette {
+    let own = |key: &str| norbanner_config::parse_hex(widget.option(key)).map(Color::from_u32);
+    if let Some(text) = own("texto") {
+        palette.on_surface = text;
+        palette.on_surface_variant = text.with_alpha(0.8);
+    }
+    if let Some(second) = own("color2") {
+        palette.secondary = second;
+        palette.tertiary = second;
+    }
+    // Moon's own widgets take the accent straight from the palette.
+    if widget.kind.starts_with("luna_") {
+        match widget.color.as_str() {
+            "secondary" => palette.primary = palette.secondary,
+            "tertiary" => palette.primary = palette.tertiary,
+            hex => {
+                if let Some(rgb) = norbanner_config::parse_hex(hex) {
+                    palette.primary = Color::from_u32(rgb);
+                }
+            }
+        }
+    }
+    palette
+}
+
+fn own_tokens(widget: &Widget, tokens: &crate::tokens::Tokens) -> crate::tokens::Tokens {
+    let mut tokens = *tokens;
+    if let Some(radius) = widget.number("esquinas") {
+        tokens.rounding.extra_large = radius.clamp(0.0, 120.0);
+    }
+    tokens
+}
+
+/// The configuration with this widget's hours and degrees, when it has its
+/// own.
+fn own_config(widget: &Widget, config: &Config) -> Option<Config> {
+    let (hours, degrees) = (widget.option("hora"), widget.option("grados"));
+    if hours.is_empty() && degrees.is_empty() {
+        return None;
+    }
+    let mut services = config.services.clone();
+    if !hours.is_empty() {
+        services.use_twelve_hour_clock = hours == "12";
+    }
+    if !degrees.is_empty() {
+        services.use_fahrenheit = degrees == "f";
+    }
+    Some(Config {
+        services,
+        ..config.clone()
+    })
 }
 
 /// A rounded chip: filled when chosen; `face` draws its label in that

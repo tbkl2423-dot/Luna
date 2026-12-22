@@ -407,7 +407,8 @@ impl App {
             .is_some_and(crate::live_wallpaper::Live::moving);
         let luna = self.config.desktop.widgets.iter().any(|w| crate::modules::luna_widgets::vivo(&w.kind))
             && crate::modules::luna_widgets::animando();
-        music || fading || dragging || draining || flipping || live || luna
+        let own = crate::modules::motion::moving(&self.config.desktop.widgets, playing);
+        music || fading || dragging || draining || flipping || live || luna || own
     }
 
     /// Starts, changes or stops the animated wallpaper to match the
@@ -760,6 +761,7 @@ impl App {
             screen: 0,
             caret: true,
             focus: self.desk_focus,
+            catalogue: self.desk_catalogue,
         };
         let numbers: Vec<u32> = (0..self.desks.len()).map(|i| self.desk_number(i)).collect();
         let palette = self.theme.palette;
@@ -910,6 +912,7 @@ impl App {
         if self.desks.is_empty() {
             return;
         }
+        self.tell_focus();
         let mut point = POINT::default();
         // SAFETY: Out-pointer is a valid local.
         if unsafe { GetCursorPos(&mut point) }.is_err() {
@@ -980,6 +983,44 @@ impl App {
     }
 
     fn desk_action_at(&self, i: usize, x: f32, y: f32) -> Option<Action> {
+        let action = self.desk_hit(i, x, y);
+        // Editing, a press takes the widget; its own buttons do nothing.
+        action.filter(|a| !self.desk_editing || matches!(a, Action::Desk(_)))
+    }
+
+    /// Tells Construir which widget is chosen.
+    fn tell_focus(&mut self) {
+        if !self.desk_catalogue {
+            return;
+        }
+        // Construir went away without ending (closed by force): the
+        // toolbar comes back, with its own way out.
+        // SAFETY: Only looks for a window by its title.
+        let gone = unsafe {
+            windows::Win32::UI::WindowsAndMessaging::FindWindowW(
+                None,
+                windows::core::w!("Moon Construir"),
+            )
+        }
+        .is_err();
+        if gone {
+            self.desk_catalogue = false;
+            self.mark_desks_dirty();
+            return;
+        }
+        if self.desk_told == Some(self.desk_focus) {
+            return;
+        }
+        self.desk_told = Some(self.desk_focus);
+        let Some(base) = std::env::var_os("LOCALAPPDATA") else {
+            return;
+        };
+        let focus = self.desk_focus.map_or_else(|| "null".to_string(), |n| n.to_string());
+        let path = std::path::Path::new(&base).join("Norbanner").join("luna_construir.json");
+        let _ = std::fs::write(path, format!("{{\"foco\":{focus}}}"));
+    }
+
+    fn desk_hit(&self, i: usize, x: f32, y: f32) -> Option<Action> {
         self.desks[i]
             .hits
             .iter()
@@ -1065,7 +1106,13 @@ impl App {
             .desktop
             .widgets
             .get(drag.widget)
-            .is_some_and(crate::modules::luna_widgets::fijo)
+            .is_some_and(|w| {
+                if self.desk_editing {
+                    crate::modules::luna_widgets::clavado(w)
+                } else {
+                    crate::modules::luna_widgets::fijo(w)
+                }
+            })
         {
             return;
         }
@@ -1120,7 +1167,7 @@ impl App {
             .hits
             .iter()
             .rev()
-            .find(|h| h.rect.contains(lx, ly))
+            .find(|h| !self.desk_editing && h.rect.contains(lx, ly))
             .and_then(|h| match &h.kind {
                 HitKind::HSlider(s) => Some(crate::screen::Drag { rect: h.rect, slider: *s, horizontal: true }),
                 HitKind::VSlider(s) => Some(crate::screen::Drag { rect: h.rect, slider: *s, horizontal: false }),
@@ -1836,14 +1883,15 @@ impl App {
             .widgets
             .iter()
             .enumerate()
-            .filter(|(n, w)| *n != drag.widget && w.screen == number)
+            // The visualizer goes behind the others: it is in nobody's way.
+            .filter(|(n, w)| *n != drag.widget && w.screen == number && w.kind != "visualizer")
             .map(|(_, w)| widgets::rect_of(w, bounds, safe))
             .collect();
         let Some(widget) = self.config.desktop.widgets.get_mut(drag.widget) else {
             return;
         };
         let r = widgets::rect_of(widget, bounds, safe);
-        if !widgets::overlaps(r, &others) {
+        if widget.kind == "visualizer" || !widgets::overlaps(r, &others) {
             return;
         }
         match drag.grab {
@@ -1866,6 +1914,16 @@ impl App {
                 if !self.config.desktop.enabled {
                     return;
                 }
+                // Moon: editing is done with Construir. Asked for here, it
+                // opens; until it answers, the toolbar serves.
+                if on && !self.desk_catalogue {
+                    open_construir("--construir");
+                } else if !on && self.desk_catalogue {
+                    // Its strip saves and closes, and then ends the editing.
+                    open_construir("--construir-fin");
+                    return;
+                }
+                self.desk_told = None;
                 self.finish_note();
                 self.desk_editing = on;
                 self.desk_focus = None;
@@ -2230,6 +2288,15 @@ impl App {
     pub(super) fn save_desktop(&mut self) {
         let widgets = self.config.desktop.widgets.clone();
         self.save_config(|c| c.desktop.widgets = widgets);
+    }
+}
+
+/// Moon: Construir lives in the settings program.
+fn open_construir(arg: &str) {
+    if let Some(path) = super::settings_exe()
+        && let Err(error) = std::process::Command::new(path).arg(arg).spawn()
+    {
+        norbanner_shell::log::line(&format!("could not open Construir: {error}"));
     }
 }
 

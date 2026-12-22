@@ -63,15 +63,71 @@ fn black(a: f32) -> Color {
 }
 
 /// The date under the time, when the widget shows it.
-fn date(ui: &Ui, widget: &Widget, picture: &str) -> Option<String> {
-    widget.shows("date").then(|| {
+///
+/// Moon: in the format this clock asks for, with the temperature when it
+/// shows the weather.
+pub fn date(ui: &Ui, widget: &Widget, picture: &str) -> Option<String> {
+    let mut parts = Vec::new();
+    if widget.shows("date") {
         let c = ui.state.clock;
-        let text = format_date(c.year, c.month, c.day, picture);
+        let text = format_date(c.year, c.month, c.day, date_picture(widget, picture));
         let mut chars = text.chars();
-        chars.next().map_or_else(String::new, |first| {
+        parts.push(chars.next().map_or_else(String::new, |first| {
             first.to_uppercase().collect::<String>() + chars.as_str()
-        })
-    })
+        }));
+    }
+    if widget.shows("weather")
+        && let Some(degrees) = degrees(ui)
+    {
+        parts.push(degrees);
+    }
+    (!parts.is_empty()).then(|| parts.join("  ·  "))
+}
+
+/// The date format this clock asks for, or `usual`.
+fn date_picture<'a>(widget: &Widget, usual: &'a str) -> &'a str {
+    match widget.option("fecha") {
+        "larga" => "dddd, d MMMM",
+        "completa" => "dddd, d MMMM yyyy",
+        "corta" => "ddd d MMM",
+        "numeros" => "dd/MM/yyyy",
+        "dia" => "dddd",
+        _ => usual,
+    }
+}
+
+/// The temperature outside, in this widget's degrees.
+pub fn degrees(ui: &Ui) -> Option<String> {
+    let celsius = ui.state.weather.report.as_ref()?.temperature;
+    let value = if ui.config.services.use_fahrenheit {
+        celsius * 9.0 / 5.0 + 32.0
+    } else {
+        celsius
+    };
+    Some(format!("{value:.0}°"))
+}
+
+/// The time as this clock asks for it: leading zero, seconds, AM/PM.
+pub fn full_time(widget: &Widget, c: &Clock, twelve: bool, zero: bool) -> String {
+    let hour = c.hour_text(twelve);
+    let zero = match widget.option("ceros") {
+        "si" => true,
+        "no" => false,
+        _ => zero,
+    };
+    let hour = if zero {
+        hour.as_str()
+    } else {
+        hour.strip_prefix('0').unwrap_or(&hour)
+    };
+    let mut text = format!("{hour}:{:02}", c.minute);
+    if widget.shows("seconds") {
+        text.push_str(&format!(":{:02}", c.second));
+    }
+    if twelve && widget.option("ampm") == "si" {
+        text.push_str(if c.hour < 12 { " AM" } else { " PM" });
+    }
+    text
 }
 
 fn twelve(ui: &Ui) -> bool {
@@ -237,7 +293,7 @@ fn flip(ui: &mut Ui, widget: &Widget, r: Rect, main: Color) {
 
 fn neon(ui: &mut Ui, widget: &Widget, r: Rect, main: Color) {
     let c = ui.state.clock;
-    let time = time_text(ui, widget, &c);
+    let time = full_time(widget, &c, twelve(ui), true);
     let date = date(ui, widget, "dddd d MMM").map(|d| d.to_uppercase());
     let date_h = if date.is_some() { r.h * 0.16 } else { 0.0 };
     let size = (r.h * 0.5).min(r.w / (time.len() as f32 * 0.56));
@@ -655,7 +711,7 @@ fn orbit(ui: &mut Ui, widget: &Widget, r: Rect, main: Color) {
 fn gradient(ui: &mut Ui, widget: &Widget, r: Rect, main: Color) {
     let c = ui.state.clock;
     let p = *ui.pal;
-    let time = time_text(ui, widget, &c);
+    let time = full_time(widget, &c, twelve(ui), true);
     let date = date(ui, widget, "dddd, d MMMM");
     let date_h = if date.is_some() { r.h * 0.17 } else { 0.0 };
     let size = (r.h * 0.62).min(r.w / (time.len() as f32 * 0.6));
@@ -721,8 +777,8 @@ fn lcd(ui: &mut Ui, widget: &Widget, r: Rect, main: Color) {
     if twelve(ui) {
         ui.p.text(if c.hour < 12 { "AM" } else { "PM" }, label, small, main);
     }
-    if widget.shows("date") {
-        let day = format_date(c.year, c.month, c.day, "ddd d").to_uppercase();
+    if let Some(day) = date(ui, widget, "ddd d") {
+        let day = day.to_uppercase();
         let (w, _) = ui.p.measure(&day, small);
         ui.p.text(
             &day,
@@ -743,7 +799,7 @@ fn lcd(ui: &mut Ui, widget: &Widget, r: Rect, main: Color) {
 /// Hollow numbers: only their edges, in white, and the date the same way.
 fn outline(ui: &mut Ui, widget: &Widget, r: Rect, _main: Color) {
     let c = ui.state.clock;
-    let time = time_text(ui, widget, &c);
+    let time = full_time(widget, &c, twelve(ui), true);
     let date = date(ui, widget, "dddd, d MMMM");
     let date_h = if date.is_some() { r.h * 0.18 } else { 0.0 };
     let size = (r.h * 0.62).min(r.w / (time.len() as f32 * 0.6));
@@ -773,6 +829,26 @@ fn outline(ui: &mut Ui, widget: &Widget, r: Rect, _main: Color) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_clock_writes_the_time_its_own_way() {
+        let c = Clock {
+            hour: 21,
+            minute: 5,
+            second: 9,
+            ..Clock::now_ms().0
+        };
+        let mut w = Widget::default();
+        assert_eq!(full_time(&w, &c, false, true), "21:05");
+        assert_eq!(full_time(&w, &c, true, true), "09:05");
+        w.options.insert("ceros".into(), "no".into());
+        w.options.insert("ampm".into(), "si".into());
+        w.set_part("seconds", true);
+        assert_eq!(full_time(&w, &c, true, true), "9:05:09 PM");
+        assert_eq!(full_time(&w, &c, false, true), "21:05:09");
+        w.options.insert("fecha".into(), "numeros".into());
+        assert_eq!(date_picture(&w, "ddd d"), "dd/MM/yyyy");
+    }
 
     /// The phrase the lit letters spell, word by word.
     fn phrase(grid: &[&str; 10], lit: &[(usize, usize, usize)]) -> String {
