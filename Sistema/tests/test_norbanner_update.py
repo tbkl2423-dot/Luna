@@ -101,7 +101,7 @@ def test_luna_system_sobre_el_codigo_real(tmp_path):
             shutil.copy2(origen, tmp_path / destino)
     app = (tmp_path / nu.APP).read_text(encoding="utf-8")
     assert '<span className="nav-title">Moon</span>' in app and "<LunaPage />" in app
-    assert '["chat", "construir", "equipo", "about"]' in app and 'src={moonLogo}' in app
+    assert '["chat", "botones", "construir", "equipo", "about"]' in app and 'src={moonLogo}' in app
     assert 'className="nav-logo brand-logo"' not in app and 'className="about-logo brand-logo"' not in app
     assert "Basado en Norbanner (licencia MIT)" in app  # la licencia pide conservar el aviso
     assert "lunaAvisoActualizar ? (" in app

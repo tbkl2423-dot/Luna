@@ -8,6 +8,7 @@ import {
   editDesktop, openReleaseNotes, openRepository, pickLogo, saveConfig, schemePreview, setAutostart,
   DESKTOP_ICON_SIZES, HOVER_EFFECTS, LYRICS_ANIMATIONS, VARIANTS, type Config, type DesktopIconSize, type HoverEffect, type LyricsAnimation, type Palette, type Patch, type UpdateInfo,
 } from "./config";
+import type { Boton } from "./ConstruirBoton";
 import { Card, ColourInput, ListEditor, Row, Segmented, Select, Slider, Stepper, SubRow, Toggle, VisualChoices } from "./controls";
 import { LANGUAGE_OPTIONS, resolveLanguage, textsFor, type Texts } from "./i18n";
 import { UpdateBanner } from "./UpdateBanner";
@@ -15,14 +16,15 @@ import { WallpaperGallery } from "./WallpaperGallery";
 import { DesktopThemes } from "./DesktopThemes";
 import { LunaPage } from "./LunaPage";
 import { ChatPage, EquipoPage } from "./MoonPages";
+import { BotonesPage } from "./Botones";
 import { FONTS_CHANGED, GoogleFonts } from "./GoogleFonts";
 import moonLogo from "./assets/moon.png";
 
-export type Section = "style" | "bar" | "panels" | "look" | "performance" | "general" | "about" | "luna" | "chat" | "equipo" | "construir";
+export type Section = "style" | "bar" | "panels" | "look" | "performance" | "general" | "about" | "luna" | "chat" | "equipo" | "construir" | "botones";
 /** Quick choices for the system's main colour (`theme.sourceColor`). */
 const MAIN_COLOURS = ["#d32f2f", "#f57c00", "#fbc02d", "#388e3c", "#00897b", "#1e88e5", "#5e35b1", "#d81b60"];
 
-const SECTIONS: readonly Section[] = ["chat", "construir", "equipo", "about"];
+const SECTIONS: readonly Section[] = ["chat", "botones", "construir", "equipo", "about"];
 
 type GlyphName = "search" | "moon" | "sun" | "bolt" | "sparkles" | "speed" | "balance" | "eye";
 
@@ -130,6 +132,7 @@ function NavIcon({ section }: { section: Section }) {
     about: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5" /><circle cx="12" cy="8" r=".8" /></>,
     luna: <><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10Z" /></>,
     chat: <><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z" /><path d="M8 10h8M8 13h5" /></>,
+    botones: <><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></>,
     construir: <><path d="M4 11 12 4.5 20 11v8.5H4Z" /><path d="M10 19.5V14h4v5.5" /></>,
     equipo: <><rect x="3.5" y="4.5" width="17" height="11" rx="1.5" /><path d="M9 19.5h6M12 15.5v4" /><path d="m7 12 2.5-3 2.5 2 3-4 2 2" /></>,
   };
@@ -139,7 +142,7 @@ function NavIcon({ section }: { section: Section }) {
 function sectionLabel(t: Texts, section: Section): string {
   return {
     style: t.navStyle, bar: t.navBar, panels: t.navPanels, look: t.navLook, performance: t.performance,
-    general: t.navGeneral, about: t.navAbout, luna: "Luna", chat: "Chat", equipo: "Equipo", construir: "Construir",
+    general: t.navGeneral, about: t.navAbout, luna: "Luna", chat: "Chat", equipo: "Equipo", construir: "Construir", botones: "Botones",
   }[section];
 }
 
@@ -604,10 +607,10 @@ export function App() {
           </div>
           <div className="logo-actions">
             {config.bar.logo ? (
-              <button type="button" className="text-link" onClick={() => change({ bar: { logo: "" } })}>{t.logoReset}</button>
+              <button type="button" className="text-link" onClick={() => change({ bar: { logo: "", userButton: { picture: "logo" } as Boton } })}>{t.logoReset}</button>
             ) : null}
             <button type="button" className="tonal-button"
-              onClick={() => { pickLogo(t.logoImages).then((path) => { if (path) change({ bar: { logo: path } }); }).catch(() => {}); }}>
+              onClick={() => { pickLogo(t.logoImages).then((path) => { if (path) change({ bar: { logo: path, userButton: { picture: "image" } as Boton } }); }).catch(() => {}); }}>
               {t.logoChoose}
             </button>
           </div>
@@ -1074,6 +1077,7 @@ export function App() {
     luna: <LunaPage />,
     chat: <ChatPage />,
     equipo: <EquipoPage />,
+    botones: <BotonesPage />,
     construir: null, // it is a button: it opens Construir over the desktop itself
     about: <>
       <Card id="about">

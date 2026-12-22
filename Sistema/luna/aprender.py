@@ -30,7 +30,13 @@ CHAT = [
     ("ya hice ejercicio hoy", "anotar"),
     ("cuánto espacio libre tiene cada disco", "crear_herramienta"), ("qué versión de bios tengo", "crear_herramienta"),
     ("cuánta vram uso", "crear_herramienta"), ("cuántas horas lleva prendida la pc", "crear_herramienta"),
-    ("avísame si la gpu pasa de 85 grados", "crear_herramienta"),
+    ("avísame si la gpu pasa de 85 grados", "crear_vigia"),
+    ("cambia las configuraciones del panel de nvidia", "controlar:grafica"), ("sube los watts de la tarjeta de video", "controlar:grafica"),
+    ("que mis juegos se vean mejor desde nvidia", "controlar:grafica"), ("quita la sincronización vertical", "controlar:grafica"),
+    ("pon un dns más rápido", "controlar:red_pc"), ("conéctate al router y aumenta su velocidad", "controlar:router"),
+    ("cambia el canal del wifi en el router", "controlar:router"), ("prueba el router", "pruebas"),
+    ("configura mis componentes de acuerdo a las métricas que tengo", "toda_la_pc"),
+    ("optimiza windows de acuerdo a lo que pusiste a mis componentes", "toda_la_pc"),
     ("hola", "platica"), ("gracias", "platica"), ("qué es la vram", "platica"), ("quién eres", "platica"),
 ]
 
@@ -118,7 +124,19 @@ def acepta(esperado, dado):
     if esperado.startswith("controlar:"):  # el sistema grande de esa área también lo sabe hacer
         from .mando import MANDOS
         return dado in (esperado, MANDOS[esperado[10:]][1])
+    if esperado == "crear_vigia":  # si aún no tiene con qué medirlo, primero crea la herramienta
+        return dado in ("crear_vigia", "crear_herramienta")
     return esperado == dado or (esperado in mide and dado in mide)
+
+
+def decidir(cfg, frase, ayuda, mias, opciones):
+    """Qué haría Luna con esa frase, con los mismos pasos que cerebro.atender (sin ejecutar nada)."""
+    from . import cerebro
+    mensajes = [{"role": "system", "content": cerebro._sistema(mias, ayuda)}, {"role": "user", "content": frase}]
+    m = cerebro.pensar(cfg, mensajes, cerebro._herramientas(mias), opciones)
+    if not m.get("tool_calls") and (mas := cerebro._empujon(cfg, frase, m.get("content") or "")):
+        m = cerebro.pensar(cfg, mensajes + mas, cerebro._herramientas(mias), opciones)
+    return destino_de(m)
 
 
 def examen(cfg, maximo=70, con_lecciones=True, segundos=70, semilla=7):
@@ -138,9 +156,7 @@ def examen(cfg, maximo=70, con_lecciones=True, segundos=70, semilla=7):
         if time.monotonic() > fin:
             break
         ayuda = texto(frase, sin_grupo=grupo, todas=todas) if con_lecciones else ""
-        m = cerebro.pensar(cfg, [{"role": "system", "content": cerebro._sistema(mias, ayuda)},
-                                 {"role": "user", "content": frase}], cerebro._herramientas(mias), opciones)
-        dado = destino_de(m)
+        dado = decidir(cfg, frase, ayuda, mias, opciones)
         total += 1
         if acepta(esperado, dado):
             bien += 1

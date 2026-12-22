@@ -7,10 +7,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { listFonts, loadConfig, logoPreview, merge, pickBackground, pickImage, saveConfig, schemePreview, VARIANTS, type Config, type DeskWidget, type Entry, type Palette, type Patch } from "./config";
+import { listFonts, loadConfig, logoPreview, merge, pickBackground, saveConfig, schemePreview, VARIANTS, type Config, type DeskWidget, type Entry, type Palette, type Patch } from "./config";
 import { PRESETS } from "./DesktopThemes";
-import { diseno, mueble, MUEBLES, muestra, OPCIONES, PARTES, Pieza, ESCALA, type Diseno, type Mueble } from "./ConstruirPiezas";
+import { diseno, disenosPara, mueble, MUEBLES, muestra, OPCIONES, PARTES, Pieza, ESCALA, type Diseno, type Mueble } from "./ConstruirPiezas";
+import { Cambiador } from "./ConstruirCambiador";
+import { Foto, fotoDe, fotoEscritorio, Letras, refrescarFotos } from "./ConstruirFotos";
 import { ANIMACIONES, Barra, CASAS_LUNA, demas, EN_BARRA, GRUPOS_AJUSTES, leer, LISTAS, nombreDe, PALABRAS, parche, puesta, RANGOS, seccionDe, type Ajustes } from "./ConstruirAjustes";
+import { MiBoton } from "./ConstruirBoton";
 import { Color, Deslizador, Fichas, Llave } from "./ConstruirControles";
 import { falta, PONE, usoDe, USOS, type Uso } from "./ConstruirUsos";
 import { borrar, conDatos, DE_LUNA, guardado, hueco, igual, ir, nuevoEscritorio, parcheEntre, puesto, renombrar } from "./construirCuentas";
@@ -32,8 +35,22 @@ type Paso = { config: Config; fondo: string | null };
 const CASAS: Record<string, string> = { minimal: "Minimalista", neon: "Neón", editorial: "Revista", zen: "Zen", retro: "Retro", cyber: "Cyber 3D", studio: "Estudio" };
 const TONOS: Record<string, string> = { tonalSpot: "Suave", vibrant: "Vivo", expressive: "Expresivo", neutral: "Neutro", monochrome: "Blanco y negro", fidelity: "Fiel al fondo", content: "Del fondo", rainbow: "Arcoíris", fruitSalad: "Frutal" };
 const TEMA: [string, string][] = [["primary", "Principal"], ["secondary", "Secundario"], ["tertiary", "De acento"]];
-const PESTANAS = ["Escritorios", "Piezas", "Fondo", "Barra", "Menús", "Colores", "Animaciones", "Marco y efectos", "Iconos", "Luces", "Todo lo demás"];
-const HOJAS = ["Diseño", "Tamaño y lugar", "Colores y letra", "Qué muestra", "Animación"];
+/** Las secciones de la izquierda: siempre a la vista. El dibujo es un trazo de 24 × 24. */
+const SECCIONES: [string, string][] = [
+  ["Escritorios", "M3 4h18v12H3zM9 20h6M12 16v4"],
+  ["Piezas", "M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z"],
+  ["Barra de tareas", "M3 4h18v16H3zM3 15.5h18M6 18h.01M9 18h.01M12 18h.01"],
+  ["Barra de escritorios", "M3 4h18v16H3zM7 4v4h10V4M12 4v4"],
+  ["Fondo de pantalla", "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M16 9h.01"],
+  ["Colores y letra", "M12 3a9 9 0 1 0 0 18c2 0 1.5-2 1-3s.5-2 2-2h3a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11h.01M11 7.500h.01M15.500 9h.01"],
+  ["Luces", "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z"],
+  ["Más", "M5 12h.01M12 12h.01M19 12h.01"],
+];
+const MAS = ["Menús", "Animaciones", "Marco y efectos", "Iconos", "Todo lo demás"];
+/** Las secciones de una barra: Moon la deja a la vista mientras se cambia. */
+const ZONAS: Record<string, string> = { "Barra de tareas": "barra", "Barra de escritorios": "cambiador" };
+const HOJAS = ["Diseño", "Color", "Letra", "Tamaño", "Qué muestra", "Movimiento"];
+type Elegido = { foco: number | null; zona?: string; vez?: number };
 const ENTRA: [string, string][] = [["", "De golpe"], ["aparecer", "Aparece"], ["crecer", "Crece"], ["encoger", "Se encoge"], ["subir", "Desde abajo"], ["bajar", "Desde arriba"], ["izquierda", "Desde la izquierda"], ["derecha", "Desde la derecha"], ["girar", "Girando"]];
 const MUEVE: [string, string][] = [["", "Quieta"], ["flotar", "Flota"], ["respirar", "Respira"], ["mecer", "Se mece"], ["vagar", "Vaga"], ["desvanecer", "Se desvanece"], ["latir", "Late con la música"]];
 
@@ -61,7 +78,10 @@ export function Obra() {
   const [paso, setPaso] = useState(0);
   const [elegida, setElegida] = useState<number | null>(null);
   const [pestana, setPestana] = useState("Escritorios");
+  const [mas, setMas] = useState(MAS[0]);
   const [hoja, setHoja] = useState("Diseño");
+  const [arriba, setArriba] = useState(false);
+  const [cuales, setCuales] = useState("");
   const [aviso, setAviso] = useState("");
   const [chica, setChica] = useState(false);
   const [ocupada, setOcupada] = useState(false);
@@ -129,11 +149,15 @@ export function Obra() {
       return invoke("construir_listo");
     }).catch((e) => setAviso(dice(e)));
     listFonts().then((l) => sigue && setLetras(l)).catch(() => undefined);
-    let foco: number | null = null;
+    let foco: number | null = null, vez = 0;
     const mirar = window.setInterval(async () => {
       if (cerrando.current) return;
-      const f = await invoke<number | null>("construir_foco").catch(() => null);
-      if (sigue && f !== foco) { foco = f; setElegida(f); }
+      const e = await invoke<Elegido | null>("construir_foco").catch(() => null);
+      if (sigue && e?.vez && e.vez !== vez) {
+        // Se tocó una de las barras: se abre su sección.
+        vez = e.vez; foco = null; setElegida(null); setAviso("");
+        setPestana(Object.keys(ZONAS).find((k) => ZONAS[k] === e.zona) ?? "Escritorios");
+      } else if (sigue && e && !e.vez && e.foco !== foco) { foco = e.foco; setElegida(foco); setAviso(""); }
       if (guardando.current || espera.current.length) return;
       const c = await loadConfig().catch(() => null);
       if (!sigue || !c || !vivo.current || guardando.current || espera.current.length || igual(c, vivo.current)) return;
@@ -144,12 +168,21 @@ export function Obra() {
   }, [anotar, ver]);
   const tema = config?.theme, claveTema = JSON.stringify(tema);
   useEffect(() => { if (tema) schemePreview(tema).then(setPaleta).catch(() => undefined); }, [claveTema, config?.desktop.liveWallpaper]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // Las fotos llevan los colores y la letra de Moon: cuando cambian y Moon ya los puso, se hacen otra vez.
+  const aspecto = JSON.stringify([tema, config?.desktop.liveWallpaper, config?.appearance.font, config?.appearance.rounding, config?.services.useTwelveHourClock]), primera = useRef("");
   useEffect(() => {
-    if (pestana !== "Fondo" || fondos) return;
-    pedir("fondos").then(async (r) => {
-      setFondos(r.fondos ?? []);
-      for (const x of r.fondos ?? []) { const d = await logoPreview(x.mini).catch(() => null); if (d) setMinis((m) => ({ ...m, [x.ruta]: d })); }
-    }).catch((e) => { setFondos([]); setAviso(`No pude leer tus fondos: ${dice(e)}`); });
+    if (!config || primera.current === aspecto) return;
+    const abre = !primera.current;
+    primera.current = aspecto;
+    if (abre) return;
+    const t = window.setTimeout(refrescarFotos, 1200);
+    return () => window.clearTimeout(t);
+  }, [aspecto]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const zona = config && elegida === null ? ZONAS[pestana] ?? "none" : "none";
+  useEffect(() => { if (vivo.current) void invoke("construir_zona", { zona }); }, [zona]);
+  useEffect(() => {
+    if (pestana !== "Fondo de pantalla" || fondos) return;
+    pedir("fondos").then(mostrarFondos).catch((e) => { setFondos([]); setAviso(`No pude leer tus fondos: ${dice(e)}`); });
   }, [pestana]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------ fondo, deshacer, terminar
@@ -158,6 +191,25 @@ export function Obra() {
     fondoAlAbrir.current ??= r.antes ?? "";
     return r.video ?? "";
   }, []);
+  /** Los fondos son solo los que sube el usuario: Moon no busca en sus carpetas (2026-12-22). */
+  const mostrarFondos = async (r: Respuesta) => {
+    setFondos(r.fondos ?? []);
+    for (const x of r.fondos ?? []) { const d = x.mini ? await logoPreview(x.mini).catch(() => null) : null; if (d) setMinis((m) => ({ ...m, [x.ruta]: d })); }
+  };
+  const subirFondo = async () => {
+    const ruta = await pickBackground("Imágenes y videos").catch(() => null);
+    if (!ruta) return;
+    const nombre = ruta.split(/[\\/]/).pop() ?? ruta;
+    setOcupada(true); setAviso(`Subiendo ${nombre}…`);
+    try { void mostrarFondos(await pedir("subir", ruta)); } catch (e) { setAviso(`No se pudo subir: ${dice(e)}`); setOcupada(false); return; }
+    await elegirFondo(ruta, nombre);
+  };
+  const quitarFondo = async (x: Fondo) => {
+    setOcupada(true);
+    try { void mostrarFondos(await pedir("quitar", x.ruta)); setAviso(`${x.nombre}: quitado de tus fondos. El archivo sigue en tu PC.`); }
+    catch (e) { setAviso(`No se pudo quitar: ${dice(e)}`); }
+    setOcupada(false);
+  };
   const elegirFondo = async (ruta: string, nombre: string) => {
     setOcupada(true); setAviso(`Poniendo ${nombre}…`);
     try {
@@ -259,9 +311,13 @@ export function Obra() {
   const a: Ajustes = useMemo(() => (config ? leer(config) : {}), [config]);
   if (!config) return <main className="tira construir"><p className="nota">{aviso || "Abriendo Construir…"}</p></main>;
   const ajuste = (pone: Ajustes, texto = "", clave = "") => poner(() => parche(pone), texto, clave);
-  const encoger = (si: boolean) => { setChica(si); void invoke("construir_alto", { alto: si ? 48 : null }); };
-  const selM = sel ? mueble(sel.kind) : undefined, hojaVista = hoja === HOJAS[0] && (selM?.disenos.length ?? 0) < 2 ? HOJAS[1] : hoja, nombreSel = selM?.nombre ?? "Pieza";
-  const guia = aviso || (sel ? `${nombreSel}: muévelo o estíralo de la esquina en el escritorio, o cámbialo aquí.` : "Toca una pieza en tu escritorio para cambiarla, o elige aquí qué poner.");
+  const encoger = (si: boolean) => { setChica(si); void invoke("construir_alto", { alto: si ? 48 : null, arriba }); };
+  const llevar = () => { setArriba(!arriba); void invoke("construir_lugar", { arriba: !arriba }); };
+  const selM = sel ? mueble(sel.kind) : undefined, nombreSel = selM?.nombre ?? "Pieza";
+  const hojas = sel ? HOJAS.filter((h) => (h === "Diseño" ? disenosPara(sel.kind).length > 1 : h === "Letra" ? selM?.letra || sel.font !== ""
+    : h === "Qué muestra" ? PARTES[sel.kind] || OPCIONES[sel.kind] || (sel.kind === "music" && sel.style === "drip") : true)) : HOJAS;
+  const hojaVista = hojas.includes(hoja) ? hoja : hojas[0];
+  const guia = aviso || (sel ? "Arrástrala en tu escritorio para moverla, o jala su esquina para cambiar el tamaño." : "Toca lo que quieras cambiar en tu escritorio, o elige una sección.");
 
   const control = (r: string): ReactNode => {
     const v = a[r], n = nombreDe(r), pon = (x: unknown, clave = "") => ajuste({ [r]: x }, "", clave);
@@ -271,8 +327,7 @@ export function Obra() {
     const num = typeof v === "number";
     return <div key={r} className="renglon"><span>{n}</span>{palabras
       ? <select aria-label={n} value={String(v)} onChange={(e) => pon(e.target.value)}>{palabras.map(([id, x]) => <option key={id} value={id}>{x}</option>)}</select>
-      : r === "bar.logo" ? <button type="button" onClick={() => void pickImage("Imágenes").then((x) => x && pon(x))}>Elegir imagen</button>
-        : <input key={String(v)} type={num ? "number" : "text"} step="any" min={num ? 0 : undefined} aria-label={n} defaultValue={String(v)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+      : <input key={String(v)} type={num ? "number" : "text"} step="any" min={num ? 0 : undefined} aria-label={n} defaultValue={String(v)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
           onBlur={(e) => { const x = num ? Number(e.target.value) : e.target.value; if (x !== v && (!num || (e.target.value !== "" && Number.isFinite(x)))) pon(x); }} />}</div>;
   };
   const temas = (g: string) => GRUPOS_AJUSTES[g].map((t) => <div key={t.id} className="fila"><h3>{t.nombre}</h3><div className="fichas">{t.opciones.map((x) =>
@@ -285,34 +340,44 @@ export function Obra() {
       const nuevo = entradas ? ((v as Entry[]).some((e) => e.id === id) ? (v as Entry[]).map((e) => (e.id === id ? { ...e, enabled: !esta } : e)) : [...v, { id, enabled: true }]) : esta ? v.filter((x) => x !== id) : [...v, id];
       return <button key={id} type="button" aria-pressed={esta} disabled={!entradas && esta && v.length === 1} onClick={() => ajuste({ [r]: nuevo }, `${n}: ${esta ? "quitado" : "puesto"}.`)}>{n}</button>; })}</div></div>;
   };
-  const mini = (w: DeskWidget) => <svg className="mini" viewBox={`-8 -8 ${w.width + 16} ${w.height + 16}`} aria-hidden="true"><Pieza w={w} palette={paleta} /></svg>;
-  const plano = (ws: DeskWidget[], b: Ajustes) => <svg className="mini" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">{ws.filter((w) => !w.screen).map((w, i) => <g key={i} transform={`translate(${w.x * W} ${w.y * H})`}><Pieza w={w} palette={paleta} /></g>)}<Barra a={b} p={paleta} W={W} H={H} /></svg>;
+  const mini = (w: DeskWidget) => <Foto pide={fotoDe(w)}><svg className="mini" viewBox={`-8 -8 ${w.width + 16} ${w.height + 16}`} aria-hidden="true"><Pieza w={w} palette={paleta} /></svg></Foto>;
+  const plano = (ws: DeskWidget[], b: Ajustes) => <span className="mini plano"><Foto clase="cuadro" pide={fotoEscritorio(ws, W, H)}><svg className="cuadro" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">{ws.filter((w) => !w.screen).map((w, i) => <g key={i} transform={`translate(${w.x * W} ${w.y * H})`}><Pieza w={w} palette={paleta} /></g>)}</svg></Foto>
+    <svg className="cuadro" viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><Barra a={b} p={paleta} W={W} H={H} /></svg></span>;
 
   const cuerpo = (): ReactNode => {
-    if (sel && elegida !== null) return <Editor key={`${elegida}${sel.kind}`} {...{ sel, hoja: hojaVista, cambiar, opcion, letras, paleta, mini, config }} />;
-    if (pestana === "Escritorios") return <Escritorios {...{ config, plano, a }} poner={(f, t) => { elegir(null); poner((c) => ({ desktop: f(c.desktop) }), t); }}
+    if (sel && elegida !== null) return <Editor key={`${elegida}${sel.kind}`} {...{ sel, hoja: hojaVista, cambiar, opcion, letras, paleta, mini, config, capa }} />;
+    if (pestana === "Escritorios") return <Escritorios {...{ config, plano, a }} poner={(f, t) => { elegir(null); poner((c) => ({ desktop: f(c.desktop) }), t); }} alCambiador={() => setPestana("Barra de escritorios")}
       casa={(nombre, ws, pone) => { elegir(null); poner((c) => merge(parche(pone) as Config, { desktop: nuevoEscritorio(c.desktop, nombre, ws) } as Patch<Config>) as Patch<Config>, `${nombre}: escritorio nuevo. Muévele lo que quieras.`); }} />;
     if (pestana === "Piezas") return <div className="estante">{MUEBLES.map((m) =>
       <button key={m.kind} type="button" className="articulo" title={m.que} onClick={() => void agregar(m, nueva(m, m.disenos[0]), `${m.nombre}: ya está en tu escritorio.`)}>{mini(nueva(m, m.disenos[0]))}<strong>{m.nombre}</strong>
         <small>{m.disenos.length > 1 ? `${m.disenos.length} diseños` : m.que}</small></button>)}</div>;
-    if (pestana === "Fondo") return <><button type="button" className="suave" disabled={ocupada} onClick={() => void pickBackground("Imágenes y videos").then((r) => (r ? elegirFondo(r, r.split(/[\\/]/).pop() ?? r) : undefined))}>Buscar una imagen o video en mi PC…</button>
-      {fondos === null ? <p className="nota">Buscando imágenes y videos en tus carpetas…</p> : !fondos.length ? <p className="nota">No encontré imágenes ni videos en Videos, Imágenes, Descargas o Escritorio.</p>
-        : <div className="estante">{fondos.map((x) => <button key={x.ruta} type="button" className="articulo" disabled={ocupada} title={x.ruta} aria-pressed={historia[paso]?.fondo === x.ruta || (!historia[paso]?.fondo && config.desktop.liveWallpaper === x.ruta)}
-          onClick={() => void elegirFondo(x.ruta, x.nombre)}>{minis[x.ruta] ? <img className="mini" src={minis[x.ruta]} alt="" /> : <span className="mini" />}<strong>{x.nombre}</strong><small>{x.tipo === "video" ? "Animado" : "Imagen"}</small></button>)}</div>}</>;
+    if (pestana === "Fondo de pantalla") return <><div className="fichas"><button type="button" className="subir" disabled={ocupada} onClick={() => void subirFondo()}>Subir imagen o video…</button>
+      {!!fondos?.length && [["", "Todos"], ["imagen", "Imágenes"], ["video", "Animados"]].map(([id, n]) => <button key={n} type="button" aria-pressed={cuales === id} onClick={() => setCuales(id)}>{n}</button>)}</div>
+      {fondos === null ? <p className="nota">Abriendo tus fondos…</p> : !fondos.length ? <p className="nota">Aquí salen solo los fondos que tú subas.</p>
+        : <div className="estante">{fondos.filter((x) => !cuales || x.tipo === cuales).map((x) => <div key={x.ruta} className="subido"><button type="button" className="articulo" disabled={ocupada} title={x.ruta} aria-pressed={historia[paso]?.fondo === x.ruta || (!historia[paso]?.fondo && config.desktop.liveWallpaper === x.ruta)}
+          onClick={() => void elegirFondo(x.ruta, x.nombre)}>{minis[x.ruta] ? <img className="mini" src={minis[x.ruta]} alt="" /> : <span className="mini" />}<strong>{x.nombre}</strong><small>{x.tipo === "video" ? "Animado" : "Imagen"}</small></button>
+          <button type="button" className="suave" disabled={ocupada} aria-label={`Quitar ${x.nombre} de tus fondos`} onClick={() => void quitarFondo(x)}>Quitar</button></div>)}</div>}</>;
     if (pestana === "Luces") return <PanelLuces />;
+    if (pestana === "Barra de escritorios") return <Cambiador {...{ config, letras, paleta }} poner={(f, t, k) => poner((c) => ({ desktop: f(c.desktop) }), t, k && `cambiador.${k}`)} />;
+    if (pestana === "Más") return <><div className="fichas" role="tablist" aria-label="Más ajustes">{MAS.map((g) => <button key={g} type="button" role="tab" aria-selected={mas === g} aria-pressed={mas === g} onClick={() => setMas(g)}>{g}</button>)}</div>{ajustes(mas)}</>;
+    return ajustes(pestana === "Barra de tareas" ? "Barra" : "Colores");
+  };
+  const ajustes = (pestana: string): ReactNode => {
     if (pestana === "Animaciones") return <div className="ajustes">{ANIMACIONES.map(([g, rutas]) => <div key={g} className="fila"><h3>{g}</h3>{rutas.filter((r) => r in a).map(control)}</div>)}</div>;
     if (pestana === "Todo lo demás") return <div className="ajustes">{[...new Set(demas(a).map(seccionDe))].map((g) => <div key={g} className="fila"><h3>{g}</h3>{demas(a).filter((r) => seccionDe(r) === g).map(control)}</div>)}</div>;
-    const barra = (a["bar.entries"] as Entry[]) ?? [], pasar = (i: number, d: number) => { const e = [...barra]; [e[i], e[i + d]] = [e[i + d], e[i]]; return e; };
+    const barra = ((a["bar.entries"] as Entry[]) ?? []).filter((e) => e.id !== "logo"), pasar = (i: number, d: number) => { const e = [...barra]; [e[i], e[i + d]] = [e[i + d], e[i]]; return e; };
     return <div className="ajustes">
       {pestana === "Barra" && <div className="fila todo"><h3>Qué lleva la barra, en orden</h3><div className="fichas">{barra.map((e, i) => {
         const n = e.id === "spacer" ? "Espacio" : EN_BARRA[e.id] ?? e.id;
         return <span key={i} className="ficha" data-puesta={e.enabled}><button type="button" aria-label={`${n}: antes`} disabled={!i} onClick={() => ajuste({ "bar.entries": pasar(i, -1) })}>‹</button>
           <button type="button" aria-pressed={e.enabled} onClick={() => ajuste({ "bar.entries": barra.map((x, k) => (k === i ? { ...x, enabled: !x.enabled } : x)) }, `${n}: ${e.enabled ? "quitado de" : "puesto en"} la barra.`)}>{n}</button>
           <button type="button" aria-label={`${n}: después`} disabled={i === barra.length - 1} onClick={() => ajuste({ "bar.entries": pasar(i, 1) })}>›</button></span>; })}</div></div>}
+      {pestana === "Barra" && <MiBoton config={config} paleta={paleta} poner={ajuste} />}
       {temas(pestana)}
       {Object.keys(LISTAS).filter((r) => LISTAS[r].grupo === pestana).map(lista)}
       {pestana === "Colores" && <div className="fila todo"><h3>Combinación</h3><div className="estante">{VARIANTS.map((v) => <button key={v} type="button" className="articulo" aria-pressed={a["theme.variant"] === v} onClick={() => ajuste({ "theme.variant": v }, `Colores: ${TONOS[v].toLowerCase()}.`)}>
         <Muestra tema={{ ...config.theme, variant: v }} /><strong>{TONOS[v]}</strong></button>)}</div></div>}
+      {pestana === "Colores" && <div className="fila todo"><h3>Letra de todo Moon</h3><Letras valor={String(a["appearance.font.family.sans"] ?? "")} letras={letras} deSiempre={null} texto="Moon 12:45" alMover={(l) => ajuste({ "appearance.font.family.sans": l }, `Letra de Moon: ${l}.`)} /></div>}
     </div>;
   };
 
@@ -323,29 +388,32 @@ export function Obra() {
       <div className="herramientas">
         <button type="button" disabled={!paso || ocupada} title="Ctrl+Z" onClick={() => void mover(-1)}>Deshacer</button>
         <button type="button" disabled={paso >= historia.length - 1 || ocupada} title="Ctrl+Y" onClick={() => void mover(1)}>Rehacer</button>
+        <button type="button" onClick={llevar}>{arriba ? "Bajar" : "Subir"}</button>
         <button type="button" aria-expanded={!chica} onClick={() => encoger(!chica)}>{chica ? "Abrir" : "Encoger"}</button>
         <button type="button" disabled={ocupada} onClick={() => void cancelar()}>Cancelar</button>
         <button type="button" className="listo" disabled={ocupada} onClick={() => void terminar()}>Terminar</button>
       </div>
     </header>
-    {!chica && <>
-      {sel ? <div className="pestanas pieza-elegida"><h2>{nombreSel}</h2>
-        <div role="tablist" aria-label={nombreSel}>{HOJAS.filter((h) => h !== "Diseño" || (selM?.disenos.length ?? 0) > 1).map((h) => <button key={h} type="button" role="tab" aria-selected={hojaVista === h} onClick={() => setHoja(h)}>{h}</button>)}</div>
-        <span><button type="button" className="suave" onClick={() => selM && void agregar(selM, { ...sel, options: { ...(sel.options ?? {}) } }, `${nombreSel}: duplicado.`)}>Duplicar</button>
-          <button type="button" className="suave" onClick={() => capa("enfrente")}>Al frente</button><button type="button" className="suave" onClick={() => capa("atras")}>Al fondo</button>
-          <button type="button" className="suave" onClick={quitar}>Quitar</button><button type="button" className="suave" onClick={() => elegir(null)}>Volver</button></span></div>
-        : <div className="pestanas" role="tablist" aria-label="Qué construir">{PESTANAS.map((g) => <button key={g} type="button" role="tab" aria-selected={pestana === g} onClick={() => { setPestana(g); setAviso(""); }}>{g}</button>)}</div>}
-      <section className="taller" key={sel ? `p${elegida}${hoja}` : pestana}>{cuerpo()}</section>
-    </>}
+    {!chica && <div className="cuerpo">
+      <nav className="secciones" aria-label="Qué construir">{SECCIONES.map(([g, trazo]) => <button key={g} type="button" aria-current={!sel && pestana === g ? "page" : undefined} onClick={() => { if (sel) elegir(null); setPestana(g); setAviso(""); }}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={trazo} /></svg>{g}</button>)}</nav>
+      <div className="lado">
+        {sel && <div className="elegida"><h2>{nombreSel}</h2>
+          <div className="hojas" role="tablist" aria-label={nombreSel}>{hojas.map((h) => <button key={h} type="button" role="tab" aria-selected={hojaVista === h} onClick={() => setHoja(h)}>{h}</button>)}</div>
+          <button type="button" className="suave" onClick={() => selM && void agregar(selM, { ...sel, options: { ...(sel.options ?? {}) } }, `${nombreSel}: duplicado.`)}>Duplicar</button>
+          <button type="button" className="suave" onClick={quitar}>Quitar</button><button type="button" className="suave" onClick={() => elegir(null)}>Listo</button></div>}
+        <section className="taller" key={sel ? `p${elegida}${hojaVista}` : pestana + mas}>{cuerpo()}</section>
+      </div>
+    </div>}
   </main>;
 }
 
 // ---------------------------------------------------------------- escritorios
 type Desk = Config["desktop"];
-function Escritorios({ config, a, plano, poner, casa }: { config: Config; a: Ajustes; plano: (w: DeskWidget[], a: Ajustes) => ReactNode;
+function Escritorios({ config, a, plano, poner, casa, alCambiador }: { alCambiador: () => void; config: Config; a: Ajustes; plano: (w: DeskWidget[], a: Ajustes) => ReactNode;
   poner: (f: (d: Desk) => Patch<Desk>, texto: string) => void; casa: (nombre: string, w: DeskWidget[], a: Ajustes) => void }) {
-  const d = config.desktop, actual = puesto(d), temas = guardado(d).themes, nombre = actual ?? guardado(d).current, cambia = d.switcher ?? [];
-  const fijo = DE_LUNA.includes(nombre), esta = cambia.includes(nombre);
+  const d = config.desktop, actual = puesto(d), temas = guardado(d).themes, nombre = actual ?? guardado(d).current, esta = (d.switcher ?? []).includes(nombre);
+  const fijo = DE_LUNA.includes(nombre);
   const este = temas.find((t) => t.name === nombre)!, uso = usoDe(este), le = uso ? falta(uso, este) : { piezas: [], pone: [] };
   const dice = (k: string, v: string) => PONE.find((x) => x.id === k)?.opciones.find((o) => o[0] === v)?.[1] ?? v;
   const ponle = (faltan: Uso["piezas"], pone: [string, string][], texto: string) => poner((x) => {
@@ -376,16 +444,12 @@ function Escritorios({ config, a, plano, poner, casa }: { config: Config; a: Aju
       <div className="fila"><h3>Este escritorio</h3>
         <div className="renglon"><span>Nombre</span><input key={nombre} type="text" maxLength={20} aria-label="Nombre del escritorio" disabled={fijo} defaultValue={nombre} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
           onBlur={(e) => { const n = e.target.value; if (n.trim() && n !== nombre) poner((x) => renombrar(x, nombre, n), `Ahora se llama ${n.trim()}.`); else e.target.value = nombre; }} /></div>
-        <Llave nombre="Sale en el cambiador de arriba" valor={esta} alMover={(v) => poner((x) => ({ ...guardado(x), switcher: v ? [...(x.switcher ?? []), nombre] : (x.switcher ?? []).filter((n) => n !== nombre) }), v ? `${nombre} sale en el cambiador.` : `${nombre} ya no sale en el cambiador.`)} />
+        <Llave nombre="Sale en la barra de escritorios" valor={esta} alMover={(v) => poner((x) => ({ ...guardado(x), switcher: v ? [...(x.switcher ?? []), nombre] : (x.switcher ?? []).filter((n) => n !== nombre) }), v ? `${nombre} sale en la barra de escritorios.` : `${nombre} ya no sale en la barra de escritorios.`)} />
         <div className="fichas"><button type="button" disabled={fijo || temas.length < 2} onClick={() => poner((x) => borrar(x, nombre), `Borraste ${nombre}. Puedes regresarlo con Deshacer.`)}>Borrar</button>
-          <button type="button" onClick={() => poner((x) => nuevoEscritorio(x, `${nombre} copia`.slice(0, 20), x.widgets ?? [], { purpose: uso?.id, settings: este.settings }), "Copia lista: esta es la que cambias ahora.")}>Duplicar</button></div>
+          <button type="button" onClick={() => poner((x) => nuevoEscritorio(x, `${nombre} copia`.slice(0, 20), x.widgets ?? [], { purpose: uso?.id, settings: este.settings }), "Copia lista: esta es la que cambias ahora.")}>Duplicar</button>
+          <button type="button" onClick={alCambiador}>Cambiar la barra de escritorios</button></div>
         {fijo && <p className="nota">Luna pone este escritorio sola, por eso conserva su nombre. Por dentro lo cambias como quieras.</p>}</div>
-      <div className="fila"><h3>Orden en el cambiador</h3><div className="fichas">{cambia.filter((n) => temas.some((t) => t.name === n)).map((n, i, l) => {
-        const pasar = (k: number) => poner(() => { const s = [...l]; [s[i], s[i + k]] = [s[i + k], s[i]]; return { switcher: s }; }, `${n}: cambió de lugar.`);
-        return <span key={n} className="ficha"><button type="button" aria-label={`${n}: antes`} disabled={!i} onClick={() => pasar(-1)}>‹</button><button type="button" onClick={() => poner((x) => ir(x, n), `Escritorio ${n}.`)}>{n}</button>
-          <button type="button" aria-label={`${n}: después`} disabled={i === l.length - 1} onClick={() => pasar(1)}>›</button></span>; })}</div>
-        <p className="nota">Sale al llevar el mouse a la orilla de arriba. También es una pieza: Cambiador de escritorios.</p></div>
-      <div className="fila"><h3>Uno nuevo</h3><div className="fichas"><button type="button" onClick={() => poner((x) => nuevoEscritorio(x, "Escritorio", []), "Escritorio vacío. Ponle piezas en la pestaña Piezas.")}>Vacío</button>
+      <div className="fila"><h3>Uno nuevo</h3><div className="fichas"><button type="button" onClick={() => poner((x) => nuevoEscritorio(x, "Escritorio", []), "Escritorio vacío. Ponle piezas en la sección Piezas.")}>Vacío</button>
         {USOS.map((u) => <button key={u.id} type="button" title={u.para} onClick={() => poner((x) => nuevoEscritorio(x, u.nombre, completar([], u.piezas), { purpose: u.id, settings: u.pone }), `${u.nombre}: escritorio nuevo, con lo que debe tener.`)}>{u.nombre}</button>)}</div></div>
     </div>
     <div className="fila"><h3>Uno nuevo ya armado</h3><div className="estante">
@@ -396,19 +460,25 @@ function Escritorios({ config, a, plano, poner, casa }: { config: Config; a: Aju
 
 // ---------------------------------------------------------------- una pieza, hasta lo más mínimo
 type PropsEditor = {
-  sel: DeskWidget; hoja: string; letras: string[]; paleta: Palette; config: Config; mini: (w: DeskWidget) => ReactNode;
+  sel: DeskWidget; hoja: string; letras: string[]; paleta: Palette; config: Config; mini: (w: DeskWidget) => ReactNode; capa: (hacia: "atras" | "enfrente") => void;
   cambiar: (c: Partial<DeskWidget> | ((w: DeskWidget) => Partial<DeskWidget>), texto?: string, clave?: string) => void; opcion: (k: string, v: string | number, clave?: string) => void;
 };
-function Editor({ sel, hoja, letras, paleta, mini, cambiar, opcion, config }: PropsEditor) {
+function Editor({ sel, hoja, letras, paleta, mini, cambiar, opcion, config, capa }: PropsEditor) {
   const m = mueble(sel.kind), d = diseno(sel), o = sel.options ?? {}, num = (k: string, base: number) => (o[k] === undefined || o[k] === "" ? base : Number(o[k]));
   const propia = (k: string, nombre: string, base: number, min: number, max: number, paso: number, unidad: string) =>
     <Deslizador nombre={nombre} valor={num(k, base)} min={min} max={max} paso={paso} unidad={unidad} alMover={(v) => opcion(k, v === base ? "" : v, k)} />;
   const hex = sel.color.startsWith("#");
 
-  if (hoja === "Diseño" && m) return <div className="estante">{m.disenos.map((x) => { const w = { ...sel, style: x.id, width: x.medida[0], height: x.medida[1] };
-    return <button key={x.id} type="button" className="articulo" title={x.cambia} aria-pressed={x.id === d.id} onClick={() => cambiar({ style: x.id, width: Math.max(sel.width, x.minimo[0]), height: Math.max(sel.height, x.minimo[1]) }, `${x.nombre}: ${x.cambia.toLowerCase()}.`)}>{mini(w)}<strong>{x.nombre}</strong><small>{x.cambia}</small></button>; })}</div>;
+  if (hoja === "Diseño" && m) return <div className="estante">{disenosPara(sel.kind).map(({ kind, x }) => {
+    const mismo = kind === sel.kind, w = { ...sel, kind, style: x.id, width: x.medida[0], height: x.medida[1], tilt: 0, tiltY: 0, parts: mismo ? sel.parts : [] };
+    // De un diseño chico a uno enorme (o al revés) se toma su medida; entre parecidos se respeta la que ya tenía.
+    const mide = mismo ? { width: Math.max(sel.width, x.minimo[0]), height: Math.max(sel.height, x.minimo[1]) } : { kind, parts: [], width: x.medida[0], height: x.medida[1] };
+    return <button key={kind + x.id} type="button" className="articulo" title={x.cambia} aria-pressed={mismo && x.id === d.id} onClick={() => cambiar({ style: x.id, ...mide }, `${x.nombre}: ${x.cambia.toLowerCase()}.`)}>{mini(w)}<strong>{x.nombre}</strong><small>{x.cambia}</small></button>; })}</div>;
 
-  if (hoja === "Tamaño y lugar") return <div className="ajustes">
+  if (hoja === "Letra") return <Letras valor={sel.font} letras={letras} texto={sel.kind === "lyrics" ? "La letra suena así" : sel.kind === "notes" ? "Mis notas" : sel.kind === "luna_escritorios" ? "Juegos  Música" : "12:45"}
+    alMover={(font) => cambiar({ font }, font ? `Letra: ${font}.` : "La letra de siempre.")} />;
+
+  if (hoja === "Tamaño") return <div className="ajustes">
     <div className="fila"><h3>Tamaño</h3>
       <Deslizador nombre="Ancho" valor={sel.width} min={d.minimo[0]} max={W} paso={2} unidad=" px" alMover={(width) => cambiar({ width }, "", "ancho")} />
       <Deslizador nombre="Alto" valor={sel.height} min={d.minimo[1]} max={H} paso={2} unidad=" px" alMover={(height) => cambiar({ height }, "", "alto")} />
@@ -417,23 +487,22 @@ function Editor({ sel, hoja, letras, paleta, mini, cambiar, opcion, config }: Pr
     <div className="fila"><h3>Lugar</h3>
       <Deslizador nombre="Desde la izquierda" valor={Math.round(sel.x * W)} min={0} max={Math.max(0, W - sel.width)} paso={1} unidad=" px" alMover={(x) => cambiar({ x: x / W }, "", "x")} />
       <Deslizador nombre="Desde arriba" valor={Math.round(sel.y * H)} min={0} max={Math.max(0, H - sel.height)} paso={1} unidad=" px" alMover={(y) => cambiar({ y: y / H }, "", "y")} />
-      <div className="fichas"><button type="button" onClick={() => cambiar((w) => ({ x: (W - w.width) / 2 / W }), "Centrada a lo ancho.")}>Centrar a lo ancho</button><button type="button" onClick={() => cambiar((w) => ({ y: (H - w.height) / 2 / H }), "Centrada a lo alto.")}>Centrar a lo alto</button></div></div>
+      <div className="fichas"><button type="button" onClick={() => cambiar((w) => ({ x: (W - w.width) / 2 / W }), "Centrada a lo ancho.")}>Centrar a lo ancho</button><button type="button" onClick={() => cambiar((w) => ({ y: (H - w.height) / 2 / H }), "Centrada a lo alto.")}>Centrar a lo alto</button>
+        <button type="button" onClick={() => capa("enfrente")}>Al frente</button><button type="button" onClick={() => capa("atras")}>Al fondo</button></div></div>
     <div className="fila"><h3>Inclinación</h3>
-      <Deslizador nombre="Hacia los lados" valor={sel.tilt} min={-60} max={60} paso={1} unidad="°" alMover={(tilt) => cambiar({ tilt }, "", "tilt")} />
-      <Deslizador nombre="Hacia arriba o abajo" valor={sel.tiltY ?? 0} min={-60} max={60} paso={1} unidad="°" alMover={(tiltY) => cambiar({ tiltY }, "", "tiltY")} />
+      <Deslizador nombre="Hacia los lados" valor={sel.tilt} min={-35} max={35} paso={1} unidad="°" alMover={(tilt) => cambiar({ tilt }, "", "tilt")} />
+      <Deslizador nombre="Hacia arriba o abajo" valor={sel.tiltY ?? 0} min={-35} max={35} paso={1} unidad="°" alMover={(tiltY) => cambiar({ tiltY }, "", "tiltY")} />
       <div className="fichas"><button type="button" onClick={() => cambiar({ tilt: 0, tiltY: 0 }, "Recta.")}>Recta</button></div></div></div>;
 
-  if (hoja === "Colores y letra") return <div className="ajustes">
+  if (hoja === "Color") return <div className="ajustes">
     <div className="fila"><h3>Color</h3><div className="fichas">{TEMA.map(([id, n]) => <button key={id} type="button" aria-pressed={sel.color === id} onClick={() => cambiar({ color: id })}><i style={{ background: paleta[id] }} />{n}</button>)}
       <button type="button" aria-pressed={hex} onClick={() => cambiar({ color: hex ? sel.color : paleta[sel.color] ?? "#c9a6ff" })}>Otro</button>{hex && <Color nombre="Color de la pieza" valor={sel.color} alMover={(color) => cambiar({ color }, "", "color")} />}</div>
       <Propio nombre="Segundo color" valor={o.color2} base={paleta.tertiary} alMover={(v) => opcion("color2", v, "color2")} />
       <Propio nombre="Color del texto" valor={o.texto} base={paleta.onSurface} alMover={(v) => opcion("texto", v, "texto")} /></div>
-    <div className="fila"><Fichas nombre="Fondo de la pieza" valor={sel.background} opciones={[["glass", "Vidrio"], ["solid", "Sólido"], ["none", "Sin fondo"]]} alMover={(background) => cambiar({ background })} />
+    <div className="fila"><Fichas nombre="Fondo de la pieza" valor={sel.background} opciones={[["glass", "Vidrio"], ["liquid", "Cristal"], ["solid", "Sólido"], ["none", "Sin fondo"]]} alMover={(background) => cambiar({ background })} />
       {sel.background !== "none" && propia("fondo", "Qué tanto tapa el fondo", 100, 0, 100, 1, " %")}
       <Deslizador nombre="Esquinas redondas" valor={num("esquinas", 25 * config.appearance.rounding.scale)} min={0} max={100} paso={1} unidad=" px" alMover={(v) => opcion("esquinas", v, "esquinas")} />
-      {propia("opacidad", "Qué tanto se ve la pieza", 100, 5, 100, 1, " %")}</div>
-    {(m?.letra || sel.font !== "") && <div className="fila"><h3>Letra</h3><div className="renglon"><span>Tipo de letra</span><select aria-label="Tipo de letra" value={sel.font} onChange={(e) => cambiar({ font: e.target.value })}><option value="">La de siempre</option>
-      {[...new Set([...(sel.font ? [sel.font] : []), ...letras])].map((x) => <option key={x} value={x}>{x}</option>)}</select></div></div>}</div>;
+      {propia("opacidad", "Qué tanto se ve la pieza", 100, 5, 100, 1, " %")}</div></div>;
 
   if (hoja === "Qué muestra") {
     const partes = PARTES[sel.kind] ?? [], ya = muestra(sel), suyas = (OPCIONES[sel.kind] ?? []).filter((x) => !x.solo || x.solo.includes(sel.style));

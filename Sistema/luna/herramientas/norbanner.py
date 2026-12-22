@@ -50,6 +50,10 @@ OPCIONES = {"theme.source": ["wallpaper", "accent", "custom"], "theme.mode": ["d
             "launcher.hotkey": ["super", "alt+space", "ctrl+space", "none"],
             "dashboard.mediaStyle": ["front", "classic"],
             "dashboard.performanceStyle": ["rings", "tiles", "caelestia"],  # desde 0.1.90
+            "desktop.switcherBar.side": _LADOS4,
+            "bar.userButton.picture": ["photo", "logo", "image", "power"],
+            "bar.userButton.shape": ["round", "soft", "square", "none"],
+            "bar.userButton.click": ["menu", "session"],
             "desktop.hoverEffect": ["lift", "glow", "tile", "none"],
             "desktop.arrange": ["free", "categories"], "appearance.performance": ["max", "balanced", "visual"]}
 COLOR = re.compile(r"#?[0-9A-Fa-f]{6}")
@@ -393,7 +397,7 @@ def estado(d):
     bar, desk = d.get("bar", {}), d.get("desktop", {})
     activos = {e.get("id") for e in bar.get("entries", []) if e.get("enabled")}
     modo = _modo_usuario(d)
-    if modo == "menu" and "logo" in activos:  # el logo con la foto ES el botón de usuario
+    if "logo" in activos and (modo == "menu" or _un_boton(d)):  # el logo con la foto ES el botón de usuario
         activos = (activos - {"logo"}) | {"power"}
     ap = d.get("appearance", {})
     t = ap.get("transparency", {})
@@ -430,8 +434,12 @@ def modificables(d):
 CONSTRUIDOS = ("bar.logo", "bar.entries", "bar.statusIcons", "dashboard.sections", "paths.wallpaperDir")
 
 
+# Usuario (2026-12-22): "el rendimiento lo decide ollama". Construir lo dejó fijo en max y la vigía y el centinela se peleaban.
+NO_FIJAR = ("appearance.performance",)
+
+
 def fijables(d):
-    salida = modificables(d)
+    salida = {r: v for r, v in modificables(d).items() if r not in NO_FIJAR}
     for r in CONSTRUIDOS:
         seccion, clave = r.split(".")
         if clave in d.get(seccion, {}):
@@ -502,6 +510,11 @@ def cambiados(d):
     if en_obra():
         return {}
     ahora, quiero = estado(d), fijos()
+    if _un_boton(d):  # lo fijado cuando eran dos botones vale igual para el que quedó
+        if "mostrar" in quiero:
+            quiero["mostrar"] = list(dict.fromkeys("usuario" if m == "logo" else m for m in quiero["mostrar"]))
+        if "bar.entries" in quiero.get("ajustes", {}):
+            quiero["ajustes"]["bar.entries"] = _juntas(quiero["ajustes"]["bar.entries"])
     salida = {k: v for k, v in quiero.items() if k != "ajustes" and k in ahora
               and (set(ahora[k]) != set(v) if k == "mostrar" else ahora[k] != v)}
     m = fijables(d)
@@ -724,8 +737,31 @@ def _foto_usuario():
         return None
 
 
+def _un_boton(d):
+    """2026-12-22, usuario: "estos dos botones deben ser uno solo". Moon ya juntó 'logo' y 'power' en 'power'; su diseño
+    y lo que abre están en bar.userButton."""
+    return bool(d.get("bar", {}).get("userButton", {}).get("picture"))
+
+
+def _juntas(entradas):
+    """La lista de la barra con los dos botones de antes hechos uno, como la deja Moon (Bar::join_buttons)."""
+    entradas = [dict(e) for e in entradas]
+    ve = {e.get("id") for e in entradas if e.get("enabled", True)}
+    if "logo" in ve and "power" not in ve:
+        entradas = [e for e in entradas if e.get("id") != "power"]
+        for e in entradas:
+            if e.get("id") == "logo":
+                e["id"] = "power"
+    entradas = [e for e in entradas if e.get("id") != "logo"]
+    if not any(e.get("id") == "power" for e in entradas):
+        entradas.append({"id": "power", "enabled": False})
+    return entradas
+
+
 def _modo_usuario(d):
     """menu = el logo (que abre el menú de apps) lleva la foto del usuario y hace de botón de usuario."""
+    if _un_boton(d):
+        return "sesion" if d["bar"]["userButton"].get("click") == "session" else "menu"
     return "menu" if d.get("bar", {}).get("logo", "").endswith("usuario_redondo.png") else "sesion"
 
 
@@ -733,6 +769,15 @@ def _boton_usuario(d, args, modo_previo):
     """El botón 'power' de Norbanner abre apagar/salir y su lugar no se configura; el 'logo' abre el menú de apps y
     acepta una imagen. Para que el usuario abra el menú: el logo lleva la foto y ocupa el lugar del botón."""
     bar = d["bar"]
+    if _un_boton(d):  # uno solo: se prende o se apaga donde está, con el diseño que el usuario le puso
+        bar["entries"] = _juntas(bar.get("entries", []))
+        if "mostrar" in args:
+            for e in bar["entries"]:
+                if e["id"] == "power":
+                    e["enabled"] = bool({"usuario", "logo"} & set(args["mostrar"]))
+        if "usuario_abre" in args:
+            bar["userButton"]["click"] = "menu" if args["usuario_abre"] == "menu" else "session"
+        return
     ents = bar.setdefault("entries", [])
     logo = next((e for e in ents if e.get("id") == "logo"), None) or {"id": "logo", "enabled": False}
     power = next((e for e in ents if e.get("id") == "power"), None) or {"id": "power", "enabled": False}

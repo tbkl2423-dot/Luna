@@ -66,6 +66,26 @@ def _sin_args(args, cfg, ctx):
     return None
 
 
+def _nvidia():
+    from .. import nvidia_panel
+    return nvidia_panel
+
+
+def _grafica():
+    from .. import grafica
+    return grafica
+
+
+def _red_pc():
+    from .. import red_pc
+    return red_pc
+
+
+def _router():
+    from .. import router
+    return router
+
+
 def _obs_vivo():
     from .. import obs_vivo
     return obs_vivo
@@ -391,7 +411,7 @@ HERRAMIENTAS = {
     },
     "rendimiento_automatico": {
         "descripcion": ("Enciende o apaga que Luna cambie SOLA el perfil de rendimiento de Norbanner (y el plan de "
-                        "energía) según la carga, los juegos y el stream; es el interruptor «Automático» del panel Luna "
+                        "energía): lo decide Ollama según las apps abiertas, la carga, los juegos y el stream; es el interruptor «Automático» del panel Luna "
                         "System. activo = true | false."),
         "args": '{"activo": true}',
         "validar": lambda args, cfg, ctx: (None if set(args) == {"activo"} and isinstance(args["activo"], bool)
@@ -438,6 +458,41 @@ HERRAMIENTAS = {
         "ejecutar": lambda cfg, ctx, modo: _ventiladores(modo),
         "deshacer": lambda cfg, prev: _ventiladores_deshacer(prev or {}),
         "revertir": "Los ventiladores vuelven al perfil y modo que tenían.",
+    },
+    # 2026-12-22, "debe cambiar las configuraciones de nvidia panel" y "que se conecte al router": los valores los elige
+    # Ollama leyendo el estado medido; estos módulos solo son la mano (límites, comprobar y deshacer).
+    "grafica": {
+        "descripcion": ("Tarjeta de video: Panel de control de NVIDIA, límite de watts y juegos en ventana. panel = uno o varios de:\n"
+                        + "\n".join(f"    {k}: {' | '.join(v[1]) + ' | ' if v[1] else ''}fabrica. {v[2]}"
+                                    for k, v in _nvidia().AJUSTES.items())
+                        + "\njuego = \"todos\" (sus juegos) o un .exe; sin juego cambia lo global (también el escritorio). "
+                          "potencia_w = límite de watts (más calor; solo ayuda si un juego SÍ llega al límite). ventanas = true: "
+                          "menos retraso en juegos en ventana."),
+        "args": '{"panel": {"energia": "maxima", "baja_latencia": "si"}, "juego": "todos"}',
+        "validar": lambda args, cfg, ctx: _grafica().validar(args, cfg),
+        "ejecutar": lambda cfg, ctx, **args: _grafica().aplicar(cfg, args),
+        "deshacer": lambda cfg, prev: _grafica().deshacer(cfg, prev),
+        "revertir": "La tarjeta vuelve a los ajustes y watts que tenía.",
+    },
+    "red_pc": {
+        "descripcion": ("Red de ESTA PC. dns = automatico | cloudflare | google | quad9: pon el que salió más rápido en lo medido, y "
+                        "solo si gana por más de 3 ms al de ahora (las páginas abren antes; los megas no cambian). ahorro = false: "
+                        "el cable no se duerme entre paquetes; corta la red unos segundos."),
+        "args": '{"ahorro": false} (y/o "dns": "google")',
+        "validar": lambda args, cfg, ctx: _red_pc().validar(args),
+        "ejecutar": lambda cfg, ctx, **args: _red_pc().aplicar(cfg, args),
+        "deshacer": lambda cfg, prev: _red_pc().deshacer(cfg, prev),
+        "revertir": "La red vuelve al DNS y ahorros que tenía.",
+    },
+    "router": {
+        "descripcion": ("El router del usuario. conectar = true abre una ventana donde ÉL escribe su clave. cambios = ajustes de la "
+                        "lista de abajo con uno de sus valores, de una sola página. Los de Wi-Fi no aceleran una PC con cable, y nada "
+                        "sube los megas contratados: dilo si aplica."),
+        "args": '{"cambios": {"<ajuste de la lista>": "<valor>"}} o {"conectar": true}',
+        "validar": lambda args, cfg, ctx: _router().validar(args, cfg),
+        "ejecutar": lambda cfg, ctx, **args: _router().aplicar(cfg, args),
+        "deshacer": lambda cfg, prev: _router().deshacer(cfg, prev),
+        "revertir": "El router vuelve a los valores de antes.",
     },
     "obs_vivo": {
         # 2026-12-20: "luna debe ser capaz de configurar obs mientras estoy en stream" (obs-websocket, luna/obs_vivo.py)

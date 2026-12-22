@@ -11,7 +11,8 @@ saber cómo el usuario usa su PC y, basado en eso, que se descarguen las cosas q
   minutos de cada programa AL FRENTE por día, hora y categoría (juegos, stream, oficina, creación, programación,
   general). Solo código, sin IA; nada sale de la PC. Sin actividad (>5 min sin teclado ni ratón) no cuenta.
 - cerrar(): con la semana cumplida, abre la pantalla de Luna con las métricas (uso, juegos, sistema), propone instalar
-  lo que de verdad usas y volver a optimizar con ese uso. Solo se hace lo que dejes marcado.
+  lo que de verdad usas, configurar juegos, red y componentes (lo decide Ollama con esos registros; al instalar solo se
+  configuró Windows) y volver a optimizar Windows con ese uso. Solo se hace lo que dejes marcado.
 """
 import json
 import sqlite3
@@ -269,6 +270,7 @@ def texto_metricas(m, declarados=()):
 
 # ---------------------------------------------------------------- el cierre: pantalla, preguntas y aplicar
 PASOS = [("medir", "Leyendo tu semana de uso", 10), ("apps", "Descargando lo que usas", 300),
+         ("componentes", "Configurando tus juegos, tu red y tus componentes", 90),
          ("optimizar", "Optimizando según tu uso real", 600)]
 MIN_DATOS = 120  # con menos de 2 h de uso medido no se cambia nada: se repite la semana
 
@@ -338,16 +340,26 @@ def cerrar(cfg, forzar=False, esperar_juego=True):
         av.terminar(True, [], reporte + "\n\n" + texto, mensaje=texto, titulo="Tu semana con Luna")
         return texto
     usos, apps = plan(cfg, m, eq)
-    grupos = []
+    grupos, componentes, nota = [], [], ""
+    av(0.3, "Ollama decide tus juegos, tu red y tus componentes con lo que midió")
+    try:
+        from . import equipo as eq_mod, metricas as decisor
+        primer_arranque.requiere_ollama(cfg)
+        componentes = decisor.de_la_semana(cfg, usos, (eq_mod.resumen(eq) if eq.get("ram_gb") else "") + "\nSu semana: " + reporte[:900])
+    except Exception as ex:  # noqa: BLE001 - sin Ollama igual se ofrece lo demás
+        nota = f"\n\nOllama no pudo decidir tus componentes ({type(ex).__name__}: {str(ex)[:120]}). Pídeselo a Luna: «configura mi PC según mis métricas»."
     if apps:
         grupos.append({"clave": "apps", "titulo": "Descargar lo que usas",
                        "items": [{"texto": n, "marcado": True} for n, _ in apps]})
+    if componentes:
+        grupos.append({"clave": "componentes", "titulo": "Configurar juegos, red y componentes",
+                       "items": [{"texto": t, "marcado": True} for _, t in componentes]})
     grupos.append({"clave": "optimizar", "titulo": "Optimizar otra vez",
                    "items": [{"texto": "Volver a optimizar Windows con tu uso real ("
                                        + primer_arranque.texto_usos(usos) + "); se puede deshacer con «deshaz»",
                               "marcado": True}]})
     r = primer_arranque.preguntar(av, {
-        "titulo": "Tu semana con Luna", "texto": reporte + "\n\nSolo se hace lo que dejes marcado.",
+        "titulo": "Tu semana con Luna", "texto": reporte + nota + "\n\nSolo se hace lo que dejes marcado.",
         "grupos": grupos,
         "botones": [{"id": "nada", "texto": "No cambiar nada"},
                     {"id": "aplicar", "texto": "Hacer lo marcado", "principal": True, "requiere_marca": True}],
@@ -364,6 +376,16 @@ def cerrar(cfg, forzar=False, esperar_juego=True):
             hechos.append(f"{nombre}: falló ({ex})")
             fallos.append(nombre)
     av.empezar(2, PASOS[2][1])
+    from . import herramientas
+    for i in elegidos.get("componentes", []):
+        if 0 <= i < len(componentes):
+            accion, por_que = componentes[i]
+            try:
+                hechos.append(str(herramientas.ejecutar(cfg, {}, accion, origen="test de una semana")))
+            except Exception as ex:  # noqa: BLE001 - uno que falla no detiene a los demás
+                hechos.append(f"{por_que.split(':')[0]}: falló ({ex})")
+                fallos.append(por_que.split(":")[0])
+    av.empezar(3, PASOS[3][1])
     if 0 in elegidos.get("optimizar", []):
         try:
             hechos.append(primer_arranque._optimizar(cfg, av, {**eq, "usos": usos}))

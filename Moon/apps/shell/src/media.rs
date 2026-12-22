@@ -139,6 +139,26 @@ pub struct Track {
     pub app: String,
 }
 
+impl Track {
+    /// Moon: a made-up song, for the pictures of the designs when nothing
+    /// plays.
+    pub fn de_muestra(artwork: Option<Arc<IconImage>>) -> Self {
+        let largo = 200 * 10_000_000;
+        Self {
+            title: "Tu canción".into(),
+            artist: "Artista".into(),
+            playing: true,
+            previous: true,
+            toggle: true,
+            next: true,
+            can_seek: true,
+            artwork,
+            timeline: Timeline::new(0, largo, largo * 2 / 5, Duration::ZERO, 1.0),
+            ..Self::default()
+        }
+    }
+}
+
 fn read_artwork(thumbnail: IRandomAccessStreamReference) -> Option<Arc<IconImage>> {
     let stream =
         complete_with_timeout(thumbnail.OpenReadAsync().ok()?, Duration::from_millis(400))?;

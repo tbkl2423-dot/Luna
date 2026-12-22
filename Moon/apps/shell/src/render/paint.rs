@@ -61,7 +61,7 @@ pub struct TextStyle {
     pub mono: bool,
     /// A font from `norbanner_config::WIDGET_FONTS` (its index + 1); 0 is
     /// the theme's.
-    pub face: u8,
+    pub face: u16,
     pub align: Align,
     pub wrap: bool,
 }
@@ -106,10 +106,7 @@ impl TextStyle {
         self.face = if name.is_empty() {
             0
         } else {
-            faces()
-                .iter()
-                .position(|f| f == name)
-                .map_or(0, |i| (i + 1).min(255) as u8)
+            numero_de_letra(name)
         };
         self
     }
@@ -151,13 +148,46 @@ pub fn faces() -> Vec<String> {
     names
 }
 
+/// Moon: every font drawn so far, by its number (its place + 1). It only
+/// grows, so a number always means the same font.
+static LETRAS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Moon: the user chose this font for something: it is used even if it came
+/// with Windows and is not one of `faces()` (before, those were ignored).
+pub fn usar_letra(name: &str) {
+    if name.is_empty() {
+        return;
+    }
+    if let Ok(mut letras) = LETRAS.lock()
+        && !letras.iter().any(|l| l == name)
+        && letras.len() < usize::from(u16::MAX) - 1
+    {
+        letras.push(name.to_string());
+    }
+}
+
+fn numero_de_letra(name: &str) -> u16 {
+    let busca = || {
+        let letras = LETRAS.lock().ok()?;
+        letras.iter().position(|l| l == name).map(|i| i as u16 + 1)
+    };
+    if let Some(n) = busca() {
+        return n;
+    }
+    if !faces().iter().any(|f| f == name) {
+        return 0;
+    }
+    usar_letra(name);
+    busca().unwrap_or(0)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Family {
     Sans,
     Mono,
     Icon,
-    /// A font of `WIDGET_FONTS`, by index + 1.
-    Face(u8),
+    /// A font of `LETRAS`, by its number.
+    Face(u16),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -453,9 +483,10 @@ impl<'a> Painter<'a> {
                 Family::Sans => cache.sans.clone(),
                 Family::Mono => cache.mono.clone(),
                 Family::Icon => fonts::ICON_FAMILY.to_string(),
-                Family::Face(n) => faces()
-                    .get(usize::from(n.saturating_sub(1)))
-                    .cloned()
+                Family::Face(n) => LETRAS
+                    .lock()
+                    .ok()
+                    .and_then(|l| l.get(usize::from(n.saturating_sub(1))).cloned())
                     .unwrap_or_else(|| cache.sans.clone()),
             };
             let mut axes = vec![DWRITE_FONT_AXIS_VALUE {

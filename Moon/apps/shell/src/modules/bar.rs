@@ -331,7 +331,6 @@ pub fn draw(ui: &mut Ui, bar: Rect, state: &mut BarState, monitor: isize) {
         let Some(slot) = *slot else { continue };
         let rect = along.rect(slot, (cross, inner));
         match entry {
-            Entry::Logo => logo(ui, rect),
             Entry::Workspaces => workspaces(ui, rect, state, fit, along),
             Entry::Spacer => {}
             Entry::ActiveWindow => active_window(ui, rect, along),
@@ -342,9 +341,9 @@ pub fn draw(ui: &mut Ui, bar: Rect, state: &mut BarState, monitor: isize) {
             Entry::Weather => super::weather::chip(ui, rect, vertical),
             Entry::Clock => clock(ui, rect, fit, along),
             Entry::StatusIcons => status_icons(ui, rect, state, along),
-            Entry::Power => {
+            Entry::Logo | Entry::Power => {
                 state.power = Some(rect);
-                power_button(ui, rect);
+                user_button(ui, rect);
             }
             Entry::Music => music(ui, rect, along),
         }
@@ -569,22 +568,6 @@ fn music(ui: &mut Ui, rect: Rect, along: Along) {
 }
 
 static EQ_START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-
-/// The logo, on its own (no background): the image set in `bar.logo`, or
-/// Norbanner's. It grows a little under the pointer. Click: the launcher.
-fn logo(ui: &mut Ui, rect: Rect) {
-    let hovered = ui.hovered(rect);
-    ui.click(rect, Action::ToggleLauncher);
-    let side = rect.w.min(rect.h) * if hovered { 0.92 } else { 0.82 };
-    let image = rect.centered(side, side);
-    if let Some(logo) = ui.state.logo.clone() {
-        ui.p.image_fit(image_key(&format!("logo:{}", logo.width)), &logo, image);
-    } else {
-        let (cx, cy) = rect.center();
-        let colour = ui.pal.primary;
-        ui.p.icon(icons::DEPLOYED_CODE, cx, cy, side * 0.8, 1.0, colour);
-    }
-}
 
 /// The workspaces holding windows, in order. A new one appears as soon as
 /// something opens on it.
@@ -1431,49 +1414,109 @@ pub fn pulsing_avatar(
     });
 }
 
-/// The power button: the user's picture in a ring that beats, or, without
-/// one, a dark well with the power symbol drawn in. The pointer over it
-/// opens the session bubble beside it; a click keeps it open.
-pub fn power_button(ui: &mut Ui, rect: Rect) {
-    let pal = *ui.pal;
-    let (a, b) = accents(ui);
-    let hovered = ui.hovered(rect);
-    ui.click(rect, Action::ToggleSession);
-    let side = rect.w.min(rect.h) * 0.9;
-    let shape = rect.centered(side, side);
-    let (cx, cy) = shape.center();
-    if let Some(picture) = ui.state.avatar.clone() {
-        pulsing_avatar(ui, shape, &picture, (a, b), hovered);
-        return;
-    }
-    // A gradient ring around a dark well; under the pointer the well turns
-    // to the error colour, warning that this ends the session.
-    let (inner, ink, ink2) = if hovered {
-        ui.p.glow(shape, side / 2.0, pal.error, 10.0);
-        (pal.error_container, pal.error, pal.error)
-    } else {
-        (pal.surface_container_high, a, b)
-    };
-    ui.p.rect_gradient(shape, side / 2.0, a, b);
-    ui.p.circle(cx, cy, side / 2.0 - 2.5, inner);
-    // The power symbol, drawn: an open ring and a stem through its gap.
+/// The power symbol, drawn: an open ring and a stem through its gap.
+fn power_symbol(p: &mut crate::render::paint::Painter, (cx, cy): (f32, f32), side: f32, ink: Color, ink2: Color) {
     let r = side * 0.24;
     let stroke = (side * 0.075).max(2.0);
     let gap = 0.75;
-    ui.p.arc(
-        cx,
-        cy,
-        r,
-        gap,
-        std::f32::consts::TAU - gap * 2.0,
-        stroke,
-        ink,
-    );
-    ui.p.rect(
-        Rect::new(cx - stroke / 2.0, cy - r * 1.3, stroke, r * 1.1),
-        stroke / 2.0,
-        ink2,
-    );
+    p.arc(cx, cy, r, gap, std::f32::consts::TAU - gap * 2.0, stroke, ink);
+    p.rect(Rect::new(cx - stroke / 2.0, cy - r * 1.3, stroke, r * 1.1), stroke / 2.0, ink2);
+}
+
+/// Moon's own logo, whatever image the user chose.
+fn moon_logo() -> Option<&'static norbanner_shell::icons::IconImage> {
+    static LOGO: std::sync::OnceLock<Option<norbanner_shell::icons::IconImage>> = std::sync::OnceLock::new();
+    LOGO.get_or_init(|| crate::app::load_logo("")).as_ref()
+}
+
+/// Whether the user's button moves (its beat needs the timer).
+pub fn button_beats(config: &norbanner_config::Config, state: &crate::state::SystemState) -> bool {
+    let b = &config.bar.user_button;
+    b.beat && (b.picture != "photo" || state.avatar.is_some())
+}
+
+/// The user's button, one for the apps and for ending the session, as
+/// `bar.user_button` says. Without a picture to show, the power symbol.
+pub fn user_button(ui: &mut Ui, rect: Rect) {
+    let b = ui.config.bar.user_button.clone();
+    let pal = *ui.pal;
+    let hovered = ui.hovered(rect);
+    let ends = b.click == "session";
+    ui.click(rect, if ends { Action::ToggleSession } else { Action::ToggleLauncher });
+    let (a, a2) = match b.color.as_str() {
+        "primary" => accents(ui),
+        "secondary" => (pal.secondary, pal.secondary),
+        "tertiary" => (pal.tertiary, pal.tertiary),
+        hex => {
+            let c = norbanner_config::parse_hex(hex).map_or(pal.primary, Color::from_u32);
+            (c, c)
+        }
+    };
+    let side = rect.w.min(rect.h) * 0.9 * b.size;
+    let shape = rect.centered(side, side);
+    let (cx, cy) = shape.center();
+    let framed = b.shape != "none";
+    let radius = match b.shape.as_str() {
+        "soft" => side * 0.28,
+        "square" => side * 0.05,
+        _ => side / 2.0,
+    };
+    let beats = button_beats(ui.config, ui.state);
+    let beat = if beats { heartbeat() } else { 0.0 };
+    let ripple = (avatar_time() % HEARTBEAT - 0.1) / 0.6;
+    if beats && b.shape == "round" && ripple > 0.0 && ripple < 1.0 {
+        // The ripple of the strong beat, growing out of the ring and fading.
+        ui.p.arc(
+            cx,
+            cy,
+            side / 2.0 + side * 0.16 * ripple,
+            0.0,
+            std::f32::consts::TAU,
+            1.6 * (1.0 - ripple) + 0.4,
+            a.with_alpha(0.55 * (1.0 - ripple)),
+        );
+    }
+    let state = ui.state;
+    let own = match b.picture.as_str() {
+        "photo" => state.avatar.as_deref().map(|i| (image_key("avatar"), i)),
+        // The bytes name it: another image of the same size is another one.
+        "image" => state.logo.as_deref().map(|i| {
+            let sum = i.bgra.iter().step_by(997).fold(0u64, |s, v| s.wrapping_mul(31).wrapping_add(u64::from(*v)));
+            (image_key(&format!("logo:{}:{sum}", i.width)), i)
+        }),
+        "logo" => moon_logo().map(|i| (image_key("logo:moon"), i)),
+        _ => None,
+    };
+    // The power symbol turns to the error colour under the pointer when a
+    // click ends the session.
+    let warns = hovered && ends && own.is_none();
+    if framed && (hovered || b.ring || beats) {
+        let glow = if warns { pal.error } else { a };
+        ui.p.glow(
+            shape,
+            radius,
+            glow.with_alpha(if hovered { 0.75 } else { 0.2 + 0.45 * beat }),
+            if hovered { 12.0 } else { 5.0 + 5.0 * beat },
+        );
+    }
+    let swell = 1.0 + 0.06 * beat + if hovered && !framed { 0.1 } else { 0.0 };
+    ui.p.scaled(swell, cx, cy, |p| {
+        let edge = if framed && b.ring { (side * 0.07).max(2.0) } else { 0.0 };
+        if edge > 0.0 {
+            p.rect_gradient(shape, radius, a, a2);
+        }
+        let inner = shape.inset(edge);
+        if framed {
+            let well = if warns { pal.error_container } else { pal.surface_container_high };
+            p.rect(inner, (radius - edge).max(0.0), well);
+        }
+        match own {
+            Some((key, i)) if framed && b.picture != "logo" => p.image(key, i, inner, (radius - edge).max(0.0)),
+            Some((key, i)) => p.image_fit(key, i, if framed { inner.inset(inner.w * 0.14) } else { inner }),
+            None if warns => power_symbol(p, (cx, cy), side, pal.error, pal.error),
+            None => power_symbol(p, (cx, cy), if framed { side } else { side * 1.5 }, a, a2),
+        }
+    });
 }
 
 #[cfg(test)]

@@ -22,9 +22,11 @@ use windows::{
             },
             Direct3D::{D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP},
             Direct3D11::{
+                D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_READ,
                 D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
-                D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
-                ID3D11RenderTargetView, ID3D11Texture2D,
+                D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC,
+                D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Device,
+                ID3D11DeviceContext, ID3D11RenderTargetView, ID3D11Texture2D,
             },
             DirectComposition::{
                 DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget,
@@ -243,6 +245,86 @@ impl Gpu {
         Ok(())
     }
 
+    /// Moon: draws `content` off screen and returns its pixels (BGRA, rows
+    /// together), for the pictures Construir shows of each design.
+    pub fn picture(
+        &self,
+        width: u32,
+        height: u32,
+        dpi: f32,
+        content: impl FnOnce(&mut Painter),
+    ) -> Result<Vec<u8>> {
+        let mut desc = D3D11_TEXTURE2D_DESC {
+            Width: width,
+            Height: height,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
+            ..Default::default()
+        };
+        // SAFETY: The textures live through the whole call; the mapped rows
+        // are read within the pitch and height Direct3D reports.
+        unsafe {
+            let mut texture = None;
+            self.d3d.CreateTexture2D(&desc, None, Some(&mut texture))?;
+            let texture: ID3D11Texture2D = texture.context("no texture")?;
+            let target = self.target_of(&texture)?;
+            self.dc.SetTarget(&target);
+            self.dc.SetDpi(dpi, dpi);
+            self.dc.BeginDraw();
+            self.dc.Clear(None);
+            content(&mut Painter::new(self, dpi));
+            let drawn = self.dc.EndDraw(None, None);
+            self.dc.SetTarget(None);
+            drawn.context("Direct2D could not draw")?;
+
+            desc.Usage = D3D11_USAGE_STAGING;
+            desc.BindFlags = 0;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+            let mut copy = None;
+            self.d3d.CreateTexture2D(&desc, None, Some(&mut copy))?;
+            let copy: ID3D11Texture2D = copy.context("no texture")?;
+            self.ctx.CopyResource(&copy, &texture);
+            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+            self.ctx.Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
+            let row = width as usize * 4;
+            let mut pixels = Vec::with_capacity(row * height as usize);
+            for y in 0..height as usize {
+                let start = map.pData.cast::<u8>().add(y * map.RowPitch as usize);
+                pixels.extend_from_slice(std::slice::from_raw_parts(start, row));
+            }
+            self.ctx.Unmap(&copy, 0);
+            Ok(pixels)
+        }
+    }
+
+    fn target_of(&self, texture: &ID3D11Texture2D) -> Result<ID2D1Bitmap1> {
+        let dxgi: IDXGISurface = texture.cast()?;
+        // SAFETY: The surface is this device's texture.
+        let target = unsafe {
+            self.dc.CreateBitmapFromDxgiSurface(
+                &dxgi,
+                Some(&D2D1_BITMAP_PROPERTIES1 {
+                    pixelFormat: D2D1_PIXEL_FORMAT {
+                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                    },
+                    dpiX: 96.0,
+                    dpiY: 96.0,
+                    bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                    ..Default::default()
+                }),
+            )
+        }?;
+        Ok(target)
+    }
+
     /// Width and height `text` takes in `style`, in logical pixels, outside
     /// any frame (to size a window before drawing it).
     pub fn measure(&self, text: &str, style: paint::TextStyle) -> (f32, f32) {
@@ -280,20 +362,7 @@ impl Surface {
             let mut rtv = None;
             gpu.d3d
                 .CreateRenderTargetView(&texture, None, Some(&mut rtv))?;
-            let dxgi: IDXGISurface = texture.cast()?;
-            let target = gpu.dc.CreateBitmapFromDxgiSurface(
-                &dxgi,
-                Some(&D2D1_BITMAP_PROPERTIES1 {
-                    pixelFormat: D2D1_PIXEL_FORMAT {
-                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-                    },
-                    dpiX: 96.0,
-                    dpiY: 96.0,
-                    bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-                    ..Default::default()
-                }),
-            )?;
+            let target = gpu.target_of(&texture)?;
             self.views = Some(Views {
                 rtv: rtv.context("no render target view")?,
                 target,

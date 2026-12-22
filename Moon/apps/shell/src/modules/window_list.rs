@@ -26,7 +26,15 @@ pub fn luna_elegibles(config: &norbanner_config::Config) -> Vec<(String, String)
     desk.switcher
         .iter()
         .filter(|nombre| desk.themes.iter().any(|tema| tema.name == **nombre))
-        .map(|nombre| (nombre.clone(), if nombre == "Juego" { "Juegos".to_string() } else { nombre.clone() }))
+        .map(|nombre| {
+            let suyo = desk.switcher_bar.labels.get(nombre).filter(|t| !t.trim().is_empty());
+            let etiqueta = match suyo {
+                Some(texto) => texto.clone(),
+                None if nombre == "Juego" => "Juegos".to_string(),
+                None => nombre.clone(),
+            };
+            (nombre.clone(), etiqueta)
+        })
         .collect()
 }
 
@@ -54,14 +62,30 @@ pub fn luna_diseno_puesto(desk: &norbanner_config::Desktop) -> Option<String> {
         .or_else(|| desk.widgets.iter().any(|w| w.kind == "lyrics").then(|| "Música".to_string()))
 }
 
+/// Cómo se ven los botones de los escritorios (2026-12-22, usuario: "esta barra no la pude editar ni agregar ni quitar").
+pub struct LunaEscEstilo {
+    pub color: norbanner_theme::Color,
+    pub letra: String,
+    pub esquinas: f32,
+    pub tamano: f32,
+}
+
 pub fn luna_escritorios_size(ui: &Ctx) -> (f32, f32) {
     let t = ui.t;
+    let barra = &ui.config.desktop.switcher_bar;
     let n = luna_elegibles(ui.config).len();
-    if n == 0 {
+    if n == 0 || !barra.enabled {
         return (0.0, 0.0);
     }
     let (tw, th) = luna_esc_tarjeta(t);
-    let (cols, filas) = (n.min(LUNA_ESC_POR_RENGLON) as f32, n.div_ceil(LUNA_ESC_POR_RENGLON) as f32);
+    let (tw, th) = (tw * barra.size, th * barra.size);
+    // En un lado de la pantalla van uno sobre otro.
+    let por_renglon = if matches!(barra.side, norbanner_config::Side::Left | norbanner_config::Side::Right) {
+        1
+    } else {
+        LUNA_ESC_POR_RENGLON
+    };
+    let (cols, filas) = (n.min(por_renglon) as f32, n.div_ceil(por_renglon) as f32);
     let hueco = t.spacing.small;
     (
         cols * tw + (cols - 1.0) * hueco + t.padding.medium * 2.0,
@@ -71,8 +95,15 @@ pub fn luna_escritorios_size(ui: &Ctx) -> (f32, f32) {
 
 pub fn luna_escritorios_draw(ui: &mut Ui, rect: Rect) {
     let t = *ui.t;
-    ui.p.rect(rect, t.rounding.extra_large, ui.pal.surface.with_alpha(0.78));
-    luna_escritorios_tarjetas(ui, rect.inset(t.padding.medium));
+    let barra = &ui.config.desktop.switcher_bar;
+    let color = match barra.color.as_str() {
+        "secondary" => ui.pal.secondary,
+        "tertiary" => ui.pal.tertiary,
+        otro => norbanner_config::parse_hex(otro).map_or(ui.pal.primary, norbanner_theme::Color::from_u32),
+    };
+    let estilo = LunaEscEstilo { color, letra: barra.font.clone(), esquinas: barra.rounding, tamano: barra.size };
+    ui.p.rect(rect, t.rounding.extra_large, ui.pal.surface.with_alpha(barra.opacity));
+    luna_escritorios_tarjetas(ui, rect.inset(t.padding.medium), &estilo);
 }
 
 /// En cuántas columnas caben `n` tarjetas en `w` × `h`: acostado van en fila; parado, una sobre otra.
@@ -89,7 +120,8 @@ fn luna_esc_columnas(n: usize, w: f32, h: f32) -> usize {
 }
 
 /// Las tarjetas repartidas en `area`: las usan el panel de arriba y el widget "luna_escritorios".
-pub fn luna_escritorios_tarjetas(ui: &mut Ui, area: Rect) {
+pub fn luna_escritorios_tarjetas(ui: &mut Ui, area: Rect, estilo: &LunaEscEstilo) {
+    crate::render::paint::usar_letra(&estilo.letra);
     let t = *ui.t;
     let pal = *ui.pal;
     let elegibles = luna_elegibles(ui.config);
@@ -110,23 +142,26 @@ pub fn luna_escritorios_tarjetas(ui: &mut Ui, area: Rect) {
             tw,
             th,
         );
-        let radio = t.rounding.large.min(th / 2.0);
+        let radio = (t.rounding.large * estilo.esquinas).min(th / 2.0);
         let aqui = puesto.as_deref() == Some(nombre.as_str());
         ui.p.rect(
             tarjeta,
             radio,
-            if aqui { pal.primary.with_alpha(0.28) } else { pal.surface_container_high.with_alpha(0.9) },
+            if aqui { estilo.color.with_alpha(0.28) } else { pal.surface_container_high.with_alpha(0.9) },
         );
         if aqui {
             let marca = Rect::new(tarjeta.x + tw * 0.3, tarjeta.bottom() - 4.0, tw * 0.4, 3.0);
-            ui.p.rect(marca, 1.5, pal.primary);
+            ui.p.rect(marca, 1.5, estilo.color);
         }
         ui.button(tarjeta, radio, pal.on_surface, Action::LunaEscritorio(i));
         ui.p.text(
             etiqueta,
             tarjeta,
-            TextStyle::new(t.font.normal.min(th * 0.5)).weight(if aqui { 700.0 } else { 600.0 }).center(),
-            if aqui { pal.primary } else { pal.on_surface },
+            TextStyle::new((t.font.normal * estilo.tamano).min(th * 0.5))
+                .weight(if aqui { 700.0 } else { 600.0 })
+                .center()
+                .face(&estilo.letra),
+            if aqui { estilo.color } else { pal.on_surface },
         );
     }
 }
@@ -146,6 +181,8 @@ mod luna_escritorios_tests {
         c.desktop.switcher = vec!["Estudio".into(), "Borrado".into(), "Juego".into()];
         let ve: Vec<String> = luna_elegibles(&c).into_iter().map(|(_, etiqueta)| etiqueta).collect();
         assert_eq!(ve, ["Estudio", "Juegos"]);
+        c.desktop.switcher_bar.labels.insert("Juego".into(), "A jugar".into());
+        assert_eq!(luna_elegibles(&c)[1], ("Juego".to_string(), "A jugar".to_string()));
         c.desktop.widgets = vec![w("notes")];
         c.desktop.current = "Copia".into();
         assert_eq!(luna_diseno_puesto(&c.desktop).as_deref(), Some("Copia"));

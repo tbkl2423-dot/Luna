@@ -25,7 +25,7 @@ export const MUEBLES: Mueble[] = [
     d("outline", "Contorno", "Solo la orilla de los números", [380, 190], [230, 120]),
   ] },
   { kind: "luna_reloj", nombre: "Reloj de Luna", que: "El reloj grande del centro", grupo: "Relojes", letra: true, disenos: [
-    d("", "Grande", "Hora enorme con la fecha", [720, 260], [540, 195]),
+    d("", "De Luna", "Hora enorme de vidrio, con la fecha", [720, 260], [540, 195]),
   ] },
   { kind: "music", nombre: "Música", que: "La canción que suena y sus botones", grupo: "Música", disenos: [
     d("crystal", "Cristal", "Portada a un lado y botones al otro", [380, 180], [330, 150]),
@@ -63,7 +63,7 @@ export const MUEBLES: Mueble[] = [
     d("bars", "Barras", "Una barra por cada parte", [300, 180], [250, 160]),
   ] },
   { kind: "luna_sistema", nombre: "Equipo de Luna", que: "Uso y temperaturas con detalle", grupo: "Equipo", disenos: [
-    d("", "Completo", "Todo tu equipo en una tarjeta", [460, 540], [380, 440]),
+    d("", "De Luna", "Todo tu equipo en una tarjeta", [460, 540], [380, 440]),
   ] },
   { kind: "luna_control", nombre: "Controles", que: "Volumen, brillo y accesos", grupo: "Equipo", disenos: [
     d("", "Tarjeta", "Siempre a la vista", [260, 370], [240, 330]),
@@ -85,7 +85,7 @@ export const MUEBLES: Mueble[] = [
   { kind: "luna_chat", nombre: "Chat con Luna", que: "Pídele cosas desde el escritorio", grupo: "Día a día", disenos: [
     d("", "Chat", "La conversación y dónde escribir", [460, 450], [380, 360]),
   ] },
-  { kind: "luna_escritorios", nombre: "Cambiador de escritorios", que: "Pasa de un escritorio a otro con un clic", grupo: "Día a día", disenos: [
+  { kind: "luna_escritorios", nombre: "Cambiador de escritorios", que: "Pasa de un escritorio a otro con un clic", grupo: "Día a día", letra: true, disenos: [
     d("", "Tarjetas", "Un botón por escritorio", [368, 72], [120, 48]),
   ] },
   { kind: "luna_apps", nombre: "Tus programas", que: "Abre tus programas con un clic", grupo: "Día a día", disenos: [
@@ -94,6 +94,10 @@ export const MUEBLES: Mueble[] = [
 ];
 
 export const mueble = (kind: string) => MUEBLES.find((m) => m.kind === kind);
+/** Piezas que sirven para lo mismo: al elegir diseño salen los de todas. */
+const FAMILIAS = [["luna_reloj", "clock"], ["luna_sistema", "system"]];
+export const disenosPara = (kind: string): { kind: string; x: Diseno }[] =>
+  (FAMILIAS.find((f) => f.includes(kind)) ?? [kind]).flatMap((k) => (mueble(k)?.disenos ?? []).map((x) => ({ kind: k, x })));
 /** El diseño de una pieza; uno que no está en el catálogo se conserva tal cual. */
 export const diseno = (w: DeskWidget): Diseno => {
   const lista = mueble(w.kind)?.disenos ?? [];
@@ -202,7 +206,7 @@ function Dibujo({ w, p, W, H }: { w: DeskWidget; p: Palette; W: number; H: numbe
     case "notes/terminal": return <><rect width={W} height={H} rx={14} fill="#0a0a0d" />{["> nota de hoy", "> probar Moon", "> _"].map((l, i) => <Texto key={l} x={W * 0.07} y={H * (0.26 + i * 0.22)} t={W * 0.065} c={c} f="Consolas, monospace" w={400}>{l}</Texto>)}</>;
     case "notes/list": return <>{["Tarea", "Ejercicio", "Editar video"].map((l, i) => <g key={l}><rect x={W * 0.09} y={H * (0.16 + i * 0.26)} width={W * 0.09} height={W * 0.09} rx={6} fill={i ? "none" : c} stroke={c} strokeWidth={3} /><Texto x={W * 0.25} y={H * (0.16 + i * 0.26) + W * 0.075} t={W * 0.085} c={i ? on : gris} f={f} w={500}>{l}</Texto></g>)}</>;
     case "notes/paper": case "notes/": return <>{[0, 1, 2, 3, 4].map((i) => <line key={i} x1={W * 0.08} x2={W * 0.92} y1={H * (0.26 + i * 0.16)} y2={H * (0.26 + i * 0.16)} stroke={gris} strokeOpacity={0.35} strokeWidth={2} />)}<Texto x={W * 0.08} y={H * 0.23} t={W * 0.085} c={c} f={f}>Mis notas</Texto><Texto x={W * 0.08} y={H * 0.39} t={W * 0.07} c={on} f={f} w={400}>Escribe aquí…</Texto></>;
-    case "luna_control/": return <>{[0.72, 0.45].map((q, i) => <g key={i}><rect x={W * (0.16 + i * 0.4)} y={H * 0.08} width={W * 0.28} height={H * 0.55} rx={W * 0.12} fill={alto} /><rect x={W * (0.16 + i * 0.4)} y={H * (0.08 + 0.55 * (1 - q))} width={W * 0.28} height={H * 0.55 * q} rx={W * 0.12} fill={i ? c2 : c} /></g>)}{[0, 1, 2].map((i) => <circle key={i} cx={W * (0.22 + i * 0.28)} cy={H * 0.8} r={W * 0.1} fill={i ? alto : c} />)}</>;
+    case "luna_control/": case "luna_control/luna_lateral": case "luna_control/luna_cajon": return <>{[0.72, 0.45].map((q, i) => <g key={i}><rect x={W * (0.16 + i * 0.4)} y={H * 0.08} width={W * 0.28} height={H * 0.55} rx={W * 0.12} fill={alto} /><rect x={W * (0.16 + i * 0.4)} y={H * (0.08 + 0.55 * (1 - q))} width={W * 0.28} height={H * 0.55 * q} rx={W * 0.12} fill={i ? c2 : c} /></g>)}{[0, 1, 2].map((i) => <circle key={i} cx={W * (0.22 + i * 0.28)} cy={H * 0.8} r={W * 0.1} fill={i ? alto : c} />)}</>;
     case "luna_escritorios/": return <>{["Juegos", "Música"].map((l, i) => <g key={l}><rect x={W * (0.03 + i * 0.48)} y={H * 0.12} width={W * 0.46} height={H * 0.76} rx={H * 0.24} fill={i ? alto : c} fillOpacity={i ? 1 : 0.35} /><Texto x={W * (0.26 + i * 0.48)} y={H * 0.6} t={H * 0.28} c={i ? on : c} a="middle">{l}</Texto></g>)}</>;
     case "luna_apps/": return <>{Array.from({ length: 20 }, (_, i) => <rect key={i} x={W * (0.09 + (i % 4) * 0.22)} y={H * (0.08 + Math.floor(i / 4) * 0.175)} width={W * 0.15} height={W * 0.15} rx={18} fill={[c, alto, c2, p.secondary ?? gris][(i * 7) % 4]} opacity={0.85} />)}</>;
     case "luna_habitos/": return <><Texto x={W * 0.07} y={H * 0.13} t={W * 0.065} c={on}>Hábitos</Texto>{["Agua", "Ejercicio", "Leer", "Dormir"].map((l, i) => <g key={l}><Texto x={W * 0.07} y={H * (0.31 + i * 0.18)} t={W * 0.05} c={gris} w={500}>{l}</Texto>{[0, 1, 2, 3, 4, 5, 6].map((k) => <circle key={k} cx={W * (0.4 + k * 0.085)} cy={H * (0.295 + i * 0.18)} r={W * 0.03} fill={onda(i * 7 + k) > 0.5 ? c : alto} />)}</g>)}</>;

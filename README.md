@@ -26,8 +26,8 @@ Si ya tienes Luna, la misma línea actualiza el código y conserva tus datos, mo
 Cuando termine, abre una consola nueva y escribe `luna ayuda`.
 
 Durante la primera semana Luna aprende cómo usas tu PC: qué juegas, si haces streams, si trabajas o programas, y cómo
-responde tu equipo. Al cumplirse la semana te muestra esas métricas, te ofrece descargar lo que de verdad usas y vuelve
-a optimizar con ese uso. Puedes ver cómo va con `luna semana`. OBS solo se descarga si marcas que eres creador de
+responde tu equipo. Al cumplirse la semana te muestra esas métricas, te ofrece descargar lo que de verdad usas, la IA
+propone cómo configurar tus juegos, tu red y tus componentes, y vuelve a optimizar Windows con ese uso. Puedes ver cómo va con `luna semana`. OBS solo se descarga si marcas que eres creador de
 contenido.
 
 ## Desinstalar Luna

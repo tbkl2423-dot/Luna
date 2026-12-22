@@ -532,7 +532,15 @@ pub fn draw(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect, index: usize, vie
         "luna_chat" => chat(ui, widget, r, index, view),
         "luna_apps" => apps(ui, r, index, view),
         "luna_reloj" => reloj(ui, widget, r),
-        "luna_escritorios" => crate::modules::window_list::luna_escritorios_tarjetas(ui, card.inset(8.0)),
+        "luna_escritorios" => {
+            let estilo = crate::modules::window_list::LunaEscEstilo {
+                color: ui.pal.primary,
+                letra: widget.font.clone(),
+                esquinas: 1.0,
+                tamano: (card.h / 72.0).clamp(1.0, 2.0),
+            };
+            crate::modules::window_list::luna_escritorios_tarjetas(ui, card.inset(8.0), &estilo);
+        }
         "luna_control" if widget.style == "luna_cajon" => {},
         "luna_control" if widget.style == "luna_lateral" => lateral(ui, r),
         "luna_control" => control(ui, widget, r),
@@ -1974,6 +1982,9 @@ fn controles_en_cajon(config: &norbanner_config::Config) -> bool {
 }
 
 pub fn escritorios_con_controles_size(ui: &crate::ui::Ctx) -> (f32, f32) {
+    if !ui.config.desktop.switcher_bar.enabled {
+        return (0.0, 0.0);
+    }
     let (w, h) = crate::modules::window_list::luna_escritorios_size(ui);
     // 2026-12-17 ("la idea está bien pero la ejecutó mal"): del ancho de los escritorios (antes 480 con un hueco
     // vacío), brillo en un renglón e iconos del sistema abajo.

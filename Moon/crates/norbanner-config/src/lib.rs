@@ -274,6 +274,76 @@ section!(BarPopouts {
 });
 
 section!(
+    /// Moon: the user's button in the bar, one instead of the logo and the
+    /// power button (2026-12-22): a click does one thing, and resting the
+    /// pointer on it can bring the session bubble.
+    UserButton {
+        /// `photo` (the account's), `logo` (Moon's), `image` (`bar.logo`) or
+        /// `power` (the symbol). Empty: not joined yet, see `join`.
+        picture: String = String::new(),
+        /// `round`, `soft`, `square` or `none` (the picture on its own).
+        shape: String = "round".into(),
+        ring: bool = true,
+        /// It beats like a heart.
+        beat: bool = true,
+        size: f32 = 1.0,
+        /// The ring's: `primary`, `secondary`, `tertiary` or a hex.
+        color: String = "primary".into(),
+        /// `menu` (the apps) or `session` (lock, restart, shut down).
+        click: String = "menu".into(),
+        /// Resting on it brings the session bubble.
+        hover: bool = true,
+    }
+);
+
+impl Bar {
+    /// The logo and the power button become one entry, `power`, where the
+    /// visible one was, looking and working as they did.
+    fn join_buttons(&mut self) {
+        let on = |id: &str| self.entries.iter().any(|e| e.id == id && e.enabled);
+        let (logo, power) = (on("logo"), on("power"));
+        let b = &mut self.user_button;
+        if b.picture.is_empty() {
+            b.click = if logo { "menu" } else { "session" }.into();
+            b.hover = power;
+            if power {
+                b.picture = "photo".into();
+            } else {
+                b.picture = if self.logo.trim().is_empty() { "logo" } else { "image" }.into();
+                (b.shape, b.ring, b.beat) = ("none".into(), false, false);
+            }
+        }
+        if logo && !power {
+            self.entries.retain(|e| e.id != "power");
+            for e in &mut self.entries {
+                if e.id == "logo" {
+                    e.id = "power".into();
+                }
+            }
+        }
+        self.entries.retain(|e| e.id != "logo");
+        if !self.entries.iter().any(|e| e.id == "power") {
+            self.entries.push(Entry { id: "power".into(), enabled: false });
+        }
+        let known = |v: &mut String, all: &[&str]| {
+            if !all.contains(&v.as_str()) {
+                *v = all[0].into();
+            }
+        };
+        let b = &mut self.user_button;
+        known(&mut b.picture, &["photo", "logo", "image", "power"]);
+        known(&mut b.shape, &["round", "soft", "square", "none"]);
+        known(&mut b.click, &["menu", "session"]);
+        b.size = b.size.clamp(0.5, 1.1);
+        if !matches!(b.color.as_str(), "primary" | "secondary" | "tertiary")
+            && parse_hex(&b.color).is_none()
+        {
+            b.color = "primary".into();
+        }
+    }
+}
+
+section!(
     /// The bar along one screen edge.
     Bar {
         /// The edge it sits on: left (the default), right, top or bottom.
@@ -286,6 +356,7 @@ section!(
         /// An image file for the logo at the top (PNG with transparency
         /// works best); empty uses Norbanner's.
         logo: String = String::new(),
+        user_button: UserButton = UserButton::default(),
         show_on_hover: bool = true,
         drag_threshold: f32 = 20.0,
         entries: Vec<Entry> = entries(&[
@@ -445,7 +516,7 @@ section!(
 );
 
 section!(Paths {
-    /// Folder the wallpaper switcher lists; empty means Pictures\Wallpapers.
+    /// Folder the wallpaper switcher lists; empty means only the uploaded ones.
     wallpaper_dir: String = String::new(),
 });
 
@@ -830,6 +901,34 @@ section!(
 );
 
 section!(
+    /// Moon: the bar that switches desktops ("Juegos | Música"). It comes out
+    /// of a screen edge.
+    SwitcherBar {
+        /// Off: there is no such bar.
+        enabled: bool = true,
+        /// The edge it comes out of.
+        side: Side = Side::Top,
+        /// Where along that edge, 0 (left or top) to 1.
+        place: f32 = 0.5,
+        /// Always in sight; otherwise it comes when the pointer nears.
+        always: bool = false,
+        /// Size of its buttons, over the designed one.
+        size: f32 = 1.0,
+        /// How solid its background is, 0–1.
+        opacity: f32 = 0.78,
+        /// Roundness of its buttons, over the designed one.
+        rounding: f32 = 1.0,
+        /// Colour of the desktop that is on: `primary`, `secondary`,
+        /// `tertiary` or a hex.
+        color: String = "primary".into(),
+        /// Its letters; empty: the theme's.
+        font: String = String::new(),
+        /// What each desktop says there, when not its own name.
+        labels: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new(),
+    }
+);
+
+section!(
     /// Norbanner's own desktop: widgets over the wallpaper, behind windows.
     Desktop {
         /// Norbanner's own desktop in place of Windows': the wallpaper, the
@@ -879,6 +978,8 @@ section!(
         current: String = String::new(),
         /// Moon: the themes offered by the desktop switcher, in order.
         switcher: Vec<String> = vec!["Juego".into(), "Música".into()],
+        /// Moon: how and where that switcher shows.
+        switcher_bar: SwitcherBar = SwitcherBar::default(),
         /// The widgets of each arrangement of screens (keyed by their sizes,
         /// main screen first: `1536x864+1920x1080`), so the laptop alone
         /// and the laptop with a monitor each keep their own desk.
@@ -979,6 +1080,7 @@ impl Config {
         a.transparency.base = a.transparency.base.clamp(0.0, 1.0);
         a.transparency.layers = a.transparency.layers.clamp(0.0, 1.0);
         self.bar.workspaces.shown = self.bar.workspaces.shown.clamp(1, 20);
+        self.bar.join_buttons();
         // Lists saved before an item existed lack it: it joins, switched off,
         // before the clock (or last), so Settings offers it.
         if !self.bar.entries.iter().any(|e| e.id == "weather") {
@@ -1083,6 +1185,16 @@ impl Config {
             w.y = w.y.clamp(0.0, 0.98);
             w.tilt = w.tilt.clamp(-35.0, 35.0);
         }
+        let s = &mut self.desktop.switcher_bar;
+        s.place = s.place.clamp(0.0, 1.0);
+        s.size = s.size.clamp(0.6, 2.0);
+        s.opacity = s.opacity.clamp(0.0, 1.0);
+        s.rounding = s.rounding.clamp(0.0, 2.0);
+        if !matches!(s.color.as_str(), "primary" | "secondary" | "tertiary")
+            && parse_hex(&s.color).is_none()
+        {
+            s.color = "primary".into();
+        }
         let s = &mut self.services;
         s.max_volume = s.max_volume.clamp(0.1, 1.0);
         s.audio_increment = s.audio_increment.clamp(0.01, 0.5);
@@ -1134,8 +1246,8 @@ pub fn load(path: &Path) -> Result<Option<Config>, ConfigError> {
 #[must_use]
 pub fn load_or_default(path: &Path) -> (Config, Option<ConfigError>) {
     match load(path) {
-        Ok(config) => (config.unwrap_or_default(), None),
-        Err(error) => (Config::default(), Some(error)),
+        Ok(config) => (config.unwrap_or_else(|| Config::default().sanitized()), None),
+        Err(error) => (Config::default().sanitized(), Some(error)),
     }
 }
 
@@ -1327,14 +1439,40 @@ mod tests {
         )?;
         let mut config = config.sanitized();
         let ids: Vec<&str> = config.bar.entries.iter().map(|e| e.id.as_str()).collect();
-        assert_eq!(ids, ["logo", "music", "weather", "clock", "power"]);
+        assert_eq!(ids, ["power", "music", "weather", "clock"]);
         assert!(config.bar.entries[1].enabled);
         assert!(!config.bar.entries[2].enabled);
         // Once there, it stays where the user put it.
         config.bar.entries.swap(2, 0);
         let config = config.sanitized();
-        assert_eq!(config.bar.entries.len(), 5);
+        assert_eq!(config.bar.entries.len(), 4);
         assert_eq!(config.bar.entries[0].id, "weather");
+        Ok(())
+    }
+
+    #[test]
+    fn the_logo_and_the_power_button_become_one() -> Result<(), serde_json::Error> {
+        let of = |json: &str| serde_json::from_str::<Config>(json).map(|c| c.sanitized().bar);
+        let shown = |bar: &Bar| -> Vec<String> {
+            bar.entries.iter().filter(|e| e.enabled && e.id != "music").map(|e| e.id.clone()).collect()
+        };
+        // Both: the picture that beats stays, and a click still opens the apps.
+        let both = of(r#"{"bar":{"logo":"C:/yo.png","entries":[{"id":"clock"},{"id":"logo"},{"id":"power"}]}}"#)?;
+        assert_eq!(shown(&both), ["clock", "power"]);
+        let b = &both.user_button;
+        assert_eq!((b.picture.as_str(), b.click.as_str(), b.hover, b.beat), ("photo", "menu", true, true));
+        // Only the logo: where it was, as it looked.
+        let logo = of(r#"{"bar":{"logo":"C:/yo.png","entries":[{"id":"logo"},{"id":"clock"},{"id":"power","enabled":false}]}}"#)?;
+        assert_eq!(shown(&logo), ["power", "clock"]);
+        assert_eq!((logo.user_button.picture.as_str(), logo.user_button.shape.as_str()), ("image", "none"));
+        // Only the power button: a click still ends the session.
+        let power = of(r#"{"bar":{"entries":[{"id":"logo","enabled":false},{"id":"power"}]}}"#)?;
+        assert_eq!((shown(&power), power.user_button.click.as_str()), (vec!["power".to_string()], "session"));
+        // Once joined, what the user chose stays, and nonsense is mended.
+        let own = of(r##"{"bar":{"userButton":{"picture":"power","shape":"x","size":9,"color":"#ff0000"},"entries":[{"id":"power"},{"id":"logo"}]}}"##)?;
+        let b = &own.user_button;
+        assert_eq!((b.picture.as_str(), b.shape.as_str(), b.size, b.color.as_str()), ("power", "round", 1.1, "#ff0000"));
+        assert_eq!(shown(&own), ["power"]);
         Ok(())
     }
 

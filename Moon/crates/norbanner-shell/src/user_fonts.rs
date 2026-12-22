@@ -20,11 +20,48 @@ pub fn installed() -> Vec<String> {
 /// user's), sorted.
 #[must_use]
 pub fn all_installed() -> Vec<String> {
-    let mut names = families(HKEY_LOCAL_MACHINE);
-    names.extend(families(HKEY_CURRENT_USER));
+    // Moon: as DirectWrite names them, which is how they are asked for when
+    // drawing; the registry's names (with styles in them) only if it fails.
+    let mut names = system_families().unwrap_or_default();
+    if names.is_empty() {
+        names = families(HKEY_LOCAL_MACHINE);
+        names.extend(families(HKEY_CURRENT_USER));
+    }
     names.sort_by_key(|n| n.to_lowercase());
     names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     names
+}
+
+fn system_families() -> windows::core::Result<Vec<String>> {
+    use windows::{
+        Win32::Graphics::DirectWrite::{
+            DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_FAMILY_MODEL_TYPOGRAPHIC, DWriteCreateFactory,
+            IDWriteFactory6,
+        },
+        core::BOOL,
+    };
+    // SAFETY: Plain factory calls; every buffer has the length passed.
+    unsafe {
+        let factory: IDWriteFactory6 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+        let fonts = factory.GetSystemFontCollection(false, DWRITE_FONT_FAMILY_MODEL_TYPOGRAPHIC)?;
+        let mut names = Vec::new();
+        for index in 0..fonts.GetFontFamilyCount() {
+            let localized = fonts.GetFontFamily(index)?.GetFamilyNames()?;
+            let (mut at, mut found) = (0, BOOL(0));
+            let _ = localized.FindLocaleName(w!("en-us"), &mut at, &mut found);
+            if !found.as_bool() {
+                at = 0;
+            }
+            let mut name = vec![0u16; localized.GetStringLength(at)? as usize + 1];
+            localized.GetString(at, &mut name)?;
+            name.pop();
+            let name = String::from_utf16_lossy(&name);
+            if !name.is_empty() && !name.starts_with('@') {
+                names.push(name);
+            }
+        }
+        Ok(names)
+    }
 }
 
 /// Family names under one `Fonts` key.

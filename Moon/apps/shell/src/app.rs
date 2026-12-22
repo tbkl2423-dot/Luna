@@ -84,6 +84,7 @@ use crate::{
 
 mod desk;
 mod desk_icons;
+mod estudio;
 
 pub const HEALTH_CHECK: u32 = WM_APP + 1;
 pub const WM_AUDIO: u32 = WM_APP + 10;
@@ -363,6 +364,8 @@ pub fn is_known_command(command: &str) -> bool {
             | ["mpris", "playPause" | "next" | "previous"]
             | ["lyrics", "toggle"]
             | ["desktop", "edit", "on" | "off" | "panel"]
+            | ["desktop", "designs"]
+            | ["desktop", "zone", "barra" | "cambiador" | "none"]
             | ["desktop", "select", _]
             | ["workspace", _]
             | ["osd", "show" | "mixer"]
@@ -613,7 +616,7 @@ fn first_decodable<T>(
 /// The bar's logo: the image at `path` (any format Windows decodes, PNG
 /// with transparency included), or Norbanner's own when empty or unreadable.
 /// Requires COM on the calling thread.
-fn load_logo(path: &str) -> Option<IconImage> {
+pub(crate) fn load_logo(path: &str) -> Option<IconImage> {
     static BUNDLED: &[u8] = include_bytes!("../../../assets/brand/norbanner-1024.png");
     let path = path.trim();
     if !path.is_empty()
@@ -1135,6 +1138,9 @@ pub struct App {
     live_blocked: bool,
     live_checked: Option<Instant>,
     live_musica: bool,
+    /// Moon: the bar being changed in Construir (`barra`, `cambiador` or
+    /// nothing), kept in sight meanwhile.
+    obra_zona: String,
     /// When the music last redrew the frame and the bar.
     music_tick: Instant,
 }
@@ -1299,6 +1305,7 @@ impl App {
             live_blocked: false,
             live_checked: None,
             live_musica: false,
+            obra_zona: String::new(),
             music_tick: Instant::now(),
             config_stamp: std::fs::metadata(&config_path)
                 .and_then(|m| m.modified())
@@ -4797,8 +4804,11 @@ impl App {
             ["mpris", "next"] => self.perform(Action::Media(Control::Next)),
             ["mpris", "previous"] => self.perform(Action::Media(Control::Previous)),
             ["lyrics", "toggle"] => self.perform(Action::ToggleLyrics),
+            ["desktop", "designs"] => self.dibujar_disenos(),
+            ["desktop", "zone", zona] => self.poner_zona(zona),
             ["desktop", "edit", on] => {
                 self.desk_catalogue = *on == "panel";
+                self.poner_zona("none");
                 self.perform(Action::Desk(crate::actions::Desk::Edit(*on != "off")));
             }
             ["desktop", "select", n] => {
@@ -4859,6 +4869,9 @@ impl App {
                     return;
                 };
                 let (lx, ly) = self.screens[i].to_logical(x, y);
+                if self.elegir_zona(i, (lx, ly)) {
+                    return;
+                }
                 let screen = &mut self.screens[i];
                 screen.pointer = Some((lx, ly));
                 if right {
@@ -4931,6 +4944,10 @@ impl App {
                     return;
                 };
                 let (lx, ly) = self.screens[i].to_logical(x, y);
+                // Building, a click on a bar chooses it: its buttons do nothing.
+                if self.zona_en(i, (lx, ly)).is_some() {
+                    return;
+                }
                 let screen = &mut self.screens[i];
                 screen.drag = None;
                 let pressed = screen.pressed.take();
@@ -5281,7 +5298,7 @@ impl App {
             Event::Timer(TIMER_AVATAR) => {
                 // Only while it beats: between beats the picture is still.
                 let phase = crate::modules::bar::avatar_time() % crate::modules::bar::HEARTBEAT;
-                if self.state.avatar.is_some() && phase < crate::modules::bar::HEARTBEAT_STILL {
+                if crate::modules::bar::button_beats(&self.config, &self.state) && phase < crate::modules::bar::HEARTBEAT_STILL {
                     for screen in &mut self.screens {
                         screen.dirty |= screen.bar_state.power.is_some();
                     }
@@ -6176,15 +6193,17 @@ impl App {
             }
             // Parche Luna: los escritorios, al acercar el mouse al borde de arriba, en medio (no con el lanzador abierto).
             {
-                let _ = p.size;
                 let open = p.escritorios_open;
-                let shown = if screen.escritorios.wanted { open.h } else { 0.0 };
-                let dentro = !screen.launcher.wanted
-                    && pointer.is_some_and(|(x, y)| {
-                        x >= open.x - rounding
-                            && x <= open.right() + rounding
-                            && y < open.y.max(3.0) + shown
-                    });
+                let cambiador = &config.desktop.switcher_bar;
+                let edge = Edge::from(cambiador.side);
+                let abierto = screen.escritorios.wanted;
+                let dentro = cambiador.enabled
+                    && !screen.launcher.wanted
+                    && (cambiador.always
+                        || self.obra_zona == "cambiador"
+                        || pointer.is_some_and(|punto| {
+                            crate::screen::cambiador_llamado(open, edge, abierto, rounding, punto)
+                        }));
                 if dentro != screen.escritorios.wanted {
                     screen.escritorios.set(dentro, scale, now);
                     screen.dirty = true;
@@ -6328,7 +6347,7 @@ impl App {
             // click or a shortcut opened it (then it stays).
             if config.session.enabled && !screen.session_pinned {
                 let bubble = p.session.content;
-                let over_button = screen
+                let over_button = config.bar.user_button.hover && screen
                     .bar_state
                     .power
                     .is_some_and(|r| pointer.is_some_and(|(x, y)| r.contains(x, y)));
@@ -6462,7 +6481,7 @@ impl App {
                         Side::Top => y < reach,
                         Side::Bottom => y > h - reach,
                     }
-                });
+                }) || self.obra_zona == "barra";
                 if hovered != screen.bar_hovered {
                     screen.bar_hovered = hovered;
                     screen.dirty = true;
@@ -6684,7 +6703,7 @@ impl App {
                 .any(|s| s.drag.is_some() || s.pressed.is_some())
             || self.desks.iter().any(|d| d.drag.is_some());
         let avatar =
-            self.state.avatar.is_some() && self.screens.iter().any(|s| s.bar_state.power.is_some());
+            crate::modules::bar::button_beats(&self.config, &self.state) && self.screens.iter().any(|s| s.bar_state.power.is_some());
         for (timer, want, running, every) in [
             (TIMER_POLL, poll, &mut self.poll_running, 33),
             (TIMER_AVATAR, avatar, &mut self.avatar_running, 40),

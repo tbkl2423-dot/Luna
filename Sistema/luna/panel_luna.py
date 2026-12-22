@@ -6,7 +6,8 @@ Pedidos del usuario:
   - "como Luna tiene sensores y registros, que use un sistema de rendimiento AUTOMÁTICO; esos sistemas deben
     adaptarse a Luna" → modo automático (encendido de fábrica): Luna elige el perfil con sus sensores.
 
-Rendimiento automático (cada vuelta de la vigía, solo código, sin IA):
+Rendimiento automático: desde el 2026-12-22 lo decide Ollama según las apps abiertas y las estadísticas, una vez por
+situación (rendimiento_ollama.py). Mientras no ha decidido, o sin Ollama, valen estas reglas:
   - juego o stream abiertos (los detecta la vigía)            → "max"
   - carga alta sostenida (CPU o GPU, promedio de ~1 min)       → "max"
   - temperatura alta sin juego (CPU ≥ 90 °C o GPU ≥ 85 °C)     → "balanced" (menos efectos, menos calor)
@@ -152,12 +153,17 @@ def tick(cfg, lectura, avisar=print, ahora=None, *, al_cambiar_plan=None):
     perfil = perfil_norbanner()
     if perfil is None:
         return None
-    from . import escritorio_uso
+    from . import cerebro, escritorio_uso, rendimiento_ollama
     propios = escritorio_uso.ajustes_puestos()[1]  # lo que el usuario le puso a este escritorio en Construir
     texto = None
+    caso = None  # la situación que ve Ollama: apps abiertas, juego, stream, carga y temperatura
+    if est.get("automatico", True) and cerebro.activo(cfg):
+        caso = rendimiento_ollama.situacion(lectura, _cargas, rendimiento_ollama.apps_abiertas(), propios.get("rendimiento"))
     if est.get("visto") and perfil != est["visto"]:
         # Lo cambiaste tú (página Rendimiento del panel): ése es tu perfil base.
         est["perfil_base"] = perfil
+        if caso:  # Ollama lo aprende para cuando estés en lo mismo
+            rendimiento_ollama.elegido_por_usuario(*caso, perfil)
         texto = f"Elegiste {NOMBRES[perfil]} en el panel."
         if not (lectura.get("juego") or lectura.get("stream")):
             plan = PERFIL_A_PLAN[perfil]
@@ -171,6 +177,8 @@ def tick(cfg, lectura, avisar=print, ahora=None, *, al_cambiar_plan=None):
         _cargas.append(carga)
         _largas.append(carga)
         quiere, motivo = decidir(lectura, propios.get("rendimiento") or est.get("perfil_base", "balanced"), _cargas)
+        if caso:
+            quiere, motivo = rendimiento_ollama.decidir(cfg, *caso, ahora, avisar) or (quiere, motivo)
         if quiere == perfil:
             _candidato.update(perfil=None, desde=0.0)
         elif _candidato["perfil"] != quiere:
@@ -262,15 +270,24 @@ def _ventiladores(est, lectura, perfil, plan, ahora, propio=None):
     return aviso
 
 
+def _quien_decide(cfg, est):
+    from . import cerebro, rendimiento_ollama
+    if not cerebro.activo(cfg):
+        return ("Automático: Luna lo ajusta con sus sensores (juego, carga, temperatura): Equilibrado en uso normal, "
+                "Economizador tras ~10 min sin uso, Máximo rendimiento con juego o trabajo fuerte; tu perfil base es "
+                f"{NOMBRES[est.get('perfil_base', 'balanced')]}.")
+    x = rendimiento_ollama.ultima()
+    return ("Automático: Ollama lo decide según las apps que abres y las estadísticas de la PC."
+            + (f" Su última decisión: {NOMBRES[x['perfil']]} ({x['motivo']})." if x else ""))
+
+
 def estado(cfg):
     est = leer_estado()
     perfil = perfil_norbanner() or "balanced"
     plan = modo_plan(cfg)
     auto = est.get("automatico", True)
     texto = (f"Perfil {NOMBRES[perfil]} · plan de energía {PLANES[plan]}. "
-             + (f"Automático: Luna lo ajusta con sus sensores (juego, carga, temperatura): Equilibrado en uso normal, "
-                f"Economizador tras ~10 min sin uso, Máximo rendimiento con juego o trabajo fuerte; tu perfil base es "
-                f"{NOMBRES[est.get('perfil_base', 'balanced')]}." if auto else "Automático apagado: sincronización simple."))
+             + (_quien_decide(cfg, est) if auto else "Automático apagado: sincronización simple."))
     from . import motor
     m = motor.linea(cfg)
     return {"perfil": perfil, "plan": plan, "automatico": auto, "motor": m, "texto": f"{texto} {m}"}
@@ -544,9 +561,13 @@ def chat_panel(cfg, resto, enviar=None, elegir=None):
 
 
 def construir(cfg, args):
-    """Construir (2026-12-21): fijar <json {ajuste: valor}> | fondos | fondo <archivo>."""
+    """Construir (2026-12-21): fijar <json {ajuste: valor}> | fondos | subir <archivo> | quitar <archivo> | fondo <archivo>."""
     if args == ["fondos"]:
         from .herramientas import fondo
+        return {"tipo": "construir", "fondos": fondo.galeria()}
+    if len(args) == 2 and args[0] in ("subir", "quitar"):
+        from .herramientas import fondo
+        (fondo.subir if args[0] == "subir" else fondo.quitar_mio)(args[1])
         return {"tipo": "construir", "fondos": fondo.galeria()}
     if len(args) == 2 and args[0] == "mini":
         from .herramientas import fondo
@@ -559,7 +580,7 @@ def construir(cfg, args):
         return {"tipo": "construir", "texto": texto, "antes": antes, "video": video}
     if len(args) == 2 and args[0] == "fijar":
         return _construir_fijar(args[1])
-    return {"tipo": "error", "texto": "Uso: panel-luna construir fijar <json> | fondos | fondo <archivo>"}
+    return {"tipo": "error", "texto": "Uso: panel-luna construir fijar <json> | fondos | subir <archivo> | quitar <archivo> | fondo <archivo>"}
 
 
 def _construir_fijar(texto):

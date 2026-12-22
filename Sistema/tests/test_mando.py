@@ -10,7 +10,7 @@ from test_cerebro import CFG, luna  # noqa: F401 - el mismo modelo falso
 def pc(monkeypatch):
     """Sin leer ni cambiar la PC: guarda lo que se aplicaría."""
     hecho = []
-    monkeypatch.setattr(mando, "_estado", lambda m, p: "luces apagadas")
+    monkeypatch.setattr(mando, "_estado", lambda m, p, cfg=None: "luces apagadas")
     monkeypatch.setattr(windows, "preparar", lambda p, c, d: {"dominio": d, "peticion": p, "instalados": [], "diseno": {}})
     monkeypatch.setattr(windows, "validar", lambda r, c: herramientas.validar_plan(windows.leer_propuesta(r), c, windows._ctx))
     monkeypatch.setattr(windows.sistema, "bitacora", lambda *a, **k: None)
@@ -33,6 +33,17 @@ def test_primero_el_manual_luego_el_plan_y_tu_permiso(luna, pc):  # noqa: F811
     assert "cancelado" in r["respuesta"] and not pc
     r = cadena.repetir_plan(r["plan"], CFG, lambda *a: True)  # el «sí» no vuelve a preguntarle al modelo
     assert r["aprobado"] and pc == [{"herramienta": "luces", "args": {"modo": "vivo"}}]
+
+
+def test_el_manual_corrige_al_que_se_equivoco_de_mando(luna, pc):  # noqa: F811
+    """2026-12-22: confundía luces con ajustar_luces y ventiladores con el rendimiento automático."""
+    assert set(mando.VECINOS) <= set(mando.MANDOS)
+    ajuste = ("controlar", {"mando": "ajustar_luces", "args": {"cambios": {"brillo": 40}}})
+    visto = luna(VIVO, ajuste, ajuste)
+    cerebro.atender("bájale el brillo a los leds", CFG, lambda *a: True)
+    assert "usa el mando ajustar_luces" in visto[1][-1]["content"] and "MANUAL de ajustar_luces" in visto[2][-1]["content"]
+    assert pc == [{"herramienta": "ajustar_luces", "args": {"cambios": {"brillo": 40}}}]
+    assert "area=pruebas" in registros_ia.leer(CFG, "pruebas")
 
 
 def test_un_plan_invalido_vuelve_al_modelo_y_no_se_aplica(luna, pc):  # noqa: F811

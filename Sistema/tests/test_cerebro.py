@@ -21,6 +21,7 @@ def luna(tmp_path, monkeypatch):
     from luna import aprender
     monkeypatch.setattr(aprender, "anotar_leccion", lambda *a: None)
     monkeypatch.setattr(cerebro, "_segunda_vista", lambda *a: None)
+    monkeypatch.setattr(cerebro, "_segunda_mirada", lambda *a: None)
     monkeypatch.setattr(cerebro.verdad, "comprobar", lambda *a, **k: ([], []))
     recibido = []
 
@@ -68,6 +69,45 @@ def test_ollama_apagado_se_dice(monkeypatch, luna):
     monkeypatch.setattr(cerebro, "pensar", lambda *a: (_ for _ in ()).throw(nucleo.urllib.error.URLError("rechazada")))
     r = cadena.atender("hola", CFG, lambda *a: False)
     assert not r["aprobado"] and "Ollama no contesta" in r["respuesta"]
+
+
+def test_un_pedido_no_se_contesta_como_platica(luna, monkeypatch):
+    """2026-12-22: «el menu se quedo pegado» terminaba en consejos, sin hacer nada."""
+    monkeypatch.setattr(cerebro, "_segunda_mirada", lambda *a: ("escritorio", "arreglar el menú"))
+    monkeypatch.setattr(cerebro, "_sistema_grande", lambda area, pedido, *a: cerebro._r(f"hecho en {area}"))
+    visto = luna("Prueba a reiniciar.", ("pedir_sistema", {"area": "escritorio", "pedido": "arreglar el menú"}))
+    assert cerebro.atender("el menu se quedo pegado", CFG, lambda *a: False)["respuesta"] == "hecho en escritorio"
+    assert "pedir_sistema con area=escritorio" in visto[1][-1]["content"]
+    visto = luna("Prueba a reiniciar.", "No puedo.")  # se le insiste una sola vez
+    assert cerebro.atender("el menu se quedo pegado", CFG, lambda *a: False)["respuesta"] == "No puedo."
+
+
+def test_la_segunda_mirada_no_estorba_si_falla(monkeypatch):
+    monkeypatch.setattr(cerebro, "_opciones", lambda cfg: {})
+    monkeypatch.setattr(nucleo, "chat_json", lambda *a, **k: (_ for _ in ()).throw(ValueError("x")))
+    assert cerebro._empujon(CFG, "hola", "Hola") == []
+
+
+def test_una_funcion_mal_escrita_se_reintenta(monkeypatch):
+    """2026-12-22: Ollama contestaba HTTP 500 («expected element type <function> but have <parameter>») y Luna se caía."""
+    mal = nucleo.ErrorOllama(500, "/api/chat", '{"error":"expected element type <function> but have <parameter>"}')
+    vistas, cola = [], [mal, {"message": {"content": "hola"}}]
+
+    def ollama(cfg, ruta, datos, timeout=0):
+        vistas.append(datos["options"])
+        r = cola.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+    monkeypatch.setattr(nucleo, "_ollama", ollama)
+    assert cerebro.pensar(CFG, [], [], {"temperature": 0})["content"] == "hola"
+    assert vistas[0] == {"temperature": 0} and vistas[1]["seed"] == 1 and vistas[1]["temperature"] > 0
+    cola[:] = [mal] * 3
+    with pytest.raises(nucleo.ErrorOllama):  # no insiste para siempre
+        cerebro.pensar(CFG, [], [], {})
+    cola[:] = [nucleo.ErrorOllama(500, "/api/chat", "cuda error"), {"message": {"content": "no"}}]
+    with pytest.raises(nucleo.ErrorOllama):  # otra falla no se esconde
+        cerebro.pensar(CFG, [], [], {})
 
 
 @solo_windows

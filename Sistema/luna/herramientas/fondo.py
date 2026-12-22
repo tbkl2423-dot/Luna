@@ -223,16 +223,19 @@ def buscar(nombre, carpetas=None):
 
 
 IMAGEN = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
-CAPTURA = re.compile(r"captura de pantalla|screenshot|capturas", re.I)  # nadie las quiere de fondo y llenaban la lista
+
+
+def _ruta_mini(archivo, destino=None):
+    import hashlib
+    f = Path(archivo)
+    destino = Path(destino or Path(os.environ.get("LOCALAPPDATA", "")) / "Norbanner" / "construir_fondos")
+    return destino / (hashlib.sha1(f"{f}|{f.stat().st_mtime}".encode()).hexdigest()[:20] + ".jpg")
 
 
 def miniatura(archivo, destino=None):
     """Una imagen chica de esa foto o video ("" si no se puede leer)."""
-    import hashlib
-    f = Path(archivo)
-    destino = Path(destino or Path(os.environ.get("LOCALAPPDATA", "")) / "Norbanner" / "construir_fondos")
-    destino.mkdir(parents=True, exist_ok=True)
-    m = destino / (hashlib.sha1(f"{f}|{f.stat().st_mtime}".encode()).hexdigest()[:20] + ".jpg")
+    f, m = Path(archivo), _ruta_mini(archivo, destino)
+    m.parent.mkdir(parents=True, exist_ok=True)
     if not m.is_file():
         for salto in (["-ss", "3"], []) if f.suffix.lower() in VIDEO else ([],):  # un video de menos de 3 s no tiene ese cuadro
             subprocess.run([_ffmpeg(), "-v", "error", *salto, "-i", str(f), "-frames:v", "1", "-vf", "scale=960:-2", "-q:v", "5", "-y", str(m)],
@@ -242,26 +245,51 @@ def miniatura(archivo, destino=None):
     return str(m) if m.is_file() else ""
 
 
-def galeria(carpetas=None, cuantos=60, destino=None):
-    """Para Construir: las imágenes y videos más nuevos del usuario, con una miniatura guardada (se hace una sola vez)."""
-    from concurrent.futures import ThreadPoolExecutor
-    hallados = {}
-    for c in carpetas if carpetas is not None else carpetas_usuario():
-        for f in c.rglob("*"):
-            if CAPTURA.search(str(f.relative_to(c))):
-                continue
-            tipo = "video" if f.suffix.lower() in VIDEO else "imagen" if f.suffix.lower() in IMAGEN else None
-            try:
-                if tipo and f.stat().st_size > 100_000:  # los iconos y recortes no son fondos
-                    hallados[f] = (f.stat().st_mtime, tipo)
-            except OSError:
-                continue
+def _ruta_mios():
+    return Path(os.environ.get("LOCALAPPDATA", "")) / "Norbanner" / "mis_fondos.json"  # también lo lee el menú de Moon
 
-    def mini(x):
-        m = miniatura(x[0], destino)
-        return {"nombre": x[0].stem, "ruta": str(x[0]), "tipo": x[1][1], "mini": m} if m else None
-    with ThreadPoolExecutor(4) as p:
-        return [x for x in p.map(mini, sorted(hallados.items(), key=lambda x: (x[1][1] != "video", -x[1][0]))[:cuantos]) if x]
+
+def mis_fondos():
+    """Los fondos que subió el usuario, el más nuevo primero. Mientras no suba ninguno, solo el que ya tiene puesto en Moon."""
+    try:
+        return [x for x in json.loads(_ruta_mios().read_text(encoding="utf-8")) if isinstance(x, str)]
+    except FileNotFoundError:
+        try:
+            puesto = norbanner.leer().get("desktop", {}).get("liveWallpaper", "")
+        except (OSError, ValueError):
+            puesto = ""
+        return [puesto] if puesto else []
+
+
+def _guardar_mios(lista):
+    _ruta_mios().parent.mkdir(parents=True, exist_ok=True)
+    _ruta_mios().write_text(json.dumps(lista, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def _sin(archivo):
+    return [x for x in mis_fondos() if os.path.normcase(x) != os.path.normcase(str(archivo))]
+
+
+def subir(archivo):
+    """Agrega un archivo elegido por el usuario a sus fondos (el archivo se queda donde está)."""
+    error = validar({"archivo": str(archivo)})
+    if error:
+        raise RuntimeError(error)
+    _guardar_mios([str(archivo), *_sin(archivo)])
+
+
+def quitar_mio(archivo):
+    """Lo quita de la lista, con su miniatura; el archivo no se borra."""
+    _guardar_mios(_sin(archivo))
+    if Path(archivo).is_file():
+        _ruta_mini(archivo).unlink(missing_ok=True)
+
+
+def galeria(destino=None):
+    """Para Construir: SOLO los fondos que subió el usuario (2026-12-22: "los fondos de pantalla los debo de subir yo, moon no
+    debe escanear todo"). Nunca recorre carpetas."""
+    return [{"nombre": f.stem, "ruta": str(f), "tipo": "video" if f.suffix.lower() in VIDEO else "imagen",
+              "mini": miniatura(f, destino)} for f in map(Path, mis_fondos()) if f.is_file()]
 
 
 def _soltar_lively():
