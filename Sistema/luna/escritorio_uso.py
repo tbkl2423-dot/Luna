@@ -7,6 +7,8 @@ sigue como siempre. Jugando o en stream mandan los perfiles de juego.
 """
 import json
 import os
+import threading
+import time
 from pathlib import Path
 
 ESTADO = Path(os.environ.get("LOCALAPPDATA", "")) / "Luna" / "escritorio_uso.json"
@@ -66,7 +68,39 @@ def _leer():
         return {}
 
 
+_turno = threading.Lock()  # la vuelta de la vigía y el hilo que mira el archivo no arrancan las luces a la vez
+_hilo = {"t": None}
+
+
+def mirar(ruta, log=print, cada_s=0.5, parar=lambda: False):
+    """Nota el cambio de escritorio en cuanto Moon lo guarda, sin esperar la vuelta de la vigía (15 s). Solo mira la fecha del
+    archivo; lo lee cuando cambia."""
+    visto = None
+    while not parar():
+        try:
+            fecha = os.stat(ruta).st_mtime_ns
+            if fecha != visto:
+                visto = fecha
+                time.sleep(0.2)  # que Moon termine de escribirlo
+                tick(log)
+        except Exception as e:  # noqa: BLE001 - la vuelta normal de la vigía lo reintenta
+            log(f"luces del escritorio: {e}")
+        time.sleep(cada_s)
+
+
+def asegurar_hilo(log=print):
+    from .herramientas import norbanner
+    if _hilo["t"] is None or not _hilo["t"].is_alive():
+        _hilo["t"] = threading.Thread(target=mirar, args=(norbanner.RUTA, log), name="escritorio-uso", daemon=True)
+        _hilo["t"].start()
+
+
 def tick(log=print):
+    with _turno:
+        return _tick(log)
+
+
+def _tick(log):
     """Las luces del escritorio puesto. Solo actúa al cambiar de escritorio (o de ajuste): si luego mueves las luces a mano, se
     quedan como las dejaste. Mientras construyes no toca nada."""
     from . import luces

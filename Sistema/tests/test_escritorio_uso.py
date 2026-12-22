@@ -98,3 +98,20 @@ def test_construir_y_luna_recomiendan_lo_mismo():
     ids = re.findall(r'\{ id: "(\w+)"', ts)
     pone = [json.loads(re.sub(r"(\w+):", r'"\1":', x)) for x in re.findall(r"pone: (\{[^}]*\})", ts)]
     assert dict(zip(ids, pone)) == eu.USOS
+
+
+def test_nota_el_cambio_en_cuanto_se_guarda(pc, tmp_path, monkeypatch):
+    archivo = tmp_path / "shell.json"
+    archivo.write_text("1")
+    vueltas, ticks = [], []
+    monkeypatch.setattr(eu.time, "sleep", lambda s: None)
+    monkeypatch.setattr(eu, "tick", lambda log: ticks.append(len(vueltas)))
+
+    def parar():
+        vueltas.append(1)
+        if len(vueltas) == 4:
+            import os
+            os.utime(archivo, ns=(1, 1))
+        return len(vueltas) > 6
+    eu.mirar(archivo, parar=parar)
+    assert ticks == [1, 4]  # al abrir y al cambiar; las demás vueltas no leen nada
