@@ -172,6 +172,16 @@ impl Live {
         }
     }
 
+    /// Moon: keeps a video's clock going between two drawings of the desktop.
+    /// Media Foundation must be asked at the video's own pace: asked at 30 a
+    /// second for a video of 60, it falls behind and stands still until the
+    /// next key frame (four seconds, seen 2026-12-21).
+    pub fn tick(&self) {
+        if let Self::Video(video) = self {
+            video.tick();
+        }
+    }
+
     /// Before drawing the desktops: the GIF's frames once decoded, the
     /// video's newest frame copied to its texture.
     pub fn advance(&mut self, gpu: &Gpu) {
@@ -494,6 +504,13 @@ impl Video {
         }
     }
 
+    fn tick(&self) {
+        if !self.paused {
+            // SAFETY: A plain call on our engine.
+            let _ = unsafe { self.engine.OnVideoStreamTick() };
+        }
+    }
+
     fn advance(&mut self, gpu: &Gpu) {
         if self.paused {
             return;
@@ -661,18 +678,36 @@ mod live_tests {
             Ok(video) => video,
             Err(error) => panic!("could not open the video: {error}"),
         };
+        // Moon: long enough to loop, with no hole where the picture stands
+        // still. Asked at the desktop's pace, drawn at 30 a second.
         let start = Instant::now();
         let mut frames = 0;
         let mut last = -1;
-        while start.elapsed() < Duration::from_secs(3) {
-            video.advance(&gpu);
+        let mut seen = Instant::now();
+        let mut turn = 0_u32;
+        let mut hole = Duration::ZERO;
+        while start.elapsed() < Duration::from_secs(22) {
+            turn += 1;
+            if turn % 2 == 0 {
+                video.advance(&gpu);
+            } else {
+                video.tick();
+            }
             if video.last != last && video.bitmap.is_some() {
+                if frames > 0 && seen.elapsed() > Duration::from_millis(250) {
+                    println!("hole {:?} at {:?} (video {})", seen.elapsed(), start.elapsed(), video.last / 10_000);
+                }
+                if frames > 0 {
+                    hole = hole.max(seen.elapsed());
+                }
+                seen = Instant::now();
                 frames += 1;
                 last = video.last;
             }
-            thread::sleep(Duration::from_millis(16));
+            thread::sleep(Duration::from_millis(15));
         }
-        println!("{frames} frames in 3 s");
-        assert!(frames > 10);
+        println!("{frames} frames in 22 s, longest hole {hole:?}");
+        assert!(frames > 22 * 15);
+        assert!(hole.max(seen.elapsed()) < Duration::from_millis(500));
     }
 }
