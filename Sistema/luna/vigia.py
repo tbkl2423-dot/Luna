@@ -92,6 +92,8 @@ def limpiar_historial(cfg):
     with _db(cfg) as con:
         for tabla in ("muestras", "procesos_pesados", "eventos"):
             con.execute(f"DELETE FROM {tabla} WHERE fecha < ?", (limite,))
+    from . import registro
+    registro.limpiar(cfg, limite)
 
 
 def eventos_recientes(cfg, horas=24, maximo=30):
@@ -717,6 +719,9 @@ def bucle(cfg=None):
     while True:
         try:
             cfg = nucleo.cargar_config()  # toma cambios de config sin reiniciar
+            if os.name == "nt":  # semana de uso: FPS, red, calor, bajones y subidas, minuto a minuto (2026-12-22)
+                from . import registro
+                registro.asegurar(lambda t: _log(cfg, t))
             v = cfg["vigia"]
             auto = v["modo_juego_auto"] and os.name == "nt"
             juego = detectar_juego(cfg) if auto else None

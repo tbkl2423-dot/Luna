@@ -42,6 +42,10 @@ def presentmon():
         r = shutil.which(nombre)
         if r:
             return Path(r)
+    from . import rutas
+    propio = sorted((rutas.PROGRAMAS / "PresentMon").glob("PresentMon*.exe"))
+    if propio:
+        return propio[-1]
     patrones = [os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Packages\Intel.PresentMon.Console*\**\PresentMon*.exe"),
                 os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Links\PresentMon*.exe"),
                 r"C:\Program Files\Intel\PresentMon\**\PresentMon*.exe"]
@@ -106,14 +110,17 @@ def resumen(ms):
 
 def _captura_interrumpible(args, segundos, detener):
     with tempfile.TemporaryFile() as salida:
-        with subprocess.Popen(args, stdout=salida, stderr=subprocess.STDOUT) as proceso:
+        # Sin ventana (desde la vigía saldría una consola encima del juego) y con prioridad normal (la vigía va en la más baja).
+        with subprocess.Popen(args, stdout=salida, stderr=subprocess.STDOUT,
+                              creationflags=0x08000000 | 0x20 if os.name == "nt" else 0) as proceso:
             limite = time.monotonic() + segundos + 15
             while proceso.poll() is None:
                 if detener():
                     nombre = args[args.index("--session_name") + 1]
                     try:
                         subprocess.run([args[0], "--session_name", nombre, "--terminate_existing_session"],
-                                       capture_output=True, timeout=3)
+                                       capture_output=True, timeout=3,
+                                       creationflags=0x08000000 if os.name == "nt" else 0)
                         proceso.wait(timeout=3)
                     except (OSError, subprocess.TimeoutExpired):
                         proceso.kill()
@@ -153,6 +160,31 @@ def _carpeta_ayudante():
 
 def _admin():
     return os.name != "nt" or bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
+GRUPO_FPS = "S-1-5-32-559"  # «Usuarios del registro de rendimiento»: Windows deja contar cuadros sin ser administrador
+
+
+def permitido():
+    """¿Esta sesión puede contar cuadros sin pedir permiso?"""
+    if _admin() or _ayudante_vivo():
+        return True
+    r = subprocess.run(["whoami", "/groups", "/fo", "csv"], capture_output=True, text=True, errors="replace", creationflags=0x08000000)
+    return GRUPO_FPS + '"' in r.stdout
+
+
+def permitir():
+    """Al instalar (ya como administrador): mete al usuario en ese grupo. Vale desde el siguiente inicio de sesión."""
+    from .herramientas.sistema import como_admin, ps
+    script = (f"$ErrorActionPreference = 'Stop'\n$yo = [Security.Principal.WindowsIdentity]::GetCurrent()\n"
+              f"$hay = @(Get-LocalGroupMember -SID '{GRUPO_FPS}' -ErrorAction SilentlyContinue | Where-Object {{ $_.SID -eq $yo.User }}).Count\n"
+              f"if ($hay) {{ 'ya estaba' }} else {{ Add-LocalGroupMember -SID '{GRUPO_FPS}' -Member $yo.Name; 'puesto' }}")
+    texto = (ps if _admin() else como_admin)(script)[0].strip()
+    if texto not in ("ya estaba", "puesto"):
+        raise RuntimeError(f"Windows no dio el permiso para medir FPS: {texto[-200:]}")
+    if texto == "puesto":
+        (_carpeta_ayudante() / "grupo_puesto.txt").write_text(GRUPO_FPS, encoding="utf-8")  # para quitarlo al desinstalar
+    return texto
 
 
 def _ayudante_vivo():

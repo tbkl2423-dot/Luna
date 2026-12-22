@@ -356,6 +356,8 @@ def apps_para(e):
     ]
     if "intel" in (e.get("cpu") or "").lower() or "intel" in e.get("gpu_vendedores", []):
         apps.append(("Intel Driver & Support Assistant", lambda cfg, avance=None: apps_luna.intel_dsa(avance)))
+    if juega(e):
+        apps.append(("PresentMon (FPS de tus juegos)", lambda cfg, avance=None: apps_luna.presentmon(avance)))
     if "stream" in (e.get("usos") or []):  # solo creadores de contenido (2026-12-21)
         apps.append(("OBS Studio (streams y grabación)", _obs))
     if e["tipo"] == "escritorio":
@@ -1264,7 +1266,9 @@ def main(argv):
     # 2026-12-21: test de una semana de uso. La vigía mide cómo usas la PC; al cumplirse, Luna muestra las métricas,
     # baja lo que de verdad usas y vuelve a optimizar (semana_uso.py).
     try:
-        from . import nucleo, semana_uso
+        from . import equipo, nucleo, registro, semana_uso
+        ficha = st.get("equipo") or {}
+        texto += "\n" + registro.planear(cfg, equipo.resumen(ficha) if ficha else "", ficha.get("usos") or [])
         texto += "\n" + semana_uso.iniciar(cfg, (st.get("equipo") or {}).get("usos") or [])
         nucleo.guardar_config(cfg)
     except Exception as ex:  # noqa: BLE001 - sin test igual queda instalado

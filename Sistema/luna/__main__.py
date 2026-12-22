@@ -19,7 +19,7 @@ DIAGNÓSTICO (solo lectura)
 OPTIMIZACIÓN (pide confirmación)
   luna optimizar | luna inicio | luna procesos | luna limpiar-programas | luna limpiar-restos
   luna primer-arranque [deshacer]  lo que hace el instalador: escaneo, drivers, apps, optimizar, ordenar
-  luna semana [iniciar|cerrar --ya]  test de 1 semana: cómo usas la PC (juegos, sistema) y optimizar con eso
+  luna semana [iniciar|comprobar|cerrar --ya]  test de 1 semana: cómo usas la PC (juegos, sistema) y optimizar con eso
   luna perfil [nombre]            perfiles de Windows; también: perfil roblox|fortnite|minecraft <perfil>
   luna calibra fortnite para competitivo | luna prueba roblox resultado | luna mide fps
   luna configura obs              perfiles de stream y grabación (catálogo, respaldo, medición)

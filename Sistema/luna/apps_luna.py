@@ -215,6 +215,27 @@ def pawnio(avance=None):
     return winget_o("namazso.PawnIO", directo)
 
 
+def presentmon(avance=None):
+    """El contador de FPS de Intel (2026-12-22: la semana de uso mide los juegos). Lee eventos de Windows; no toca el juego."""
+    from . import fps
+    if fps.presentmon():
+        texto = "ya estaba"
+    else:
+        def directo():
+            url = _ultima_release("GameTechDev/PresentMon", r"PresentMon-[\d.]+-x64\.exe")
+            f = bajar(url, rutas.PROGRAMAS / "PresentMon" / url.rsplit("/", 1)[-1], avance, "Descargando PresentMon")
+            try:
+                firma(f, "Intel")
+            except RuntimeError:
+                f.unlink(missing_ok=True)
+                raise
+            return "instalado"
+        texto = winget_o("Intel.PresentMon.Console", directo)
+        if not fps.presentmon():
+            texto = directo()
+    return f"{texto}; permiso para medir FPS: {fps.permitir()}"
+
+
 def intel_dsa(avance=None):
     def directo():
         f = bajar("https://dsadata.intel.com/installer",

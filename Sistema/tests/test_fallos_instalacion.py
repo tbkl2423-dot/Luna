@@ -114,3 +114,25 @@ def test_instalador_el_aviso_de_gh_no_corta_y_nunca_instala_en_system32(tmp_path
                        text=True, errors="replace")
     assert "T=SESION_FALSA_DE_PRUEBA_123" in r.stdout, r.stdout + r.stderr
     assert f"D={Path.home() / 'Luna'}" in r.stdout and f"E={tmp_path / 'Luna'}" in r.stdout
+
+
+def test_antes_de_bajar_nada_revisa_espacio_y_sitios(tmp_path):
+    """2026-12-22: una PC sin Python, Ollama ni modelos se entera antes de empezar, no a media descarga. Sin internet."""
+    guion = tmp_path / "revisa.ps1"
+    guion.write_text(r"""param($f, $d)
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ast = [Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$null)
+foreach ($n in 'Get-Libre', 'Get-Impedimentos') { . ([scriptblock]::Create(($ast.FindAll({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)[0]).Extent.Text)) }
+$script:vistos = @()
+function Test-Sitio($Url) { $script:vistos += $Url; $Url -notmatch 'ollama' }
+$env:LOCALAPPDATA = $d; $env:USERPROFILE = $d; $env:Path = "$env:windir\System32"
+$GB_LUNA = 9999999; $GB_WINDOWS = 0
+Get-Impedimentos (Join-Path $d 'Luna')
+'VISTOS ' + ($script:vistos -join ' ')
+""", encoding="utf-8-sig")
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(guion), str(PS1), str(tmp_path)],
+                       capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert "Luna necesita 9999999 GB" in r.stdout and "no puede llegar a Ollama" in r.stdout and "modelos de IA" in r.stdout, r.stderr
+    assert "pypi.org" in r.stdout and "registry.ollama.ai" in r.stdout
+    texto = PS1.read_text(encoding="utf-8-sig")
+    assert texto.index("Get-Impedimentos $Destino)") < texto.index("Conectando con GitHub")

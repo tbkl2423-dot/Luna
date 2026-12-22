@@ -23,8 +23,11 @@ $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBat
 $sv = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew `
       -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -Priority 7
 $a = New-ScheduledTaskAction -Execute $datos.pythonw -Argument '-m luna vigia' -WorkingDirectory $datos.dir
+# Al iniciar sesión y, cada 5 min, si no está corriendo (IgnoreNew: nunca hay dos). RestartCount solo la levantaba 3 veces.
+$tv = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$tv.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
 Register-ScheduledTask -TaskPath '\MiSistema\' -TaskName 'Vigia' -Action $a -Settings $sv -Force `
-  -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) | Out-Null
+  -Trigger $tv | Out-Null
 $t1 = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME; $t1.Delay = 'PT3M'
 $a = New-ScheduledTaskAction -Execute $datos.pythonw -Argument '-m luna informe --notificar' -WorkingDirectory $datos.dir
 Register-ScheduledTask -TaskPath '\MiSistema\' -TaskName 'Informe' -Action $a -Settings $s -Force `
@@ -61,6 +64,11 @@ def instalar(cfg, con_smart=True):
     log = []
     texto, _ = ps(datos_ps({"pythonw": str(Path(sys.executable).with_name("pythonw.exe")), "dir": str(RAIZ)}) + USUARIO_PS)
     log.append(texto)
+    from . import red_router
+    try:  # 2026-12-22: solo existía en la PC donde se puso a mano; en las demás no se medía la latencia
+        log.append(f"Sensor de red: {red_router.instalar().strip()}")
+    except Exception as e:  # noqa: BLE001 - lo demás queda instalado; `luna salud` lo marca
+        log.append(f"Sensor de red: no quedó ({e})")
     if con_smart and cfg["sensores"].get("smart_diario") and cfg["sensores"].get("smart") == "admin":
         archivo = sensores.carpeta(cfg) / "smart.json"
         script = SMART_LECTURA.format(archivo=str(archivo).replace("'", "''"))

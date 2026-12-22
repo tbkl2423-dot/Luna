@@ -275,6 +275,7 @@ $ruta = '\MiSistema\'
 $nombre = 'SensorRed'
 $accion = New-ScheduledTaskAction -Execute $datos.pythonw -Argument '-B -m luna.red_router' -WorkingDirectory $datos.raiz
 $inicio = New-ScheduledTaskTrigger -AtLogOn -User $usuario
+$inicio.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
 $principal = New-ScheduledTaskPrincipal -UserId $usuario -LogonType Interactive -RunLevel Limited
 $ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskPath $ruta -TaskName $nombre -Action $accion -Trigger $inicio -Principal $principal -Settings $ajustes -Force | Out-Null

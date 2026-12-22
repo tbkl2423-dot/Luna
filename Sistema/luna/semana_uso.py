@@ -218,12 +218,17 @@ def metricas(cfg, desde=None, hasta=None):
                                         "cpu_prom": cpu and round(cpu), "cpu_temp_max": cput}
     except Exception:  # noqa: BLE001 - sin muestras de la vigía igual hay métricas de uso
         pass
+    try:
+        from . import registro
+        continuo = registro.resumen(cfg, desde)
+    except (sqlite3.Error, OSError):
+        continuo = ""
     pico = max(range(24), key=lambda h: por_hora[h]) if activo_min else None
     return {"desde": desde, "hasta": hasta, "dias_con_uso": len(dias), "activo_min": round(activo_min),
             "por_categoria": {c: round(m) for c, m in sorted(por_cat.items(), key=lambda x: -x[1])},
             "juegos": [{"exe": e, "min": round(m), **por_juego.get(e, {})} for e, m in juegos[:10]],
             "programas": [{"exe": e, "categoria": c, "min": round(m)} for e, c, m in programas[:15]],
-            "hora_pico": pico, "sistema": sistema}
+            "hora_pico": pico, "sistema": sistema, "registro": continuo}
 
 
 def usos_medidos(m, minimo_min=60, minimo_pct=0.05):
@@ -257,6 +262,8 @@ def texto_metricas(m, declarados=()):
         lineas.append(f"Sistema: CPU uso máx {s['cpu_max']} %, RAM prom {s['ram_prom']} % (máx {s['ram_max']} %), "
                       f"GPU máx {s['gpu_temp_max']} °C" + (f", CPU máx {s['cpu_temp_max']} °C" if s.get("cpu_temp_max")
                                                           else "") + ".")
+    if m.get("registro"):
+        lineas.append(m["registro"])
     medidos = usos_medidos(m)
     if declarados:
         nuevos = [u for u in medidos if u not in declarados]
@@ -345,7 +352,7 @@ def cerrar(cfg, forzar=False, esperar_juego=True):
     try:
         from . import equipo as eq_mod, metricas as decisor
         primer_arranque.requiere_ollama(cfg)
-        componentes = decisor.de_la_semana(cfg, usos, (eq_mod.resumen(eq) if eq.get("ram_gb") else "") + "\nSu semana: " + reporte[:900])
+        componentes = decisor.de_la_semana(cfg, usos, (eq_mod.resumen(eq) if eq.get("ram_gb") else "") + "\nSu semana: " + ((m.get("registro") or "") + "\n" + reporte.replace(m.get("registro") or "\0", ""))[:1300])
     except Exception as ex:  # noqa: BLE001 - sin Ollama igual se ofrece lo demás
         nota = f"\n\nOllama no pudo decidir tus componentes ({type(ex).__name__}: {str(ex)[:120]}). Pídeselo a Luna: «configura mi PC según mis métricas»."
     if apps:
@@ -431,9 +438,13 @@ def main(argv):
     cfg = nucleo.cargar_config()
     if argv[:1] == ["cerrar"]:
         print(cerrar(cfg, forzar="--ya" in argv))
+    elif argv[:1] == ["comprobar"]:
+        from . import registro
+        print(registro.comprobar(cfg))
     elif argv[:1] == ["iniciar"]:
         usos = (cfg.get("uso_equipo") or {}).get("usos") or []
-        texto = iniciar(cfg, usos)
+        from . import equipo, registro
+        texto = registro.planear(cfg, equipo.resumen(equipo.leer()), usos) + "\n" + iniciar(cfg, usos)
         nucleo.guardar_config(cfg)
         print(texto)
     else:

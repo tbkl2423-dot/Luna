@@ -30,6 +30,7 @@ PEDIDO_DIAGNOSTICO = re.compile(
 )
 
 TAREAS = {"Vigia": "modo juego automático, sensores y panel", "Informe": "auditor + informe diario",
+          "SensorRed": "latencia de internet y del router",
           "SMART": "salud de discos", "Optimizar": "reaplica la optimización al iniciar sesión",
           "Sensores CPU": "temperatura del CPU (LibreHardwareMonitor)"}
 

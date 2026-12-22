@@ -49,6 +49,60 @@ function Stop-ConError([string]$Texto) {
     Write-Avance 0 'No se pudo instalar Luna' -Fin -Final ([ordered]@{ ok = $false; fallos = @($Texto); texto = $Texto })
 }
 
+# ============================================================================ antes de bajar nada
+# 2026-12-22, usuario: "verifica que las computadoras sin Python, Ollama, modelos y programas puedan descargarlo antes de
+# descargar el entorno de Luna". Medido: modelos 21 GB, librerías 3 GB, Ollama 5 GB, más drivers, programas y temporales.
+$GB_LUNA = 28
+$GB_WINDOWS = 10
+
+function Get-Libre([string]$Ruta) {
+    try { return [Math]::Floor((New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Ruta))).AvailableFreeSpace / 1GB) } catch { return $null }
+}
+
+function Test-Sitio([string]$Url) {
+    # Cualquier respuesta del servidor vale (también un 403 o un 404): se comprueba que la PC llega a él.
+    foreach ($i in 1..3) {
+        try {
+            $q = [Net.HttpWebRequest]::Create($Url); $q.Method = 'HEAD'; $q.UserAgent = 'Luna'; $q.Timeout = 15000
+            $q.GetResponse().Close()
+            return $true
+        } catch {
+            $e = $_.Exception
+            while ($e -and -not ($e -is [Net.WebException])) { $e = $e.InnerException }
+            if ($e -and $e.Response) { $e.Response.Close(); return $true }
+            if ($i -lt 3) { Start-Sleep 2 }
+        }
+    }
+    return $false
+}
+
+function Get-Impedimentos([string]$Destino, $Sitios = $null) {
+    $mal = @()
+    $modelos = (Test-Path (Join-Path $Destino 'Modelos\manifests')) -or (Test-Path (Join-Path $env:USERPROFILE '.ollama\models\manifests'))
+    $ollama = (Get-Command ollama.exe -ErrorAction SilentlyContinue) -or (Test-Path "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe") -or
+              (Test-Path (Join-Path $Destino 'Programas\Ollama\ollama.exe'))
+    if (-not $modelos) {  # si ya tiene los modelos es una actualización: casi no ocupa más
+        $raiz = [IO.Path]::GetPathRoot($Destino); $sistema = "$env:SystemDrive\"
+        $piden = if ($raiz -eq $sistema) { @{ $raiz = $GB_LUNA + $GB_WINDOWS } } else { @{ $raiz = $GB_LUNA; $sistema = $GB_WINDOWS } }
+        foreach ($u in $piden.Keys) {
+            $libre = Get-Libre $u
+            if ($null -ne $libre -and $libre -lt $piden[$u]) { $mal += "En $u hay $libre GB libres y Luna necesita $($piden[$u]) GB" }
+        }
+    }
+    if ($null -eq $Sitios) {
+        $Sitios = [ordered]@{ 'las librerías de Python (pypi.org)' = 'https://pypi.org/simple/pip/' }
+        $Sitios['los archivos de Python (files.pythonhosted.org)'] = 'https://files.pythonhosted.org/'
+        if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe") -and -not (Test-Path 'C:\Program Files\Python312\python.exe')) {
+            $Sitios['Python (python.org)'] = 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe'
+        }
+        if (-not $ollama) { $Sitios['Ollama (ollama.com)'] = 'https://ollama.com/download/OllamaSetup.exe' }
+        if (-not $modelos) { $Sitios['los modelos de IA (registry.ollama.ai)'] = 'https://registry.ollama.ai/v2/library/bge-m3/manifests/latest' }
+        $Sitios['los programas (github.com)'] = 'https://api.github.com/'
+    }
+    foreach ($s in $Sitios.Keys) { if (-not (Test-Sitio $Sitios[$s])) { $mal += "Esta PC no puede llegar a $s" } }
+    return $mal
+}
+
 # ============================================================================ descarga (sin administrador)
 if ($Descargar) {
     $temporal = $null
@@ -60,6 +114,12 @@ if ($Descargar) {
         $zip = Join-Path $temporal 'Luna.zip'
         $archivos = Join-Path $temporal 'archivos'
         New-Item -ItemType Directory -Path $archivos -Force | Out-Null
+        Write-Avance 0 'Revisando que tu PC pueda descargar todo' 'Espacio libre, Python, Ollama, modelos y programas'
+        $impide = @(Get-Impedimentos $Destino)
+        if ($impide.Count) {
+            throw ("todavía no se bajó ni se cambió nada, porque la instalación no iba a terminar. " + ($impide -join '. ') +
+                   '. Libera espacio o revisa tu internet (red de escuela o trabajo, VPN, antivirus) y vuelve a pegar la línea.')
+        }
         Write-Avance 1 'Conectando con GitHub'
         # 2026-12-20, usuario: "que cualquier persona con el link, tenga o no cuenta, pueda descargar Luna": el
         # repositorio es público y se baja sin cuenta. Con GitHub CLI y sesión (-Gh) se usa su token (sirve también
