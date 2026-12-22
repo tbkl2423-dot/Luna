@@ -1,4 +1,6 @@
 """Ollama maneja Moon y las aplicaciones directamente (2026-12-21). El modelo es falso y no se cambia la PC."""
+from pathlib import Path
+
 import pytest
 
 from luna import aprender, cadena, cerebro, herramientas, mando, perifericos, registros_ia
@@ -13,6 +15,7 @@ def pc(monkeypatch):
     monkeypatch.setattr(mando, "_estado", lambda m, p, cfg=None: "luces apagadas")
     monkeypatch.setattr(windows, "preparar", lambda p, c, d: {"dominio": d, "peticion": p, "instalados": [], "diseno": {}})
     monkeypatch.setattr(windows, "validar", lambda r, c: herramientas.validar_plan(windows.leer_propuesta(r), c, windows._ctx))
+    monkeypatch.setattr(herramientas._luces_mod(), "OPENRGB", Path(__file__))  # como si OpenRGB estuviera instalado
     monkeypatch.setattr(windows.sistema, "bitacora", lambda *a, **k: None)
     monkeypatch.setattr(herramientas, "ejecutar", lambda c, x, a, o="": hecho.append(a) or "listo")
     return hecho
