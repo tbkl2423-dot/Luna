@@ -12,6 +12,7 @@ import winreg
 import zipfile
 from pathlib import Path
 
+from .sistema import carpeta_temporal
 from .sistema import como_admin, descargar, ps, ultima_release
 
 
@@ -46,7 +47,7 @@ def instalar(cfg, programa):
         return f"{programa} ya estaba instalado.", None
     p = cfg["windows"]["programas"][programa]
     url, version = ultima_release(p["repo"], p["archivo"], p.get("beta", False))
-    archivo = descargar(url, Path(tempfile.mkdtemp()) / url.rsplit("/", 1)[1])
+    archivo = descargar(url, carpeta_temporal() / url.rsplit("/", 1)[1])
 
     if programa == "rainmeter":
         # /AUTOSTARTUP=1 deja el acceso de inicio: los widgets vuelven solos al encender.

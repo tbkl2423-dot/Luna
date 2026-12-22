@@ -206,6 +206,8 @@ def _limpiar_salida(texto):
         l = linea.strip()
         if l.startswith(("Plan:", "Argumentos:")) or re.match(r"^\[\d+/\d+\]", l):
             utiles.append(l if not re.match(r"^\[\d+/\d+\]", l) else l.split(":")[0] + ": " + l.split(":", 1)[1][:90])
+        elif l.startswith("Cómo revertir:") and "luna herramientas" in l:
+            utiles.append(l)
     return "\n".join(utiles)
 
 
@@ -216,7 +218,8 @@ def _firma(texto):
 
 def responder_luna(cfg, h, texto, atender=None, charlar=None, repetir=None):
     """(respuesta, pendiente). pendiente = {peticion, firma} si Luna propone cambios y espera tu 'sí'."""
-    from . import cadena, dominios, nucleo
+    from . import cadena, cerebro, dominios, nucleo
+    ollama_es_luna = cerebro.activo(cfg)
     atender = atender or cadena.atender
     pend = h.get("pendiente")
     if pend and SI.match(texto):
@@ -238,17 +241,26 @@ def responder_luna(cfg, h, texto, atender=None, charlar=None, repetir=None):
         if _firma(buf.getvalue()) != pend["firma"]:
             return ("El plan cambió desde que te lo mostré, así que no hice nada. Pídemelo otra vez.", None)
         return (r.get("respuesta") or "Listo.").strip()[:3000], None
-    try:  # los tests (stream, juegos, YouTube, resultados) los hace el código, no el 9B: solo leen
+    try:  # cerebro apagado: los tests los hace el código. Con el cerebro, decide Ollama (pedir_sistema: pruebas)
         from . import prueba_entorno, prueba_escritorios, prueba_musica, prueba_stream
-        prueba = (prueba_entorno.atajo(texto, cfg) or prueba_escritorios.atajo(texto, cfg)
+        prueba = None if ollama_es_luna else (prueba_entorno.atajo(texto, cfg) or prueba_escritorios.atajo(texto, cfg)
                   or prueba_musica.atajo(texto) or prueba_stream.atajo(texto, cfg))
     except Exception as e:  # noqa: BLE001
         prueba = f"No pude hacer el test: {e}"
     if prueba:
         return prueba[:3000], None
     plan = _Plan()
-    with contextlib.redirect_stdout(plan.buf):
-        r = atender(texto, cfg, plan.confirmar)
+    previos = [m for m in h.get("mensajes", []) if not m.get("terminal")]
+    if previos and previos[-1]["de"] == "Tú" and previos[-1]["texto"] == texto.strip()[:4000]:
+        previos = previos[:-1]
+    marca = cerebro.historia.set(tuple(("assistant", m["texto"]) if m["de"] == "Luna" else
+                                       ("user", m["texto"] if m["de"] == "Tú" else f"[{m['de']}] {m['texto']}")
+                                       for m in previos[-6:]))
+    try:
+        with contextlib.redirect_stdout(plan.buf):
+            r = atender(texto, cfg, plan.confirmar)
+    finally:
+        cerebro.historia.reset(marca)
     salida = plan.buf.getvalue()
     respuesta = (r.get("respuesta") or "").strip()
     if plan.acciones:
@@ -257,7 +269,7 @@ def responder_luna(cfg, h, texto, atender=None, charlar=None, repetir=None):
         if r.get("plan"):
             pendiente["plan"] = r["plan"]
         return (f"{resumen}\n\n¿Lo hago? Responde «sí».", pendiente)
-    if not respuesta or respuesta == dominios.NO_SE:
+    if not ollama_es_luna and (not respuesta or respuesta == dominios.NO_SE):
         charlar = charlar or (lambda p: nucleo.chat(cfg, cfg["agentes"]["optimizacion"]["modelo"],
                                                     "Eres Luna, la IA local de esta PC, en un chat grupal con el "
                                                     "usuario y otros agentes. Responde breve y en español.", p))

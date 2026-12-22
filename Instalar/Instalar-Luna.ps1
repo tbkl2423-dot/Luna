@@ -19,7 +19,8 @@ param(
     [switch]$SoloPantalla,
     [string]$Estado,
     [string]$Destino,
-    [string]$Gh
+    [string]$Gh,
+    [int]$Vigilar
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,6 +51,9 @@ function Stop-ConError([string]$Texto) {
 
 # ============================================================================ descarga (sin administrador)
 if ($Descargar) {
+    $temporal = $null
+    New-Item -ItemType Directory -Force $INST | Out-Null
+    try { Start-Transcript -Path $Log -Append | Out-Null } catch { }  # si falla la descarga también hay registro
     try {
         $carpetaActual = Split-Path -Parent $Destino
         $temporal = Join-Path $INST ('descarga-' + [guid]::NewGuid().ToString('N'))
@@ -62,8 +66,13 @@ if ($Descargar) {
         # si el repositorio vuelve a ser privado).
         $token = $null
         if ($Gh -and (Test-Path -LiteralPath $Gh)) {
-            $token = & $Gh auth token --hostname github.com 2>$null
-            if ($LASTEXITCODE -ne 0) { $token = $null }
+            # 2026-12-21: gh avisa por stderr que su sesión vence y, con EAP=Stop, eso cortaba la descarga. El repositorio
+            # es público: si gh falla por lo que sea, se baja sin token.
+            $previo = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+            try {
+                $token = & $Gh auth token --hostname github.com 2>$null | Where-Object { $_ -is [string] -and $_ -match '^[A-Za-z0-9_]{20,}$' } | Select-Object -Last 1
+                if ($LASTEXITCODE -ne 0) { $token = $null }
+            } catch { $token = $null } finally { $ErrorActionPreference = $previo }
         }
         if ($token) {
             $req = [Net.HttpWebRequest]::Create("https://api.github.com/repos/$repo/zipball/main")
@@ -115,6 +124,7 @@ if ($Descargar) {
         exit 0
     } catch {
         Stop-ConError "No pude descargar Luna: $($_.Exception.Message)"
+        if ($temporal) { Remove-Item -LiteralPath $temporal -Recurse -Force -ErrorAction SilentlyContinue }
         exit 1
     }
 }
@@ -268,7 +278,10 @@ if (-not $SoloPantalla) {
         [IO.File]::WriteAllText($copia, $MyInvocation.MyCommand.ScriptBlock.ToString(), (New-Object Text.UTF8Encoding $true))
     }
     if ($DesdeGitHub) {
-        $Destino = Join-Path (Get-Location).ProviderPath 'Luna'
+        # 2026-12-21: una consola de administrador abre en System32 y Luna quedó instalada ahí.
+        $aqui = (Get-Location).ProviderPath
+        if ("$aqui\".StartsWith("$($env:SystemRoot.TrimEnd('\'))\", [StringComparison]::OrdinalIgnoreCase)) { $aqui = $env:USERPROFILE }
+        $Destino = Join-Path $aqui 'Luna'
         if (-not $Gh) { $Gh = (Get-Command gh -ErrorAction SilentlyContinue).Source }  # opcional: sin él baja sin cuenta
     } else {
         $Destino = Split-Path -Parent $PSScriptRoot
@@ -677,6 +690,13 @@ $temporizador.Add_Tick({
         if ($d.aviso) { $ui.Aviso.Text = $d.aviso }
         if ($d.pregunta -and $d.pregunta.id -ne $script:preguntaId) { Show-Pregunta $d.pregunta }
         if ($d.fin) { Show-Final $d.final; return }
+    }
+    # Con -SoloPantalla no hay proceso propio: se vigila el de Luna. Si murió sin avisar, se dice en vez de esperar siempre.
+    if ($script:Vigilar -and -not (Get-Process -Id $script:Vigilar -ErrorAction SilentlyContinue)) {
+        Start-Sleep -Milliseconds 800
+        $d = Read-Avance
+        if (-not $d -or -not $d.fin) { Stop-ConError 'Luna se cerró sin terminar. Abre una consola y escribe: luna salud' }
+        $script:Vigilar = 0
     }
     if ($script:proceso -and $script:proceso.HasExited) {
         if ($script:fase -eq 'descargar' -and $script:proceso.ExitCode -eq 0) {

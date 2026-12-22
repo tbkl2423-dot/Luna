@@ -13,10 +13,11 @@ import subprocess
 import time
 from pathlib import Path
 
+from .sistema import carpeta_temporal
 from . import norbanner
 from .. import rutas
 
-VIDEO = {".mp4", ".webm", ".mkv", ".mov", ".avi", ".wmv", ".gif"}
+VIDEO = {".mp4", ".m4v", ".webm", ".mkv", ".mov", ".avi", ".wmv", ".gif"}
 MAX_BYTES = 4 * 1024 ** 3
 
 
@@ -39,7 +40,7 @@ def _bajar_cli():
     import zipfile
     from .sistema import descargar, ultima_release
     url, _ = ultima_release("lively-community/lively", r"lively_command_utility\.zip")
-    archivo = descargar(url, Path(tempfile.mkdtemp()) / "lively_command_utility.zip")
+    archivo = descargar(url, carpeta_temporal() / "lively_command_utility.zip")
     CLI_CARPETA.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archivo) as z:
         z.extractall(CLI_CARPETA)
@@ -221,12 +222,107 @@ def buscar(nombre, carpetas=None):
     return sorted(dict.fromkeys(hallados))
 
 
+IMAGEN = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+CAPTURA = re.compile(r"captura de pantalla|screenshot|capturas", re.I)  # nadie las quiere de fondo y llenaban la lista
+
+
+def miniatura(archivo, destino=None):
+    """Una imagen chica de esa foto o video ("" si no se puede leer)."""
+    import hashlib
+    f = Path(archivo)
+    destino = Path(destino or Path(os.environ.get("LOCALAPPDATA", "")) / "Norbanner" / "construir_fondos")
+    destino.mkdir(parents=True, exist_ok=True)
+    m = destino / (hashlib.sha1(f"{f}|{f.stat().st_mtime}".encode()).hexdigest()[:20] + ".jpg")
+    if not m.is_file():
+        for salto in (["-ss", "3"], []) if f.suffix.lower() in VIDEO else ([],):  # un video de menos de 3 s no tiene ese cuadro
+            subprocess.run([_ffmpeg(), "-v", "error", *salto, "-i", str(f), "-frames:v", "1", "-vf", "scale=960:-2", "-q:v", "5", "-y", str(m)],
+                           capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if m.is_file():
+                break
+    return str(m) if m.is_file() else ""
+
+
+def galeria(carpetas=None, cuantos=60, destino=None):
+    """Para Construir: las imágenes y videos más nuevos del usuario, con una miniatura guardada (se hace una sola vez)."""
+    from concurrent.futures import ThreadPoolExecutor
+    hallados = {}
+    for c in carpetas if carpetas is not None else carpetas_usuario():
+        for f in c.rglob("*"):
+            if CAPTURA.search(str(f.relative_to(c))):
+                continue
+            tipo = "video" if f.suffix.lower() in VIDEO else "imagen" if f.suffix.lower() in IMAGEN else None
+            try:
+                if tipo and f.stat().st_size > 100_000:  # los iconos y recortes no son fondos
+                    hallados[f] = (f.stat().st_mtime, tipo)
+            except OSError:
+                continue
+
+    def mini(x):
+        m = miniatura(x[0], destino)
+        return {"nombre": x[0].stem, "ruta": str(x[0]), "tipo": x[1][1], "mini": m} if m else None
+    with ThreadPoolExecutor(4) as p:
+        return [x for x in p.map(mini, sorted(hallados.items(), key=lambda x: (x[1][1] != "video", -x[1][0]))[:cuantos]) if x]
+
+
+def _soltar_lively():
+    """Quita el video de Lively y lo cierra: con el fondo en Moon, tenerlo abierto solo gasta memoria."""
+    if video_de_lively():
+        cli = lively_store() or _cli()
+        if cli:
+            subprocess.run([str(cli), "closewp", "--monitor", "-1"], capture_output=True, text=True, timeout=60)
+    if _lively_corriendo():
+        subprocess.run(["taskkill", "/IM", "Lively.exe"], capture_output=True)
+
+
+def cambiar(cfg, archivo):
+    """(texto, archivo que había, video que debe reproducir Moon o ""). Una imagen queda como fondo de Windows. Un video lo reproduce
+    Moon (2026-12-21, usuario: "que lo haga Moon para consumir menos"); un cuadro suyo queda como fondo de Windows para los colores."""
+    f = Path(archivo)
+    if not f.is_file() or f.suffix.lower() not in VIDEO | IMAGEN:
+        raise RuntimeError(f"No puedo usar {f.name} como fondo.")
+    video = f.suffix.lower() in VIDEO
+    de_moon = norbanner.leer().get("desktop", {}).get("liveWallpaper", "")
+    antes = de_moon or (video_guardado() if video_de_lively() else "") or fondo_windows()
+    imagen = cuadro_de(f) if video else f
+    poner_fondo_windows(imagen)
+    try:  # los LED del escritorio Música toman estos colores
+        from .. import luces
+        luces.guardar_paleta_fondo(imagen)
+    except Exception:  # noqa: BLE001
+        pass
+    guardar_video(None)  # antes de cerrar Lively: si no, el centinela lo volvería a poner
+    _soltar_lively()
+    return (f"Fondo animado con Moon: {f.name}." if video else f"Fondo puesto: {f.name}."), antes, str(f) if video else ""
+
+
+def poner_en_moon(cfg, archivo):
+    """La herramienta fondo_video: lo mismo desde el chat."""
+    previo = norbanner.leer()
+    antes_lively = video_guardado()
+    texto, antes, video = cambiar(cfg, archivo)
+    d = norbanner.leer()
+    d.setdefault("desktop", {}).update(liveWallpaper=video, sampleScreen=False)
+    norbanner.guardar(d)
+    return texto, {"config": previo, "moon": True, "antes": antes, "lively": antes_lively}
+
+
+def quitar_de_moon(cfg, prev):
+    if not (prev or {}).get("moon"):
+        return quitar(cfg, prev)
+    norbanner.guardar(prev["config"])
+    if prev.get("lively"):
+        return poner(cfg, prev["lively"])[0]
+    if prev.get("antes") and Path(prev["antes"]).suffix.lower() in IMAGEN and Path(prev["antes"]).is_file():
+        poner_fondo_windows(prev["antes"])
+    return "Regresé el fondo de antes."
+
+
 def validar(args):
     if set(args) != {"archivo"} or not isinstance(args["archivo"], str):
-        return 'fondo_video lleva solo {"archivo": "ruta completa del video"}.'
+        return 'fondo_video lleva solo {"archivo": "ruta completa del video o imagen"}.'
     f = Path(args["archivo"])
-    if f.suffix.lower() not in VIDEO:
-        return f"el fondo de video debe ser uno de {sorted(VIDEO)}."
+    if f.suffix.lower() not in VIDEO | IMAGEN:
+        return f"el fondo debe ser uno de {sorted(VIDEO | IMAGEN)}."
     if not f.is_file():
         return f"no existe el archivo {f}."
     if f.stat().st_size > MAX_BYTES:

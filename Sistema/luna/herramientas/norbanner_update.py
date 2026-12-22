@@ -21,6 +21,7 @@ import time
 import zipfile
 from pathlib import Path
 
+from .sistema import carpeta_temporal
 from . import norbanner
 from .. import rutas
 
@@ -848,6 +849,8 @@ STYLES = "apps/settings/src/styles.css"
 # registro de agentes para usar un solo chat"): las secciones son Chat, Equipo y Acerca de (MoonPages.tsx). Los
 # ajustes de antes siguen en el código pero fuera del menú: esos cambios se le piden a Luna en el chat.
 NUEVOS["apps/settings/src/MoonPages.tsx"] = "MoonPages.tsx"
+# Construir (2026-12-21): "que los cambios de diseño sean interactivos, como construir una casa de los Sims".
+NUEVOS.update({f"apps/settings/src/{n}": n for n in ("ConstruirPage.tsx", "ConstruirPiezas.tsx", "ConstruirAjustes.tsx", "construir.css")})
 _ICONO_CHAT = '    chat: <><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z" /><path d="M8 10h8M8 13h5" /></>,'
 _ICONO_EQUIPO = '    equipo: <><rect x="3.5" y="4.5" width="17" height="11" rx="1.5" /><path d="M9 19.5h6M12 15.5v4" /><path d="m7 12 2.5-3 2.5 2 3-4 2 2" /></>,'
 
@@ -939,7 +942,9 @@ def ultima():
 def validar(args):
     v = args.get("version", "ultima")
     if set(args) - {"version"}:
-        return "Solo acepta 'version' (\"0.1.90\", \"ultima\" o \"actual\")."
+        return "Solo acepta 'version' (\"0.1.90\", \"ultima\", \"actual\" o \"github\")."
+    if v == "github":  # ya viene compilado: no hace falta Rust
+        return None
     if v not in ("ultima", "actual") and not (isinstance(v, str) and VERSION.fullmatch(v)):
         return "'version' debe ser como \"0.1.90\", \"ultima\" o \"actual\"."
     if not CARGO.is_file():
@@ -1005,20 +1010,58 @@ def parchado(raiz, parches=None):
     return all((nuevo in t[a]) if nuevo else (ancla not in t[a]) for a, ancla, nuevo in parches)
 
 
+def version_codigo(raiz):
+    """La versión que dice el Cargo.toml de una copia del código ("" si no hay)."""
+    try:
+        m = re.search(r'(?m)^version\s*=\s*"([\d.]+)"', (Path(raiz) / "Cargo.toml").read_text(encoding="utf-8"))
+    except OSError:
+        return ""
+    return m[1] if m else ""
+
+
+# Lo que no es código de Moon o es del proyecto del autor (sus agentes, su firma, sus páginas).
+NO_EXPORTAR = {"target", "node_modules", "dist", ".git", ".github", ".agents", ".claude", ".signpath", "skills-lock.json",
+               "README.md", "README.es.md", "README.fr.md"}
+LEEME_MOON = """# Moon
+
+El escritorio de Luna: barra, escritorios, widgets y panel de chat para Windows. Este es su código completo (Rust, Tauri y
+React), ya modificado; Luna lo compila desde aquí.
+
+Moon es una versión modificada y reescrita de [Norbanner](https://github.com/NobodyNot543/Norbanner) {version}, de sus
+colaboradores, que a su vez parte de Muelle. Se distribuye con la misma licencia MIT: el aviso original está en `LICENSE`.
+Por dentro algunos nombres (carpetas, `norbanner.exe`) siguen iguales para no romper la configuración de quien ya lo usa.
+"""
+
+
+def exportar_moon(destino, raiz=None):
+    """El código de Moon como está HOY en esta PC, limpio, para el repositorio de Luna. Reemplaza lo que había."""
+    from .. import codigo_moon
+    raiz, destino = Path(raiz or codigo_moon._raiz()), Path(destino)
+    if destino.exists() and any(destino.iterdir()) and not (destino / "apps" / "shell").is_dir():
+        raise RuntimeError(f"{destino} no parece una copia de Moon: no la reemplazo.")
+    temporal = destino.with_name(destino.name + ".copiando")
+    shutil.rmtree(temporal, ignore_errors=True)
+    shutil.copytree(raiz, temporal, ignore=lambda _, nombres: [n for n in nombres if n in NO_EXPORTAR])
+    (temporal / "README.md").write_text(LEEME_MOON.format(version=version_codigo(raiz)), encoding="utf-8", newline="\n")
+    if destino.exists():
+        shutil.rmtree(destino)
+    temporal.rename(destino)
+    return destino
+
+
 def bajar_codigo(version):
-    """Paso 1: el código fuente del tag v<version>, junto a las versiones anteriores."""
+    """El código de Moon de esa versión: el de esta PC o el que trae el repositorio de Luna. Nunca baja Norbanner."""
     destino = carpeta(version)
     if destino.is_dir():
         return destino
-    descargas = FUENTES / "descarga"
-    zip_ = norbanner_descargar(f"https://github.com/{norbanner.REPO}/archive/refs/tags/v{version}.zip",
-                               descargas / f"v{version}.zip")
-    with zipfile.ZipFile(zip_) as z:
-        raices = {n.split("/")[0] for n in z.namelist()}
-        if raices != {f"Norbanner-{version}"}:
-            raise RuntimeError(f"El zip del código no trae la carpeta esperada: {sorted(raices)[:3]}")
-        z.extractall(FUENTES)
-    return destino
+    if version_codigo(rutas.MOON) == version:  # Moon viene en el repositorio de Luna: no se baja Norbanner
+        temporal = destino.with_name(destino.name + ".copiando")
+        shutil.rmtree(temporal, ignore_errors=True)
+        shutil.copytree(rutas.MOON, temporal)
+        temporal.rename(destino)
+        return destino
+    raise RuntimeError(f"No tengo el código de Moon {version}: Norbanner no se instala, su actualización se escribe en Moon "
+                       "(pide «actualiza Moon»).")
 
 
 def norbanner_descargar(url, destino):
@@ -1028,8 +1071,11 @@ def norbanner_descargar(url, destino):
 
 def _cargo_release(raiz, paquete):
     target = Path(raiz).resolve() / "target"
+    # Los .exe van a un repositorio público: sin esto llevan dentro rutas con el nombre de usuario de quien compila.
+    quita = [f"--remap-path-prefix={Path.home()}=~", f"--remap-path-prefix={Path(raiz)}=moon"]
+    entorno = {**os.environ, "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(quita)}
     resultado = subprocess.run([str(CARGO), "build", "--release", "-p", paquete, "--target-dir", str(target)],
-                               cwd=raiz, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               cwd=raiz, env=entorno, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                timeout=3600)
     return resultado, target / "release" / f"{paquete}.exe"
 
@@ -1147,9 +1193,71 @@ def escribir_donde_luna():
     return destino
 
 
-def instalador(version):
-    url = f"https://github.com/{norbanner.REPO}/releases/download/v{version}/Norbanner_{version}_x64-setup.exe"
-    return norbanner_descargar(url, FUENTES / "descarga" / f"Norbanner_{version}_x64-setup.exe")
+WEBVIEW2 = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+QUITAR_MOON = r"""# Quita Moon (lo instaló Luna). Tus ajustes se quedan en %APPDATA%\Norbanner.
+$d = Join-Path $env:LOCALAPPDATA 'Programs\Norbanner'
+Set-Location $env:TEMP
+$exe = Join-Path $d 'norbanner.exe'
+if (Test-Path -LiteralPath $exe) {
+    Start-Process $exe '--restore' -Wait
+    Start-Process $exe '--autostart off' -Wait
+}
+Get-Process norbanner, norbanner-settings -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Seconds 1
+Remove-Item -LiteralPath (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Moon.lnk') -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Norbanner' -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'HKCU:\Software\Norbanner' -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($n in 'norbanner.exe', 'norbanner-settings.exe', 'moon.ico', 'uninstall.exe', 'quitar-moon.ps1') {
+    Remove-Item -LiteralPath (Join-Path $d $n) -Force -ErrorAction SilentlyContinue
+}
+if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) { Remove-Item -LiteralPath $d -Force }
+"""
+
+
+def hay_webview2():
+    import winreg
+    for raiz, base in ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\"), (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\"),
+                       (winreg.HKEY_CURRENT_USER, "SOFTWARE\\")):
+        try:
+            with winreg.OpenKey(raiz, base + WEBVIEW2) as k:
+                if winreg.QueryValueEx(k, "pv")[0] not in ("", "0.0.0.0"):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def poner_webview2(avance=None):
+    """El panel de Moon lo necesita. Lo ponía el instalador de Norbanner; ahora lo pone Luna, del sitio de Microsoft."""
+    if hay_webview2():
+        return
+    from .. import apps_luna
+    f = apps_luna.bajar("https://go.microsoft.com/fwlink/p/?LinkId=2124703",
+                        carpeta_temporal() / "MicrosoftEdgeWebview2Setup.exe", avance, "Descargando WebView2")
+    apps_luna.firma(f, "Microsoft")
+    apps_luna._correr([f, "/silent", "/install"])
+    if not hay_webview2():
+        raise RuntimeError("WebView2 de Microsoft no quedó instalado; el panel de Moon lo necesita.")
+
+
+def registrar_moon(version, autoarranque=False):
+    """Lo que hacía el instalador de Norbanner: la entrada de Programas (con cómo quitarlo) y el arranque con Windows."""
+    import winreg
+    carpeta_ = norbanner.EXE.parent
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, DESINSTALAR) as k:
+        textos = {"DisplayName": NOMBRE, "DisplayVersion": version, "InstallLocation": f'"{carpeta_}"',
+                  "MainBinaryName": norbanner.PANEL.name}
+        if not (carpeta_ / "uninstall.exe").is_file():  # si venía del instalador de Norbanner, el suyo sirve
+            script = carpeta_ / "quitar-moon.ps1"
+            script.write_text(QUITAR_MOON, encoding="utf-8-sig")
+            quitar = f'"powershell.exe" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{script}"'
+            textos |= {"Publisher": "Luna (basado en Norbanner, MIT)", "UninstallString": quitar, "QuietUninstallString": quitar}
+            for n in ("NoModify", "NoRepair"):
+                winreg.SetValueEx(k, n, 0, winreg.REG_DWORD, 1)
+        for n, v in textos.items():
+            winreg.SetValueEx(k, n, 0, winreg.REG_SZ, v)
+    if autoarranque:
+        subprocess.run([str(norbanner.EXE), "--autostart", "on"], capture_output=True, timeout=60)
 
 
 def _cerrar_todo():
@@ -1158,15 +1266,9 @@ def _cerrar_todo():
     time.sleep(1)
 
 
-def _instalar_oficial(setup):
-    """Instalador NSIS oficial, silencioso y por usuario (sin administrador)."""
-    r = subprocess.run([str(setup), "/S"], timeout=600)
-    if r.returncode != 0:
-        raise RuntimeError(f"El instalador oficial terminó con error {r.returncode}.")
-
-
 def _poner_exe(exe, destino=None):
     destino = destino or norbanner.EXE
+    destino.parent.mkdir(parents=True, exist_ok=True)
     for _ in range(10):  # el instalador puede dejar Norbanner abierto un momento
         _cerrar_todo()
         try:
@@ -1193,12 +1295,45 @@ def actualizar(cfg, version="ultima"):
     if version != "actual" and norbanner._v(nueva) <= norbanner._v(vieja):
         raise RuntimeError(f"Ya tienes Norbanner {vieja}; la {nueva} no es más nueva.")
     raiz = bajar_codigo(nueva)
-    # Parcha (los ya puestos se saltan; los archivos de Luna System se copian al día) y compila. Si un parche ya no
-    # cabe en el código nuevo, la IA local lo adapta y el compilador lo juzga (norbanner_adaptar, 2026-12-16).
-    from . import norbanner_adaptar
-    exe, panel, adaptados = norbanner_adaptar.preparar(cfg, raiz, vieja, nueva)
+    # Moon es el código principal (2026-12-21): se compila tal cual, sin volver a ponerle parches.
+    exe, panel = compilar(raiz, nueva), compilar_panel(raiz, nueva)
+    texto, prev = _instalar(cfg, exe, panel, vieja, nueva)
+    return texto.replace(". Lo de antes", f". Código en {raiz}; lo de antes", 1), prev
+
+
+REPO = "https://codeload.github.com/tbkl2423-dot/Luna/zip/refs/heads/main"
+
+
+def desde_github(cfg):
+    """2026-12-21, usuario: "sube las mejoras a github e instálalo desde github". Baja del repositorio público de Luna el Moon
+    ya compilado y pone solo eso (el instalador completo también revisa drivers y reinicia)."""
+    import tempfile
+    import zipfile
+    with tempfile.TemporaryDirectory() as t:
+        archivo = Path(t) / "Luna.zip"
+        norbanner_descargar(REPO, archivo)
+        with zipfile.ZipFile(archivo) as z:
+            hallados = {}
+            for n in z.namelist():
+                m = re.fullmatch(r"[^/]+/Instalar/Norbanner/(\d+(?:\.\d+)+)/(norbanner(?:-settings)?\.exe)", n)
+                if m:
+                    hallados.setdefault(m[1], {})[m[2]] = n
+            completas = [v for v, x in hallados.items() if len(x) == len(INSTALADOS)]
+            if not completas:
+                raise RuntimeError("El repositorio de Luna no trae Moon compilado.")
+            nueva, vieja = max(completas, key=norbanner._v), instalada()
+            if vieja and norbanner._v(nueva) < norbanner._v(vieja):
+                raise RuntimeError(f"Ya tienes Moon {vieja}; el de GitHub es {nueva}, más viejo.")
+            for nombre, n in hallados[nueva].items():
+                (Path(t) / nombre).write_bytes(z.read(n))
+        exe, panel = (Path(t) / n for n in INSTALADOS)
+        texto, prev = _instalar(cfg, exe, panel, vieja, nueva)
+    return "Bajado de GitHub. " + texto, prev
+
+
+def _instalar(cfg, exe, panel, vieja, nueva):
+    """Pone esos dos programas con respaldo y prueba de humo; si Moon se cierra, regresa solo lo de antes."""
     exe, panel = guardar_compilacion(exe, panel, nueva)
-    setup = instalador(nueva) if nueva != vieja else None
     parche_viejo = norbanner.parche_actual()
     respaldo = RESPALDOS / f"Norbanner-{vieja}-antes-de-{nueva}" if nueva != vieja else \
         RESPALDOS / f"Norbanner-{vieja}-antes-de-luna-system-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -1206,11 +1341,13 @@ def actualizar(cfg, version="ultima"):
     for n in INSTALADOS:
         if (norbanner.EXE.parent / n).is_file():
             shutil.copy2(norbanner.EXE.parent / n, respaldo / n)
+    if norbanner.RUTA.is_file():  # una versión nueva puede cambiar el formato de los ajustes
+        shutil.copy2(norbanner.RUTA, respaldo / norbanner.RUTA.name)
     _cerrar_todo()
-    if setup:
-        _instalar_oficial(setup)
     _poner_exe(exe)
     _poner_exe(panel, norbanner.PANEL)
+    if nueva != vieja:
+        registrar_moon(nueva)
     norbanner.guardar_parche(exe, nueva, panel=panel, vidrio=True)
     escribir_donde_luna()
     marca_windows()  # Inicio y Programas dicen Moon, con la luna
@@ -1225,7 +1362,7 @@ def actualizar(cfg, version="ultima"):
         problemas.append(f"el panel instalado no es {NOMBRE}")
     if not norbanner.corriendo():
         problemas.append("Norbanner no arrancó")
-    prev = {"respaldo": str(respaldo), "version": vieja, "parche": parche_viejo, "adaptados": len(adaptados)}
+    prev = {"respaldo": str(respaldo), "version": vieja, "parche": parche_viejo, "cambio_version": nueva != vieja}
     if not problemas:
         falla = prueba_humo()
         if falla:  # que compile no basta: un índice fuera de rango truena solo al abrir el cajón
@@ -1233,12 +1370,8 @@ def actualizar(cfg, version="ultima"):
             raise RuntimeError(f"Instalé {nueva} pero Norbanner se cerró {falla}; regresé solo a la {vieja}.")
     if problemas:
         raise RuntimeError(f"Instalé {nueva}, pero al revisar: {'; '.join(problemas)}. Respaldo en {respaldo}.")
-    texto = ((f"Norbanner actualizado de {vieja} a {nueva}" if nueva != vieja else f"Norbanner {nueva} recompilado")
-             + f" con los parches (sin la línea del borde ni el vidrio) y el panel {NOMBRE}. Código en {raiz}; "
-             f"lo de antes quedó en {respaldo}.")
-    if adaptados:
-        texto += (f" La IA adaptó {len(adaptados)} parche(s) que ya no cabían "
-                  f"({', '.join(sorted({a.split('/')[-1] for a, _, _ in adaptados.values()}))}) y compilaron.")
+    texto = ((f"Moon actualizado de {vieja} a {nueva}" if nueva != vieja else f"Moon {nueva} puesto de nuevo")
+             + f". Lo de antes quedó en {respaldo}.")
     texto += _reponer_fondo(cfg)
     return texto, prev
 
@@ -1280,6 +1413,8 @@ def deshacer(cfg, prev):
     for n in INSTALADOS:
         if (respaldo / n).is_file():
             shutil.copy2(respaldo / n, norbanner.EXE.parent / n)
+    if prev.get("cambio_version") and (respaldo / norbanner.RUTA.name).is_file():
+        shutil.copy2(respaldo / norbanner.RUTA.name, norbanner.RUTA)
     anterior = prev.get("parche") or {}
     if anterior:
         norbanner.guardar_parche(Path(anterior["exe"]), anterior["version"], anterior.get("panel"),

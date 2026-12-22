@@ -90,49 +90,24 @@ def test_no_revisa_jugando_ni_si_esta_apagado(monkeypatch):
     na.tick({"vigia": {"norbanner_auto": False, "norbanner_auto_h": 0}}, None, print)
 
 
-def test_con_diseno_del_autor_instala_la_version_completa(pc, tmp_path, monkeypatch):
-    """2026-12-16: "que el diseño entre... sin afectar el parche y que sea modificable" (dentro, ya encendido)."""
-    guardado = {}
-    monkeypatch.setattr(norbanner_luna, "guardar_estado", lambda e: guardado.update(e))
-    monkeypatch.setattr(norbanner_luna, "_notas", lambda d, h: [("0.1.94", "Carpetas de apps en galería"),
-                                                                ("0.1.94", "La batería vuelve a tener fondo")])
-    pedido = {}
+LISTA = {"base": "0.1.90", "version": "0.1.94", "compila": True, "avisos": [], "fuera": [], "errores": [], "escritos": ["a.rs"],
+         "trae": ["Carpetas de apps en galería"], "cuenta": {"iguales": 3, "unidos": 9, "nuevos": 2, "chocan": 1}}
 
-    def instalar(cfg, version):
-        pedido["version"] = version
-        return "Norbanner actualizado de 0.1.90 a 0.1.94 con los parches", {"respaldo": "r", "version": "0.1.90"}
-    r = na.revisar({"norbanner_ia": {"diseno_autor": True}}, log=lambda t: None, aviso=pc["aviso"],
-                   tomar=pc["detectar"], instalar=instalar, mejorar=lambda cfg, d, h, log: [])
-    assert r == "instalada" and pedido["version"] == "0.1.94" and pc["llamadas"] == 0
+
+def test_escribe_la_actualizacion_en_moon_y_espera_el_si(pc, tmp_path):
+    r = na.revisar({"norbanner_ia": {"diseno_autor": True}}, log=lambda t: None, aviso=pc["aviso"], tomar=pc["detectar"],
+                   preparar=lambda cfg, v, log: LISTA)
+    assert r == "lista" and pc["llamadas"] == 0 and sistema.historial() == []  # no instaló nada
     titulo, texto = pc["avisos"][0]
-    assert titulo == na.TITULO_NUEVA and "0.1.94" in texto and "Carpetas de apps" in texto
-    assert guardado["revisada"] == guardado["base_autor"] == "0.1.94" and guardado["pendientes"] == []
-    assert sistema.historial()[0]["deshacer"]["version"] == "0.1.90"  # se puede deshacer
+    assert titulo == na.TITULO_NUEVA and "0.1.94" in texto and "actualiza norbanner" in texto
+    assert "Carpetas de apps" in (tmp_path / na.NOVEDADES).read_text(encoding="utf-8")
 
 
-def test_con_diseno_si_truena_queda_igual_y_avisa_una_vez(pc):
-    def roto(cfg, version):
-        raise RuntimeError("Instalé 0.1.94 pero Norbanner se cerró al abrir el tablero; regresé solo a la 0.1.90.")
-    kw = {"log": lambda t: None, "aviso": pc["aviso"], "tomar": pc["detectar"], "instalar": roto}
+def test_si_no_compila_moon_sigue_igual_y_avisa_una_vez(pc):
+    kw = {"log": lambda t: None, "aviso": pc["aviso"], "tomar": pc["detectar"],
+          "preparar": lambda cfg, v, log: {**LISTA, "compila": False, "errores": ["app.rs:3: error"]}}
     assert na.revisar({"norbanner_ia": {"diseno_autor": True}}, **kw) == "fallo"
     assert pc["avisos"][0][0] == na.TITULO_ERROR and "sigue igual" in pc["avisos"][0][1]
-
-
-def test_al_actualizar_dice_que_mejorar_del_diseno_y_como(pc, tmp_path, monkeypatch):
-    """2026-12-16: "que al actualizar Luna te diga qué es lo nuevo del diseño, qué se puede mejorar y cómo"."""
-    monkeypatch.setattr(norbanner_luna, "guardar_estado", lambda e: None)
-    monkeypatch.setattr(norbanner_luna, "_notas", lambda d, h: [("0.1.94", "Carpetas de apps en galería")])
-    mejoras = [{"novedad": "Las carpetas de apps se abren como galería", "mejora": "agrupar tus juegos",
-                "como": "dile a Luna «pon una carpeta de juegos en la barra»"}]
-    r = na.revisar({"norbanner_ia": {"diseno_autor": True}}, log=lambda t: None, aviso=pc["aviso"],
-                   tomar=pc["detectar"], instalar=lambda cfg, v: ("instalada", {"respaldo": "r"}),
-                   mejorar=lambda cfg, d, h, log: mejoras)
-    assert r == "instalada"
-    titulos = [t for t, _ in pc["avisos"]]
-    assert titulos == [na.TITULO_NUEVA, na.TITULO_MEJORAS]
-    assert "carpeta de juegos" in pc["avisos"][1][1]
-    texto = (tmp_path / na.NOVEDADES).read_text(encoding="utf-8")
-    assert "Se puede mejorar: agrupar tus juegos" in texto and "Cómo:" in texto
 
 
 def test_mejoras_diseno_solo_con_lo_de_diseno(monkeypatch):

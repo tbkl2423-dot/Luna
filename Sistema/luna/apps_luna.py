@@ -8,6 +8,10 @@ Regla: primero winget (si existe); si no existe o falla, el instalador OFICIAL d
 ejecuta si la firma digital es válida y es de quien debe ser. Lo que no tiene firma (OpenRGB, un .zip) solo se baja
 de su página oficial por HTTPS.
 """
+import html
+import ssl
+import urllib.error
+import urllib.parse
 import json
 import os
 import re
@@ -66,13 +70,24 @@ def _gb(n):
     return f"{n / 2 ** 30:.1f} GB" if n >= 2 ** 30 else f"{n / 2 ** 20:.0f} MB"
 
 
+def carpeta_temporal():
+    from .herramientas.sistema import carpeta_temporal as nueva
+    return nueva()
+
+
 def bajar(url, destino=None, avance=None, texto="Descargando"):
     """Descarga por partes. avance(fracción, texto) muestra cuánto va y a qué velocidad."""
     import time
-    destino = Path(destino or Path(tempfile.mkdtemp(prefix="luna-")) / url.rsplit("/", 1)[-1].split("?")[0])
+    destino = Path(destino or carpeta_temporal() / url.rsplit("/", 1)[-1].split("?")[0])
     destino.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, headers={"User-Agent": "Luna"})
-    with urllib.request.urlopen(req, timeout=60) as r, open(destino, "wb") as f:
+    try:
+        r = urllib.request.urlopen(req, timeout=60)
+    except urllib.error.URLError as e:
+        if not isinstance(e.reason, ssl.SSLCertVerificationError):
+            raise
+        return _bajar_windows(url, destino)  # el servidor de Intel no manda su certificado intermedio (2026-12-21)
+    with r, open(destino, "wb") as f:
         total, hecho, inicio, ultimo = int(r.headers.get("Content-Length") or 0), 0, time.monotonic(), 0.0
         while bloque := r.read(1 << 20):
             f.write(bloque)
@@ -82,6 +97,19 @@ def bajar(url, destino=None, avance=None, texto="Descargando"):
                 ultimo = ahora
                 vel = hecho / max(0.1, ahora - inicio) / 2 ** 20
                 avance(hecho / total, f"{texto}: {_gb(hecho)} de {_gb(total)} · {vel:.1f} MB/s")
+    return destino
+
+
+def _bajar_windows(url, destino):
+    """Con los certificados de Windows, que sí busca los intermedios que faltan. La verificación sigue puesta."""
+    r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; "
+                        "[Net.ServicePointManager]::SecurityProtocol='Tls12'; "
+                        "Invoke-WebRequest -Uri $env:LUNA_URL -OutFile $env:LUNA_DESTINO -UseBasicParsing -UserAgent 'Luna'"],
+                       env={**os.environ, "LUNA_URL": url, "LUNA_DESTINO": str(destino)}, capture_output=True, text=True,
+                       errors="replace", timeout=1800, creationflags=SIN_VENTANA)
+    if r.returncode or not Path(destino).is_file():
+        raise RuntimeError(f"No pude descargar {url}: {(r.stderr or '').strip()[:300]}")
     return destino
 
 
@@ -123,9 +151,40 @@ def ollama(avance=None):
     def directo():
         f = bajar("https://ollama.com/download/OllamaSetup.exe", avance=avance, texto="Descargando Ollama")
         firma(f, "Ollama")
-        _correr([f, "/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES"])
-        return "instalado"
+        registro = rutas.DATOS / "Windows" / "instalar_ollama.log"
+        registro.parent.mkdir(parents=True, exist_ok=True)
+        for _ in range(2):
+            try:
+                _correr([f, "/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES", f"/LOG={registro}"])
+                return "instalado"
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+                falla = f"{e}; {final_registro(registro)}"
+        return f"{_ollama_portatil(avance)} (el instalador falló: {falla})"
     return winget_o("Ollama.Ollama", directo)
+
+
+def final_registro(registro, lineas=3):
+    try:
+        texto = Path(registro).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return "no dejó registro"
+    return " | ".join([x.strip() for x in texto.splitlines() if x.strip()][-lineas:])[-400:]
+
+
+def _ollama_portatil(avance=None):
+    """2026-12-21, PC de prueba: OllamaSetup terminó con el código 1 y Luna se quedó sin IA. El .zip oficial no necesita
+    instalador: va a la carpeta Ollama de Programas, donde Luna ya lo busca."""
+    destino = rutas.PROGRAMAS / "Ollama"
+    z = bajar(_ultima_release("ollama/ollama", r"ollama-windows-amd64\.zip"), avance=avance, texto="Descargando Ollama portátil")
+    nuevo = destino.with_name("Ollama.nuevo")
+    shutil.rmtree(nuevo, ignore_errors=True)
+    with zipfile.ZipFile(z) as f:
+        f.extractall(nuevo)
+    firma(nuevo / "ollama.exe", "Ollama")
+    shutil.copytree(nuevo, destino, dirs_exist_ok=True)
+    shutil.rmtree(nuevo, ignore_errors=True)
+    Path(z).unlink(missing_ok=True)
+    return f"Ollama portátil puesto en {destino}"
 
 
 def node(avance=None):
@@ -159,12 +218,23 @@ def pawnio(avance=None):
 def intel_dsa(avance=None):
     def directo():
         f = bajar("https://dsadata.intel.com/installer",
-                  Path(tempfile.mkdtemp(prefix="luna-")) / "Intel-Driver-and-Support-Assistant-Installer.exe",
+                  carpeta_temporal() / "Intel-Driver-and-Support-Assistant-Installer.exe",
                   avance, "Descargando Intel Driver & Support Assistant")
         firma(f, "Intel")
         _correr([f, "/quiet", "/norestart"], codigos=(0, 3010))
         return "instalado"
     return winget_o("Intel.IntelDriverAndSupportAssistant", directo)
+
+
+def _enlace_openrgb(pagina):
+    """El .zip de Windows de 64 bits. La página ahora enlaza a GitLab (download?job=Windows 64), sin .zip y con un espacio."""
+    enlaces = [html.unescape(u) for u in re.findall(r'href="([^"]+)"', pagina)]
+    zips = [u for u in enlaces if u.lower().endswith(".zip") and re.search(r"windows.?64", u, re.I)]
+    trabajos = [u for u in enlaces if re.search(r"/download\?job=Windows(?: |\+|%20)64$", u, re.I)]
+    if not zips + trabajos:
+        raise RuntimeError("No encontré la descarga de OpenRGB para Windows en openrgb.org.")
+    url = next((u for u in zips if "pawnio" in u.lower()), (zips + trabajos)[0])
+    return urllib.parse.urljoin("https://openrgb.org/", url).replace(" ", "%20")
 
 
 def openrgb(avance=None):
@@ -175,15 +245,10 @@ def openrgb(avance=None):
     with urllib.request.urlopen(urllib.request.Request("https://openrgb.org/releases.html",
                                                        headers={"User-Agent": "Luna"}), timeout=30) as r:
         pagina = r.read().decode("utf-8", errors="replace")
-    enlaces = re.findall(r'href="([^"]+\.zip)"', pagina)
-    windows = [u for u in enlaces if re.search(r"windows.?64", u, re.I)]
-    if not windows:
-        raise RuntimeError("No encontré la descarga de OpenRGB para Windows en openrgb.org.")
-    url = next((u for u in windows if "pawnio" in u.lower()), windows[0])
-    url = urllib.request.urljoin("https://openrgb.org/", url)
+    url = _enlace_openrgb(pagina)
     if not url.startswith("https://"):
         raise RuntimeError(f"La descarga de OpenRGB no es HTTPS: {url}")
-    z = bajar(url, avance=avance, texto="Descargando OpenRGB")
+    z = bajar(url, carpeta_temporal() / "OpenRGB.zip", avance, "Descargando OpenRGB")
     destino.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(z) as f:
         f.extractall(destino)

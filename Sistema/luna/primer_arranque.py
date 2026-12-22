@@ -36,6 +36,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+from .herramientas.sistema import carpeta_temporal
 from . import apps_luna, rutas
 from .herramientas.sistema import CARPETA, PUNTO_PS, bitacora, como_admin, ps
 
@@ -291,7 +292,7 @@ def _fancontrol():
         url, _ = ultima_release("Rem0o/FanControl.Releases", r"FanControl_\d+_net_4_8\.zip")
     except RuntimeError:
         url, _ = ultima_release("Rem0o/FanControl.Releases", r"FanControl_.*\.zip")
-    z = descargar(url, Path(tempfile.mkdtemp()) / url.rsplit("/", 1)[1])
+    z = descargar(url, carpeta_temporal() / url.rsplit("/", 1)[1])
     ventiladores.CARPETA.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(z) as f:
         f.extractall(ventiladores.CARPETA)
@@ -388,6 +389,8 @@ def modelos_de(cfg):
         ("vision", ("modelo", "modelo_detalle")),
         ("memoria", ("modelo_llm", "embeddings")),
         ("norbanner_ia", ("modelo", "qwen_modelo")),
+        ("cerebro", ("modelo",)),
+        ("parchador", ("modelo",)),
     ))
     return sorted({datos[clave] for datos, claves in grupos for clave in claves if datos.get(clave)})
 
@@ -482,7 +485,6 @@ def _modelos_ok(cfg, avance):
 
 # ---------------------------------------------------------------- Norbanner: SIEMPRE el de Luna
 NORBANNER_VERSION = "0.1.94"
-NORBANNER_SHA_SETUP = "e71bba025d700be57b34da0913b6efa255b6c3e6e8eb61364a4e1a42c20aee9a"
 
 
 def diseno_norbanner(e):
@@ -500,32 +502,23 @@ def diseno_norbanner(e):
 def _norbanner(cfg, e, avance):
     """2026-12-20, usuario: "norbanner se baja el original, no el que modificamos". Antes el parche solo se ponía si
     la versión instalada era justo la 0.1.94 y si no había una marca de "ya parchado": con otra versión del autor (o
-    una marca vieja) se quedaba el original. Ahora se compara el archivo mismo (SHA-256) con el de Luna."""
+    una marca vieja) se quedaba el original. Ahora se compara el archivo mismo (SHA-256) con el de Luna.
+    2026-12-21, usuario: "se debe descargar [Moon] del repositorio, no Norbanner": ya no se baja nada del autor."""
     from .herramientas import norbanner, norbanner_update
 
     parche = rutas.INSTALAR / "Norbanner" / NORBANNER_VERSION
     barra, panel = (parche / nombre for nombre in norbanner_update.INSTALADOS)
     if not barra.is_file() or not panel.is_file():
         raise FileNotFoundError(f"Faltan los binarios de Norbanner de Luna en {parche}.")
-    instalada = norbanner_update.instalada()
-    if instalada != NORBANNER_VERSION:  # no está, o es otra versión del autor: se pone la base del parche
-        avance(0.15, "Descargando Norbanner")
-        setup = norbanner_update.instalador(NORBANNER_VERSION)
-        if norbanner._sha(setup) != NORBANNER_SHA_SETUP:
-            raise RuntimeError("El instalador de Norbanner no coincide con la copia oficial verificada.")
-        avance(0.55, "Instalando Norbanner")
-        norbanner_update._cerrar_todo()
-        norbanner_update._instalar_oficial(setup)
-        instalada = norbanner_update.instalada()
-        if instalada != NORBANNER_VERSION:
-            raise RuntimeError(f"Después del instalador oficial Norbanner dice {instalada or 'nada'}, no "
-                               f"{NORBANNER_VERSION}.")
-
-    avance(0.75, "Poniendo Moon, el Norbanner de Luna")
-    if norbanner._sha(barra) != norbanner._sha(norbanner.EXE):
+    nueva = not norbanner.EXE.is_file()
+    avance(0.15, "Revisando lo que necesita Moon")
+    norbanner_update.poner_webview2(lambda f_, t: avance(0.15 + 0.5 * f_, t))
+    avance(0.7, "Poniendo Moon")
+    if nueva or norbanner._sha(barra) != norbanner._sha(norbanner.EXE):
         norbanner_update._poner_exe(barra)
     if not norbanner.PANEL.is_file() or norbanner._sha(panel) != norbanner._sha(norbanner.PANEL):
         norbanner_update._poner_exe(panel, norbanner.PANEL)
+    norbanner_update.registrar_moon(NORBANNER_VERSION, autoarranque=nueva)
     norbanner.guardar_parche(barra, NORBANNER_VERSION, panel=panel, vidrio=True)
     norbanner_update.escribir_donde_luna()
     norbanner_update.marca_windows()  # Inicio y Programas dicen Moon, con la luna
@@ -1063,7 +1056,7 @@ def _abrir_pantalla():
         return None
     return subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-WindowStyle",
                              "Hidden", "-File", str(script), "-SoloPantalla", "-Estado", str(AVANCE),
-                             "-Destino", str(rutas.BASE)],
+                             "-Destino", str(rutas.BASE), "-Vigilar", str(os.getpid())],
                             creationflags=0x08000000)
 
 
@@ -1119,7 +1112,8 @@ def _proceso(nombre):
 
 def verificar(cfg, avance):
     """Después del reinicio: revisa que todo funcione y arregla lo que pueda. Devuelve (ok, fallos, texto)."""
-    from . import centinela, drivers, equipo, luces, norbanner, salud, ventiladores
+    from . import centinela, drivers, equipo, luces, salud, ventiladores
+    from .herramientas import norbanner
     lista = PASOS_VERIFICAR
     resultados = {}
 
@@ -1201,7 +1195,11 @@ def main_verificar(cfg):
     except (AttributeError, OSError):
         pass
     _abrir_pantalla()
-    ok, fallos, texto = verificar(cfg, av)
+    try:
+        ok, fallos, texto = verificar(cfg, av)
+    except Exception as ex:  # noqa: BLE001 - 2026-12-21: un error aquí dejaba la pantalla en 0 % para siempre
+        import traceback
+        ok, fallos, texto = False, [f"La revisión se cortó: {type(ex).__name__}: {ex}"], traceback.format_exc()
     VERIFICACION.write_text(texto, encoding="utf-8")
     bitacora("verificar_instalacion", "aplicado" if ok else "falló", {"fallos": fallos}, None, texto[:900],
              origen="primer arranque")

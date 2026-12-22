@@ -1,4 +1,7 @@
-"""La cadena de Luna: router en CÓDIGO -> agente con el tool set del dominio -> verificador -> confirmación s/N.
+"""Entrada de Luna. Con config.json -> cerebro.activo, atender() le da TODO a Ollama (cerebro.py): él decide y crea
+sus herramientas. Lo de abajo son los sistemas grandes que él puede usar, y la cadena anterior (cerebro apagado).
+
+Cadena: router en CÓDIGO -> agente con el tool set del dominio -> verificador -> confirmación s/N.
 
 1. respuesta_directa(): lo que se contesta con código y sensores, sin IA (consumo, red, salud, OBS).
 2. dominios.clasificar(): diagnóstico | optimización | diseño | None ("no sé": no actúa).
@@ -138,6 +141,16 @@ def atender(peticion, cfg=None, confirmar=preguntar_confirmacion):
     cfg = cfg or nucleo.cargar_config()
     try:
         with nucleo.turno_ollama():
+            from . import cerebro
+            if cerebro.activo(cfg):
+                contexto = _contexto_terminal()
+                if contexto and not cerebro.historia.get():
+                    marca = cerebro.historia.set((("user", "[Conversación anterior, solo contexto]\n" + contexto[-900:]),))
+                    try:
+                        return cerebro.atender(peticion, cfg, confirmar)
+                    finally:
+                        cerebro.historia.reset(marca)
+                return cerebro.atender(peticion, cfg, confirmar)
             directa = respuesta_directa(peticion, cfg, confirmar)
             if directa:
                 return directa
@@ -145,23 +158,28 @@ def atender(peticion, cfg=None, confirmar=preguntar_confirmacion):
             if dominio is None:
                 return _r("luna", dominios.NO_SE, intentos=0)
             print(f"  [router] -> {dominio}")
-            try:
-                return _atender(peticion, cfg, confirmar, dominio)
-            except BaseException:
-                try:
-                    nucleo.solo_un_modelo(cfg)
-                except Exception:
-                    pass
-                raise
-            finally:
-                try:
-                    memoria.cerrar(cfg)
-                except Exception as error:
-                    print(f"  [memoria] no se pudo cerrar: {error}")
+            return con_limpieza(peticion, cfg, confirmar, dominio)
     except TurnoOcupado:
         return _r("luna", "Luna está atendiendo otra solicitud.", False, 0)
     except (urllib.error.URLError, TimeoutError) as error:
-        return _r("luna", f"No se pudo completar la consulta local: {error}", False, 0)
+        return _r("luna", f"Ahora no puedo pensar: no pude encenderme (Ollama no contesta). Detalle: {error}", False, 0)
+
+
+def con_limpieza(peticion, cfg, confirmar, dominio):
+    """_atender, y al final libera la VRAM (si falló) y la memoria. El llamador ya tiene el turno de Ollama."""
+    try:
+        return _atender(peticion, cfg, confirmar, dominio)
+    except BaseException:
+        try:
+            nucleo.solo_un_modelo(cfg)
+        except Exception:
+            pass
+        raise
+    finally:
+        try:
+            memoria.cerrar(cfg)
+        except Exception as error:
+            print(f"  [memoria] no se pudo cerrar: {error}")
 
 
 # ---------------- Proveedores externos (opcionales): mismo formato, mismas validaciones ----------------
@@ -335,6 +353,13 @@ def repetir_plan(plan, cfg, confirmar):
     """Aplica el plan aprobado que ya se mostró. Rehace el contexto con código (sin modelo) y lo vuelve a validar
     con el estado de ahora: si algo cambió de verdad en la PC, lo dice y no aplica nada."""
     dominio, respuesta = plan.get("dominio"), plan.get("respuesta")
+    if dominio in ("creada", "sistema", "anotar", "mando"):  # lo que propuso el cerebro
+        from . import cerebro
+        try:
+            with nucleo.turno_ollama():
+                return cerebro.repetir_plan(plan, cfg, confirmar)
+        except TurnoOcupado:
+            return _r("luna", "Luna está atendiendo otra solicitud. Responde «sí» otra vez en un momento.", False, 0)
     if dominio not in REPETIBLES or not isinstance(respuesta, str):
         return _r("luna", "No tengo guardado ese plan. Pídemelo otra vez.", False, 0)
     agente = AGENTES[dominio]

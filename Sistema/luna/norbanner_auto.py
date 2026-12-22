@@ -22,8 +22,7 @@ ESTADO = "norbanner_auto.json"
 NOVEDADES = "norbanner_novedades.txt"
 TITULO_OK = "Norbanner de Luna: arreglos disponibles"
 TITULO_ERROR = "Norbanner: no se pudieron tomar los arreglos"
-TITULO_NUEVA = "Norbanner de Luna: versión nueva"
-TITULO_MEJORAS = "Norbanner: lo nuevo del diseño que se puede mejorar"
+TITULO_NUEVA = "Moon: actualización lista"
 
 
 def _carpeta():
@@ -59,59 +58,45 @@ def notificar(texto, titulo):
     centinela.notificar(texto, titulo)
 
 
-def _version_completa(cfg, log, aviso, ahora, est, revisada, nueva, args, instalar=None, mejorar=None):
-    """2026-12-16, usuario: "que el diseño entre, pero copiando el código para no afectar el parche y que sea
-    modificable" (eligió: dentro, ya encendido). La versión del autor entra COMPLETA y encima se vuelven a poner
-    los parches de Luna (norbanner_adaptar los adapta si ya no caben; el compilador y la prueba de humo deciden;
-    si truena, regresa sola a la de antes). Al final, la notificación con lo nuevo."""
-    from .herramientas import norbanner_luna, norbanner_update as nu, sistema
-    instalar = instalar or nu.actualizar
+def _escribir_en_moon(cfg, log, aviso, ahora, est, nueva, preparar=None):
+    """2026-12-21, usuario: "que lea el código de las actualizaciones y las escriba en Moon". Ollama revisa y escribe en una copia,
+    la compila y avisa. Se instala cuando el usuario lo pide: Moon no cambia solo."""
+    from . import moon_actualizar, nucleo
+    from .herramientas import norbanner_adaptar
+
+    def turno():
+        norbanner_adaptar._esperar_sin_juego(cfg, log)
+        return nucleo.turno_ollama(timeout=3600)
+    ficha = moon_actualizar._turno.set(turno)
     try:
-        texto, prev = instalar(cfg, nueva)
-    except Exception as e:  # noqa: BLE001 - lo instalado sigue igual (o ya se regresó solo)
-        sistema.bitacora("actualizar_norbanner", "falló", args, None, str(e), origen="norbanner_auto")
-        log(f"norbanner: no pude instalar {nueva}: {e}")
+        r = (preparar or moon_actualizar.dejar_lista)(cfg, nueva, log)
+        error = None if r["compila"] else moon_actualizar.texto(r)
+    except Exception as e:  # noqa: BLE001 - Moon sigue igual
+        r, error = None, f"{type(e).__name__}: {e}"
+    finally:
+        moon_actualizar._turno.reset(ficha)
+    if error:
+        log(f"moon: no quedó lista la {nueva}: {error[:300]}")
         avisar = (est.get("fallo") or {}).get("version") != nueva
-        est["fallo"] = {"version": nueva, "fecha": ahora.isoformat(timespec="seconds"), "error": str(e)[:500]}
+        est["fallo"] = {"version": nueva, "fecha": ahora.isoformat(timespec="seconds"), "error": error[:500]}
         guardar_estado(est)
         if avisar and aviso:
-            aviso(f"El autor publicó Norbanner {nueva}, pero no se pudo instalar con los parches de Luna; tu "
-                  f"Norbanner sigue igual.\n{str(e)[:200]}", TITULO_ERROR)
+            aviso(f"El autor publicó la {nueva}, pero no la pude escribir completa en Moon. Tu Moon sigue igual.\n{error[:200]}", TITULO_ERROR)
         return "fallo"
     est.pop("fallo", None)
-    sistema.bitacora("actualizar_norbanner", "aplicado", args, prev, texto, origen="norbanner_auto")
-    sistema.anotar("actualizar_norbanner", args, prev, texto)  # para `ia deshacer`
-    try:
-        notas = [p for _, p in norbanner_luna._notas(revisada, nueva)]
-    except Exception:  # noqa: BLE001 - sin notas, igual quedó instalada
-        notas = []
-    try:  # "que Luna te diga qué es lo nuevo del diseño, qué se puede mejorar y cómo" (2026-12-16)
-        mejoras = (mejorar or norbanner_luna.mejoras_diseno)(cfg, revisada, nueva, log=log)
-    except Exception as e:  # noqa: BLE001 - ya quedó instalada; sin sugerencias no se deshace nada
-        log(f"norbanner: no pude preparar las mejoras de diseño: {e}")
-        mejoras = []
-    (_carpeta() / NOVEDADES).write_text(f"Norbanner {revisada} → {nueva} (diseño del autor + parches de Luna)\n\n"
-                                        + "\n".join(f"• {n}" for n in notas) + "\n\n"
-                                        + norbanner_luna.mejoras_texto(mejoras) + f"\n\n{texto}\n", encoding="utf-8")
-    nl = norbanner_luna.leer_estado()  # el código de Luna ya es el de esta versión: nada queda pendiente
-    nl.update(revisada=nueva, base_autor=nueva, pendientes=[])
-    norbanner_luna.guardar_estado(nl)
-    est["ultima"] = {"version": nueva, "fecha": ahora.isoformat(timespec="seconds"), "completa": True}
+    est["ultima"] = {"version": nueva, "fecha": ahora.isoformat(timespec="seconds"), "lista": True}
     guardar_estado(est)
-    log("norbanner: " + texto[:300])
+    completo = moon_actualizar.texto(r) + "\n\nQué trae:\n" + "\n".join(f"• {t}" for t in r["trae"])
+    (_carpeta() / NOVEDADES).write_text(completo + "\n", encoding="utf-8")
+    log(f"moon: la {nueva} quedó escrita y compilada; falta tu «sí»")
     if aviso:
-        lineas = [f"Tu Norbanner ya es la {nueva}, con lo nuevo del autor y los parches de Luna:"]
-        lineas += [f"• {n[:90]}" for n in notas[:3]]
-        if len(notas) > 3:
-            lineas.append(f"+{len(notas) - 3} más.")
-        aviso("\n".join(lineas), TITULO_NUEVA)
-        if mejoras:  # segundo aviso: lo que Luna sugiere mejorar del diseño nuevo, y cómo pedírselo
-            aviso("\n".join(f"• {m['mejora'][:80]} → {m['como'][:80]}" for m in mejoras[:3])
-                  + "\nTodo en norbanner_novedades.txt", TITULO_MEJORAS)
-    return "instalada"
+        aviso(f"Ya escribí en Moon lo nuevo del autor ({nueva}) y compila"
+              + (f"; hay {len(r['avisos'])} cosa(s) que debes ver" if r["avisos"] else "")
+              + ". Para instalarlo dime «actualiza norbanner».", TITULO_NUEVA)
+    return "lista"
 
 
-def revisar(cfg, log=print, aviso=notificar, ahora=None, tomar=None, meter=None, instalar=None, mejorar=None):
+def revisar(cfg, log=print, aviso=notificar, ahora=None, tomar=None, meter=None, preparar=None):
     """Una revisión. Devuelve 'al_dia' | 'pendientes' | 'tomados' | 'sin_arreglos' | 'fallo' | 'esperando'."""
     from .herramientas import norbanner, norbanner_luna, norbanner_update as nu, sistema
     tomar = tomar or norbanner_luna.detectar
@@ -139,8 +124,8 @@ def revisar(cfg, log=print, aviso=notificar, ahora=None, tomar=None, meter=None,
         return "esperando"
     args = {"version": nueva}
     if cfg.get("norbanner_ia", {}).get("diseno_autor"):
-        log(f"norbanner: el autor publicó {nueva}; la instalo completa con los parches de Luna encima")
-        return _version_completa(cfg, log, aviso, ahora, est, revisada, nueva, args, instalar, mejorar)
+        log(f"moon: el autor publicó {nueva}; reviso su código y lo escribo en Moon")
+        return _escribir_en_moon(cfg, log, aviso, ahora, est, nueva, preparar)
     log(f"norbanner: el autor publicó {nueva} (revisado hasta {revisada}); busco sus arreglos")
     try:
         texto, resumen = tomar(cfg, log)

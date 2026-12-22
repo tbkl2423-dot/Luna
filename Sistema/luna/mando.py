@@ -1,0 +1,116 @@
+"""Los mandos: Ollama maneja Moon (Norbanner) y las aplicaciones DIRECTAMENTE (2026-12-21, usuario: "usaremos ollama y
+norbanner como base de luna, hay que volver a hacer luna con esta nueva idea").
+
+Antes un cambio iba: modelo -> agente de Windows (expresiones regulares) -> otra vez el modelo -> verificador. Ahora el
+modelo lee el manual del mando con su estado de AHORA, propone los argumentos y el código los revisa con las mismas
+reglas del catálogo (herramientas.HERRAMIENTAS). Nada se aplica sin tu s/N; queda en el historial y se puede deshacer."""
+import json
+import re
+
+# mando: (para qué sirve, en corto; el manual completo se lee al usarlo, área que lo hacía antes)
+MANDOS = {
+    "norbanner": ("barra y marco de Moon: lado, ocultar, qué muestra, menú, iconos, color, ciudad", "escritorio"),
+    "escritorio": ("cambiar a un escritorio guardado (Música, Juego, Limpio, Home)", "escritorio"),
+    "widgets_luna": ("poner o quitar widgets", "escritorio"),
+    "ordenar_escritorios": ("renombrar o vaciar escritorios", "escritorio"),
+    "fondo_video": ("video de fondo", "escritorio"),
+    "tema": ("Windows oscuro o claro", "escritorio"),
+    "luces": ("modo de las luces LED de la PC (no colores de la pantalla)", "escritorio"),
+    "ajustar_luces": ("brillo, velocidad y detalle de las luces", "escritorio"),
+    "ventiladores": ("velocidad de los ventiladores: automática según lo que haces, silencio, normal o juego", "optimizar"),
+    "rendimiento_automatico": ("encender o apagar el perfil de rendimiento automático (no ventiladores)", "optimizar"),
+    "plan_energia": ("plan de energía", "optimizar"),
+    "obs_vivo": ("OBS abierto: escena, silenciar, volumen, fuentes", "obs"),
+}
+MAX_MANUAL = 3000  # 4096 tokens de contexto: el manual no puede comerse la conversación
+
+
+def funcion():
+    return {"type": "function", "function": {
+        "name": "controlar",
+        "description": "Maneja Moon y tus aplicaciones. La primera vez devuelve el manual del mando; luego llámala con args. "
+                       "Varios cambios: varias llamadas en el mismo mensaje. Mandos: "
+                       + "; ".join(f"{k} = {v[0]}" for k, v in MANDOS.items()) + ".",
+        "parameters": {"type": "object", "required": ["mando"], "properties": {
+            "mando": {"type": "string", "enum": list(MANDOS)},
+            "args": {"type": "object", "description": "según el manual del mando"}}}}}
+
+
+def _estado(mando, peticion):
+    """Cómo está AHORA lo que maneja ese mando."""
+    if mando in ("norbanner", "escritorio", "widgets_luna", "ordenar_escritorios"):
+        from .herramientas import norbanner
+        texto = norbanner.resumen()
+        if mando == "norbanner":  # de la lista larga de ajustes, solo los que se parecen a lo pedido
+            raices = {p[:5] for p in re.findall(r"\w{4,}", peticion.lower())}
+            otros = [x for x in re.split(r"[\n;,]\s*", norbanner.lista_ajustes()) if any(r in x.lower() for r in raices)]
+            if otros:
+                texto += "\nOtros ajustes parecidos: " + "; ".join(otros[:15])
+        return texto
+    if mando == "ajustar_luces":
+        from . import luces
+        return "Ajustes: " + json.dumps(luces.leer_ajustes(), ensure_ascii=False)
+    if mando == "obs_vivo":
+        from . import obs_vivo
+        try:
+            return obs_vivo.resumen(obs_vivo.estado())
+        except obs_vivo.NoDisponible as e:
+            return f"OBS en vivo no disponible: {e}"
+    return ""
+
+
+def manual(mando, peticion):
+    from . import herramientas
+    h = herramientas.HERRAMIENTAS[mando]
+    try:
+        ahora = _estado(mando, peticion)
+    except (OSError, ValueError, KeyError) as e:
+        ahora = f"no pude leerlo ({type(e).__name__})"
+    texto = f"MANUAL de {mando}: {h['descripcion']}\nEjemplo de args: {h['args']}\n" + (f"Ahora: {ahora}\n" if ahora else "")
+    return texto[:MAX_MANUAL] + "\nTodavía no se hizo nada. Llama controlar con args: SOLO lo que pidió el usuario."
+
+
+def acciones_de(llamadas):
+    """([{herramienta, args}], error)."""
+    acciones = []
+    for a in llamadas:
+        args = a.get("args") or {}
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except ValueError:
+                return [], "args debe ser un objeto JSON."
+        if a.get("mando") not in MANDOS:
+            return [], f"el mando {a.get('mando')!r} no existe. Hay: {', '.join(MANDOS)}."
+        if not isinstance(args, dict):
+            return [], "args debe ser un objeto JSON."
+        acciones.append({"herramienta": a["mando"], "args": args})
+    return acciones, None
+
+
+def quita_de_mas(acciones):
+    """2026-12-21: «que se vea el reloj en la barra» proponía dejar SOLO el reloj. `mostrar` es la lista completa."""
+    for a in acciones:
+        nueva = a["args"].get("mostrar") if a["herramienta"] == "norbanner" else None
+        if isinstance(nueva, list):
+            from .herramientas import norbanner
+            hoy = norbanner.estado(norbanner.leer())["mostrar"]
+            if fuera := [x for x in hoy if x not in nueva]:
+                return (f"mostrar es la lista COMPLETA de la barra: con eso desaparece {', '.join(map(str, fuera))}. Hoy se ve: "
+                        f"{json.dumps(hoy, ensure_ascii=False)}. Si el usuario solo quería agregar algo, manda lo de hoy más lo "
+                        "nuevo; si pidió quitarlo, repite tu plan igual.")
+    return None
+
+
+def aplicar(acciones, peticion, cfg, confirmar):
+    """(error para el modelo, None) o (None, (texto, bien)). Las mismas revisiones que el resto de Luna."""
+    from .agentes import windows
+    dominio = "optimizacion" if all(MANDOS[a["herramienta"]][1] != "escritorio" for a in acciones) else "diseno"
+    windows._ctx.clear()
+    windows._ctx.update(windows.preparar(re.sub(r"https?://\S+", "", peticion), cfg, dominio))
+    windows._ctx["solo"] = tuple(dict.fromkeys(a["herramienta"] for a in acciones))
+    plan = json.dumps({"acciones": acciones, "explicacion": f"Voy a hacer esto: {peticion[:200]}"}, ensure_ascii=False)
+    if error := windows.validar(plan, cfg):
+        return error, None
+    texto = windows.entregar(plan, cfg, confirmar, origen="Luna (Ollama)")
+    return None, (texto, "FALLÓ" not in texto)

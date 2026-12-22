@@ -426,6 +426,19 @@ def modificables(d):
                                                    for x in NO_TOCAR)}
 
 
+# Lo que el modelo no debe tocar con 'ajustes', pero el usuario sí elige al construir su escritorio: también se queda fijo.
+CONSTRUIDOS = ("bar.logo", "bar.entries", "bar.statusIcons", "dashboard.sections", "paths.wallpaperDir")
+
+
+def fijables(d):
+    salida = modificables(d)
+    for r in CONSTRUIDOS:
+        seccion, clave = r.split(".")
+        if clave in d.get(seccion, {}):
+            salida[r] = d[seccion][clave]
+    return salida
+
+
 def lista_ajustes(d=None):
     """Para la IA: cada ajuste que puede cambiar con 'ajustes', con su valor actual (y opciones si las hay)."""
     try:
@@ -464,7 +477,7 @@ def fijar(d, nuevos=()):
     """Guarda los ajustes de esa config como fijos; de los 'ajustes' por ruta, los que ya estaban más los nuevos."""
     rutas = [*fijos().get("ajustes", {}), *nuevos]
     e = estado(d)
-    m = modificables(d)
+    m = fijables(d)
     e["ajustes"] = {r: m[r] for r in dict.fromkeys(rutas) if r in m}
     f = _ruta_fijos()
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -476,7 +489,7 @@ def cambiados(d):
     ahora, quiero = estado(d), fijos()
     salida = {k: v for k, v in quiero.items() if k != "ajustes" and k in ahora
               and (set(ahora[k]) != set(v) if k == "mostrar" else ahora[k] != v)}
-    m = modificables(d)
+    m = fijables(d)
     otros = {r: v for r, v in quiero.get("ajustes", {}).items() if r in m and m[r] != v}
     if otros:
         salida["ajustes"] = otros
@@ -750,7 +763,7 @@ def resumen(d=None):
         return "Norbanner: sin configuración."
     bar, desk = d.get("bar", {}), d.get("desktop", {})
     lado = next((k for k, v in LADOS.items() if v == bar.get("side")), bar.get("side"))
-    ve = [k for k, v in BARRA.items() if any(e.get("id") == v and e.get("enabled") for e in bar.get("entries", []))]
+    ve = estado(d)["mostrar"]  # mismos nombres que la herramienta: el logo con foto es el botón "usuario"
     return (f"Norbanner: barra a la {lado}, centrada={bar.get('centered')}, se ve {ve}; "
             f"marco={d.get('border', {}).get('thickness', 0) > 0}; iconos={desk.get('icons')}; "
             f"widgets={[w.get('kind') for w in desk.get('widgets', [])]}; "

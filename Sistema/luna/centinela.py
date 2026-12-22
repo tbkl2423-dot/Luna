@@ -146,9 +146,9 @@ def eventos_nuevos(cfg, estado, ahora, ps=None):
 
 
 def servicios(cfg):
-    from . import salud
+    from . import ollama_vida, salud
     r = []
-    ok, texto = salud.ollama(cfg)
+    ok, texto = (True, "") if ollama_vida.al_pedir(cfg) else salud.ollama(cfg)  # apagado = nadie lo ocupa
     if not ok:
         r.append(_anomalia("ollama", texto, False, "abre Ollama (sin él la IA no piensa)", auto="ollama"))
     for ok, texto in salud.tareas():

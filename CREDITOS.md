@@ -18,8 +18,8 @@ cada uno y para qué.
 
 | Programa | Qué es | Cómo lo usa Luna |
 | --- | --- | --- |
-| **[Norbanner](https://github.com/NobodyNot543/Norbanner)** (MIT) | Barra y panel para Windows | Es la base de **Moon**, el escritorio y el chat de Luna. Luna le aplica parches (logo, colores, el chat y las estadísticas) y lo compila. |
-| **[Lively Wallpaper](https://github.com/rocksdanister/lively)** (GPL-3.0) | Fondos animados | Luna pone y cambia el fondo de pantalla (imágenes, video o los fondos reactivos a la música). Usa su línea de comandos (`Lively-cli`). |
+| **[Norbanner](https://github.com/NobodyNot543/Norbanner)** (MIT) | Barra y panel para Windows | Es la base de **Moon**, el escritorio y el chat de Luna: una versión modificada y reescrita cuyo código viene completo en `Moon\`, con su licencia MIT. Luna instala Moon desde este repositorio; no descarga ni instala Norbanner. |
+| **[Lively Wallpaper](https://github.com/rocksdanister/lively)** (GPL-3.0) | Fondos animados | Opcional. Los fondos animados ya los pone Moon; Luna todavía sabe manejar Lively si lo usas. Usa su línea de comandos (`Lively-cli`). |
 | **[Rainmeter](https://github.com/rainmeter/rainmeter)** (GPL-2.0) | Widgets de escritorio | Widgets de sistema en el escritorio cuando el diseño los pide. |
 | **[TranslucentTB](https://github.com/TranslucentTB/TranslucentTB)** (GPL-3.0) | Barra de tareas transparente | Para dejar la barra de tareas transparente o difuminada según el diseño. |
 | **[Windhawk](https://github.com/ramensoftware/windhawk)** (GPL-3.0) | Mods de Windows | Ajustes finos de la interfaz (solo mods de una lista permitida en `config.json`). |

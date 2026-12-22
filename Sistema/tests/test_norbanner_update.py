@@ -101,7 +101,7 @@ def test_luna_system_sobre_el_codigo_real(tmp_path):
             shutil.copy2(origen, tmp_path / destino)
     app = (tmp_path / nu.APP).read_text(encoding="utf-8")
     assert '<span className="nav-title">Moon</span>' in app and "<LunaPage />" in app
-    assert '["chat", "equipo", "about"]' in app and 'src={moonLogo}' in app
+    assert '["chat", "construir", "equipo", "about"]' in app and 'src={moonLogo}' in app
     assert 'className="nav-logo brand-logo"' not in app and 'className="about-logo brand-logo"' not in app
     assert "Basado en Norbanner (licencia MIT)" in app  # la licencia pide conservar el aviso
     assert "lunaAvisoActualizar ? (" in app
@@ -224,17 +224,11 @@ def pc(tmp_path, monkeypatch):
         return raiz
 
     def compilar(raiz, version):
-        assert "liquido" in (Path(raiz) / "crates/norbanner-config/src/lib.rs").read_text(encoding="utf-8")
         out = Path(raiz) / "target" / "release" / "norbanner.exe"
         out.parent.mkdir(parents=True)
         out.write_bytes(b"barra 090 parchada")
         versiones[b"barra 090 parchada"] = version
         return out
-
-    def oficial(setup):
-        exe.write_bytes(b"barra 090 oficial")
-        (prog / "norbanner-settings.exe").write_bytes(b"ajustes 090")
-        versiones[b"barra 090 oficial"] = "0.1.90"
 
     def compilar_panel(raiz, version):
         out = Path(raiz) / "target" / "release" / "norbanner-settings.exe"
@@ -245,8 +239,9 @@ def pc(tmp_path, monkeypatch):
     monkeypatch.setattr(nu, "bajar_codigo", bajar)
     monkeypatch.setattr(nu, "compilar", compilar)
     monkeypatch.setattr(nu, "compilar_panel", compilar_panel)
-    monkeypatch.setattr(nu, "instalador", lambda v: tmp_path / "setup.exe")
-    monkeypatch.setattr(nu, "_instalar_oficial", oficial)
+    monkeypatch.setattr(nu, "registrar_moon", lambda v, **k: None)  # no tocar el registro real
+    monkeypatch.setattr(norbanner, "RUTA", tmp_path / "shell.json")
+    (tmp_path / "shell.json").write_text("ajustes 088", encoding="utf-8")
     return prog
 
 
@@ -262,25 +257,23 @@ def test_actualizar_y_deshacer(pc, tmp_path):
     respaldo = Path(prev["respaldo"])
     assert (respaldo / "norbanner.exe").read_bytes() == b"barra 088 parchada"
     assert prev["parche"]["version"] == "0.1.88"  # el parche de ANTES, para deshacer
+    norbanner.RUTA.write_text("ajustes en formato 090", encoding="utf-8")
     assert "Regresé" in nu.deshacer({}, prev)
+    assert norbanner.RUTA.read_text(encoding="utf-8") == "ajustes 088"  # el Moon de antes entiende sus ajustes
     assert (pc / "norbanner.exe").read_bytes() == b"barra 088 parchada"
     assert (pc / "norbanner-settings.exe").read_bytes() == b"ajustes 088"
     assert norbanner.parche_actual()["version"] == "0.1.88"
 
 
 def test_recompilar_la_actual_con_luna_system(pc, monkeypatch):
-    """version "actual": la misma versión con los parches de hoy, sin el instalador oficial."""
-    def sin_instalador(setup):
-        raise AssertionError("no debe correr el instalador oficial")
-    monkeypatch.setattr(nu, "_instalar_oficial", sin_instalador)
-
+    """version "actual": la misma versión con los parches de hoy."""
     def compilar(raiz, version):
         out = Path(raiz) / "barra.exe"
         out.write_bytes(b"barra 088 vidrio")
         return out
     monkeypatch.setattr(nu, "compilar", compilar)
     texto, prev = nu.actualizar({}, "actual")
-    assert "recompilado" in texto and "Moon" in texto
+    assert "puesto de nuevo" in texto and "Moon" in texto
     assert (pc / "norbanner-settings.exe").read_bytes() == b"panel luna system 0.1.88"
     assert (pc / "norbanner.exe").read_bytes() == b"barra 088 vidrio"
     assert "luna-system" in prev["respaldo"]
@@ -382,3 +375,62 @@ def test_bandeja_en_el_codigo_instalado():
     osd = (raiz / nu.OSD).read_text(encoding="utf-8")
     screen = (raiz / nu.SCREEN).read_text(encoding="utf-8")
     assert "fn luna_bandeja_boton(" in osd and "tray_osd" in screen
+
+
+# ---------------------------------------------------------------- Moon sale del repositorio de Luna (2026-12-21)
+def _moon(carpeta, version="0.1.94"):
+    (carpeta / "apps" / "shell" / "src").mkdir(parents=True)
+    (carpeta / "Cargo.toml").write_text(f'[workspace.package]\nversion = "{version}"\n', encoding="utf-8")
+    (carpeta / "apps" / "shell" / "src" / "main.rs").write_text("fn main() {}", encoding="utf-8")
+    (carpeta / "LICENSE").write_text("MIT Norbanner contributors", encoding="utf-8")
+    return carpeta
+
+
+def test_el_codigo_sale_del_repositorio_de_luna_y_no_de_norbanner(tmp_path, monkeypatch):
+    monkeypatch.setattr(nu, "FUENTES", tmp_path / "Fuentes")
+    monkeypatch.setattr(nu.rutas, "MOON", _moon(tmp_path / "Moon"))
+    (tmp_path / "Fuentes").mkdir()
+    monkeypatch.setattr(nu, "norbanner_descargar", lambda *a: pytest.fail("no debe bajar Norbanner"))
+    assert (nu.bajar_codigo("0.1.94") / "apps" / "shell" / "src" / "main.rs").is_file()
+    with pytest.raises(RuntimeError, match="se escribe en Moon"):
+        nu.bajar_codigo("9.9.9")
+
+
+def test_exportar_moon_limpio_y_con_su_licencia(tmp_path):
+    raiz = _moon(tmp_path / "raiz")
+    for basura in ("target/release/x.exe", "apps/settings/node_modules/a.js", ".claude/a.md", ".github/ci.yml"):
+        (raiz / basura).parent.mkdir(parents=True, exist_ok=True)
+        (raiz / basura).write_text("x")
+    destino = nu.exportar_moon(tmp_path / "Moon", raiz)
+    archivos = {f.relative_to(destino).as_posix() for f in destino.rglob("*") if f.is_file()}
+    assert archivos == {"Cargo.toml", "LICENSE", "README.md", "apps/shell/src/main.rs"}
+    assert "Norbanner" in (destino / "README.md").read_text(encoding="utf-8")
+    (tmp_path / "Otra").mkdir()
+    (tmp_path / "Otra" / "mio.txt").write_text("x")
+    with pytest.raises(RuntimeError):
+        nu.exportar_moon(tmp_path / "Otra", raiz)
+    assert (tmp_path / "Otra" / "mio.txt").is_file()
+
+
+def test_registrar_moon_deja_como_quitarlo(tmp_path, monkeypatch):
+    import winreg
+    clave = r"Software\LunaPruebaMoon"
+    monkeypatch.setattr(nu, "DESINSTALAR", clave)
+    monkeypatch.setattr(norbanner, "EXE", tmp_path / "norbanner.exe")
+    corridas = []
+    monkeypatch.setattr(nu.subprocess, "run", lambda a, **k: corridas.append(a))
+    try:
+        nu.registrar_moon("0.1.94", autoarranque=True)
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, clave) as k:
+            assert winreg.QueryValueEx(k, "DisplayName")[0] == "Moon"
+            assert "quitar-moon.ps1" in winreg.QueryValueEx(k, "QuietUninstallString")[0]
+        assert (tmp_path / "quitar-moon.ps1").is_file() and corridas[0][1:] == ["--autostart", "on"]
+    finally:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, clave)
+
+
+def test_nada_instala_norbanner_del_autor():
+    from luna import primer_arranque
+    for m in (nu, primer_arranque):
+        texto = Path(m.__file__).read_text(encoding="utf-8")
+        assert "x64-setup" not in texto and "_instalar_oficial" not in texto

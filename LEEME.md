@@ -11,7 +11,8 @@ Para llevar Luna a otra computadora, usa el [comando de instalación del README]
 | `Programas` | Los programas que usa Luna: Ollama, FanControl, OpenRGB, LibreHardwareMonitor, Lively-cli; `Instaladores` (driver PawnIO) |
 | `Modelos` | Los modelos de IA de Ollama (`OLLAMA_MODELS`) |
 | `Datos` | Asistente (hábitos y pendientes), Memoria, Sensores y Windows (diseño, bitácora, estado del panel) |
-| `Fuentes` | El código de Moon (basado en Norbanner) que Luna parcha y compila |
+| `Moon` | El código de Moon, el escritorio de Luna (Norbanner modificado y reescrito, licencia MIT) |
+| `Fuentes` | La copia de Moon que Luna compila en tu PC |
 | `Respaldos` | Lo que Luna guarda antes de cambiar algo, para deshacerlo |
 | `Instalar` | El instalador, el fondo de pantalla de Moon y los escritorios de Luna |
 

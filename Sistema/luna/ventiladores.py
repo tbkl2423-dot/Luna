@@ -175,7 +175,9 @@ def configurar(carpeta_lhm=None, espera_s=90):
             while not BASE.is_file() and time.time() < fin:
                 time.sleep(2)
         if not BASE.is_file():
-            raise RuntimeError("FanControl no escribió su configuración (userConfig.json)")
+            from .apps_luna import final_registro  # causa sin confirmar: que el error traiga lo que dijo FanControl
+            raise RuntimeError(f"FanControl no escribió su configuración ({BASE}). Su registro: "
+                               f"{final_registro(CARPETA / 'log.txt')}")
     datos = json.loads(BASE.read_text(encoding="utf-8"))
     controles = {c["Identifier"] for c in datos["FanControl"]["Controls"]}
     if set(ASIGNACION) <= controles and not DETECCION.is_file():

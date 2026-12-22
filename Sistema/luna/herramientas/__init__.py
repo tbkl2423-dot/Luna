@@ -11,15 +11,14 @@ from . import widgets_luna
 
 
 def _norbanner_ejecutar(cfg, version):
-    """'actual' recompila el código de Luna. 'ultima': con norbanner_ia.diseno_autor (2026-12-16, "que el diseño
-    entre ... ya encendido") instala la versión completa del autor con los parches de Luna encima; si no, solo
-    detecta sus arreglos (los mete norbanner_luna.tomar_solo cada mes)."""
+    """'actual' compila el código de Moon. Otra versión: Ollama revisa lo que cambió el autor y lo escribe en Moon
+    (moon_actualizar, 2026-12-21). Norbanner nunca se instala."""
     if version == "actual":
         return norbanner_update.actualizar(cfg, "actual")
-    if cfg.get("norbanner_ia", {}).get("diseno_autor"):
-        return norbanner_update.actualizar(cfg, version)
-    texto, _ = norbanner_luna.detectar(cfg)
-    raise RuntimeError(texto)  # no cambia nada en la PC: no queda en el historial
+    if version == "github":
+        return norbanner_update.desde_github(cfg)
+    from .. import moon_actualizar
+    return moon_actualizar.actualizar(cfg, None if version == "ultima" else version)
 
 
 def _subconjunto(clave, permitidos):
@@ -366,13 +365,13 @@ HERRAMIENTAS = {
         "revertir": "Vuelve a poner la configuración de Norbanner que había (está en el historial).",
     },
     "fondo_video": {
-        "descripcion": ("Pone un VIDEO como fondo de pantalla con Lively (necesita instalar_programa lively antes si no "
-                        "está) y hace que Norbanner deje ver el fondo real. archivo = ruta completa del video."),
+        "descripcion": ("Pone un VIDEO, un GIF o una IMAGEN como fondo de pantalla. Lo animado lo reproduce Moon con la tarjeta gráfica y lo pausa cuando las ventanas "
+                        "tapan el escritorio (no necesita Lively). archivo = ruta completa."),
         "args": '{"archivo": "D:\\\\Videos\\\\fondo.mp4"}',
         "validar": lambda args, cfg, ctx: fondo.validar(args),
-        "ejecutar": lambda cfg, ctx, archivo: fondo.poner(cfg, archivo),
-        "deshacer": lambda cfg, prev: fondo.quitar(cfg, prev),
-        "revertir": "Quita el video de Lively y Norbanner vuelve a dibujar su fondo como estaba.",
+        "ejecutar": lambda cfg, ctx, archivo: fondo.poner_en_moon(cfg, archivo),
+        "deshacer": lambda cfg, prev: fondo.quitar_de_moon(cfg, prev),
+        "revertir": "Regresa el fondo que había.",
     },
     "luces": {
         "descripcion": ("Las luces LED de la PC (placa MSI y lo conectado a ella) con OpenRGB. modo = pantalla (cambian "
@@ -487,10 +486,9 @@ HERRAMIENTAS = {
         "revertir": "Los escritorios vuelven a sus nombres y widgets de antes.",
     },
     "actualizar_norbanner": {
-        # 2026-12-16: el diseño del autor entra completo y los parches de Luna van encima (norbanner_ia.diseno_autor).
-        "descripcion": ("INSTALA una versión nueva de Norbanner: la del autor completa con los parches de Luna "
-                        "encima (compila, prueba y regresa sola si truena). Luna ya lo hace sola cada mes. "
-                        "version = \"ultima\" o \"actual\" (recompilar la de ahora). NO es para cambiar ajustes."),
+        "descripcion": ("Actualiza Moon: Ollama revisa TODO el código nuevo del autor de Norbanner y lo escribe en Moon, en una copia; "
+                        "compila, prueba y regresa sola si truena. version = \"ultima\", \"actual\" (solo recompilar Moon) o \"github\" (poner el Moon ya compilado del repositorio de Luna). NO es "
+                        "para cambiar ajustes."),
         "args": '{"version": "ultima"}',
         "validar": lambda args, cfg, ctx: norbanner_update.validar(args),
         "ejecutar": lambda cfg, ctx, version="ultima": _norbanner_ejecutar(cfg, version),

@@ -1243,13 +1243,11 @@ def pide_actualizar(peticion):
 
 def actualizar_plan(peticion=""):
     if LUNA_SYSTEM.search(peticion) and not ACTUALIZAR.search(peticion):
-        return {"explicacion": "Vuelvo a compilar tu versión de Norbanner con los parches de hoy: sin la línea ni el "
-                               "vidrio de la barra (el rendimiento queda libre para el automático) y el panel de "
-                               "Ajustes como Luna System, con la página Luna. Respaldo lo de antes.",
+        return {"explicacion": "Vuelvo a compilar Moon desde su código y lo instalo. Respaldo lo de antes.",
                 "acciones": [{"herramienta": "actualizar_norbanner", "args": {"version": "actual"}}]}
-    return {"explicacion": "Instalo la versión nueva del autor de Norbanner completa (con su diseño) y le vuelvo a "
-                           "poner los parches de Luna encima; compilo, la pruebo y, si algo truena, regreso sola a la "
-                           "de antes. Al final te digo qué hay de nuevo en el diseño y cómo mejorarlo.",
+    return {"explicacion": "Reviso todo el código nuevo del autor de Norbanner y lo escribo en Moon, en una copia aparte; "
+                           "compilo, instalo, pruebo y, si algo truena, regreso sola a la de antes. Tarda bastante (puede "
+                           "pasar de una hora).",
             "acciones": [{"herramienta": "actualizar_norbanner", "args": {"version": "ultima"}}]}
 
 

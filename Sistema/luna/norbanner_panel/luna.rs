@@ -151,6 +151,15 @@ pub fn luna_sistema() -> serde_json::Value {
     if fresco { leer_json("luna_sistema.json") } else { serde_json::Value::Null }
 }
 
+/// Construir (2026-12-21): `["fijar", json]` deja esos ajustes como los nuevos fijos de Luna, `["fondos"]` lista las imágenes
+/// y videos del usuario y `["fondo", archivo]` pone uno.
+#[tauri::command]
+pub async fn luna_construir(args: Vec<String>) -> Result<serde_json::Value, String> {
+    let mut todo = vec!["construir".to_string()];
+    todo.extend(args);
+    en_segundo_plano(todo).await
+}
+
 /// Perfil de rendimiento de Norbanner y plan de energía de Windows.
 #[tauri::command]
 pub async fn luna_estado() -> Result<serde_json::Value, String> {

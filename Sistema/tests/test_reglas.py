@@ -30,6 +30,7 @@ CFG = nucleo.cargar_config()
 def cfg(tmp_path, monkeypatch):
     c = copy.deepcopy(CFG)
     c["max_intentos"] = 2
+    c["cerebro"] = {"activo": False}  # aquí se prueba la cadena por dominios; el cerebro, en test_cerebro.py
     for d in dominios.DOMINIOS:
         c["agentes"][d].update(memoria=False, aprender=False, proveedor="ollama")
     c["memoria"]["carpeta"] = str(tmp_path / "memoria")

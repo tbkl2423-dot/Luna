@@ -9,6 +9,7 @@ Luna es UNA carpeta (en esta PC, E:\\Luna) que se puede llevar a otra computador
   Fuentes\\    el código de Norbanner que Luna parcha y compila
   Respaldos\\  lo que Luna respalda antes de cambiar algo
   Instalar\\   el instalador para otra PC
+  Moon\\       el código de Moon tal como viene en el repositorio de Luna (de ahí sale Fuentes)
 
 Nada aquí es una letra de disco fija: todo sale de dónde está este archivo. En config.json las rutas se escriben con
 {luna} (p. ej. "{luna}\\Datos\\Sensores"); cargar_config lo cambia por la carpeta real y guardar_config lo regresa.
@@ -24,6 +25,7 @@ DATOS = BASE / "Datos"
 FUENTES = BASE / "Fuentes"
 RESPALDOS = BASE / "Respaldos"
 INSTALAR = BASE / "Instalar"
+MOON = BASE / "Moon"  # el código de Moon que viene en el repositorio de Luna (2026-12-21)
 MARCA = "{luna}"
 # La pantalla de carga del instalador (Instalar-Luna.ps1) y el primer arranque se hablan aquí: avance.json (+ la
 # respuesta a las preguntas y un latido de la pantalla). Fuera de la carpeta de Luna: existe antes de descargarla.

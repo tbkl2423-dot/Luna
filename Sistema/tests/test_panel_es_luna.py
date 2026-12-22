@@ -8,7 +8,8 @@ from luna import herramientas, luces, panel_luna
 
 # acción del panel (orden de panel_luna.main) -> herramienta de Luna que hace lo mismo
 EQUIVALENTES = {"luces modo": "luces", "luces ajustes": "ajustar_luces", "ventiladores modo": "ventiladores",
-                "auto": "rendimiento_automatico"}
+                "auto": "rendimiento_automatico",
+                "construir": "norbanner"}  # sus ajustes; el fondo es fondo_video y los escritorios guardados, escritorio
 SOLO_LEER = {"estado", "plan", "aplicar",  # leer, o pedirle a Luna misma
              "chat", "enviar", "para", "leer", "registros", "registro"}  # el chat de Moon ES Luna (2026-12-20)
 
@@ -23,6 +24,13 @@ def test_cada_accion_del_panel_tiene_su_herramienta_en_luna():
     acciones = (ordenes - SOLO_LEER - {"luces", "ventiladores"}) | subordenes | {"ventiladores modo"}
     faltan = {a for a in acciones if EQUIVALENTES.get(a) not in herramientas.HERRAMIENTAS}
     assert not faltan, f"el panel hace {faltan} y Luna no tiene herramienta para eso"
+
+
+
+def test_luna_pone_los_mismos_fondos_que_construir(tmp_path):
+    for n in ("a.png", "b.mp4", "c.gif"):
+        (tmp_path / n).write_bytes(b"x")
+        assert herramientas.HERRAMIENTAS["fondo_video"]["validar"]({"archivo": str(tmp_path / n)}, {}, {}) is None
 
 
 def test_cada_ajuste_de_luces_del_panel_lo_conoce_luna():

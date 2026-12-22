@@ -633,7 +633,10 @@ def cuidar_ollama(cfg, log=print):
     if time.monotonic() - _ollama_visto["t"] < 120:
         return
     _ollama_visto["t"] = time.monotonic()
-    from . import centinela, salud
+    from . import centinela, ollama_vida, salud
+    if ollama_vida.al_pedir(cfg):  # apagado es lo normal: se enciende al pedirle algo a Luna
+        ollama_vida.descansar(cfg, log)
+        return
     ok, texto = salud.ollama(cfg)
     if ok:
         _ollama_visto["aviso"] = ""
@@ -887,6 +890,9 @@ def bucle(cfg=None):
                 try:
                     avisar_ram(juego, lambda t: _log(cfg, t))
                     cuidar_ollama(cfg, lambda t: _log(cfg, t))
+                    if not juego:  # las vigías que creó Luna (Ollama); jugando descansan
+                        from . import taller
+                        taller.tick_vigias(lambda t: _log(cfg, t))
                     sigo_viva(juego, lambda t: _log(cfg, t))
                 except Exception as e:  # noqa: BLE001
                     _log(cfg, f"cuidado automático: {type(e).__name__}: {e}")

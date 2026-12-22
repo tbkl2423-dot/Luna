@@ -49,6 +49,14 @@ def _ollama(cfg, ruta, datos=None, timeout=120):
         with error:
             detalle = error.read(1024).decode("utf-8", errors="replace")
         raise ErrorOllama(error.code, ruta, detalle) from error
+    except urllib.error.URLError as error:
+        # Apagado = nadie lo ocupaba. Para pensar (chat) se enciende; para preguntar qué hay cargado, no.
+        from . import ollama_vida
+        if ruta != "/api/chat" or not ollama_vida.al_pedir(cfg) or not ollama_vida.apagado(error) \
+                or not ollama_vida.encender(cfg):
+            raise
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
 
 
 def modelos_instalados(cfg):

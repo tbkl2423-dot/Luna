@@ -2,6 +2,15 @@
 
 Versión 2.0.0, del 2026-12-14. Sustituye a MiSistema (ver CHANGELOG.md).
 
+## 0. Versión 3: Luna es Ollama (2026-12-21)
+
+Con `cerebro.activo` en config.json, `cadena.atender` entrega todo a `cerebro.atender`, y esto manda sobre lo de abajo donde se contradigan:
+
+- **R1 (catálogo cerrado):** ya no limita a Ollama a herramientas escritas de antemano; crea las suyas. Lo cerrado es qué comandos puede usar ese código (`taller.LEER`, `taller_py.ATRIBUTOS`, registro, servicios y plan de energía).
+- **R4 (verificador y s/N):** los cambios siguen pidiendo s/N con el código a la vista.
+- **R5 (no sé):** la plática general la contesta el modelo; ya no hay `NO_SE` por palabras clave.
+- La cadena por dominios sigue siendo el sistema que Ollama usa con `pedir_sistema`. Pruebas: `tests/test_cerebro.py`.
+
 ## 1. Alcance
 
 Luna atiende tres dominios y nada más: **diagnóstico**, **optimización** y **diseño** de esta PC con Windows 11.
