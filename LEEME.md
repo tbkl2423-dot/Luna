@@ -28,7 +28,7 @@ Todo se ve y se contesta en la pantalla de carga (la luna que se llena cuadrito 
 5. Las tareas de Luna (vigía, informe diario, salud de discos, sensores), FanControl con perfiles según tu equipo y
    las luces RGB con OpenRGB (si juegas y hay luces).
 6. Optimiza Windows: configuración, programas, procesos y discos, según tu uso.
-   Es lo único que configura al instalar. Durante una semana mide cómo usas la PC y, con esos registros, la IA te
+   Es lo único que configura al instalar. Durante una semana mide cómo usas la PC (FPS, red, latencia, programas, bajones y temperaturas; Ollama decide qué sensores aguanta tu equipo; `luna semana comprobar` dice si todo está registrando) y, con esos registros, la IA te
    propone cómo configurar tus juegos, tu red y tus componentes; solo se aplica lo que dejes marcado.
 7. Reinicia y, al volver, revisa que todo funcione y arregla lo que falte.
 

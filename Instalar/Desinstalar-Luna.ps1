@@ -143,6 +143,15 @@ foreach ($ruta in '\MiSistema\', '\Luna\') {  # la carpeta vacía del Programado
     } catch { }
 }
 
+# El permiso para medir FPS, solo si lo puso Luna.
+$marcaFps = Join-Path $env:LOCALAPPDATA 'Luna\presentmon\grupo_puesto.txt'
+if (Test-Path -LiteralPath $marcaFps) {
+    try {
+        Remove-LocalGroupMember -SID 'S-1-5-32-559' -Member ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -ErrorAction Stop
+        Write-Ok 'Permiso para medir FPS'
+    } catch { }
+}
+
 # ---------------------------------------------------------------- 3. procesos
 Write-Paso 'Cerrando los procesos de Luna'
 $cerrados = 0
