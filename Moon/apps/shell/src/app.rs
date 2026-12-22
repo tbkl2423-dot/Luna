@@ -991,6 +991,8 @@ pub struct App {
     /// The desktop's animation timer runs, and how often.
     desk_anim: bool,
     desk_anim_ms: u32,
+    /// When the desktop's animation last asked for a drawing.
+    desk_drawn: Instant,
     /// When the drip liquid last moved on, and when it was last saved.
     drip_last: Option<Instant>,
     drip_saved: Instant,
@@ -1203,6 +1205,7 @@ impl App {
             desk_hover_left: None,
             desk_anim: false,
             desk_anim_ms: 0,
+            desk_drawn: Instant::now(),
             drip_last: None,
             drip_saved: Instant::now(),
             claude: Arc::default(),

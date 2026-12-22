@@ -562,10 +562,14 @@ impl App {
                 .widgets
                 .iter()
                 .any(|w| w.kind == "lyrics" && w.style == "beautiful");
-        // Moon: a video wallpaper follows the performance profile (20, 30 or 60
-        // frames a second): each frame redraws the whole desktop.
-        let every = if playing && self.escritorio_musica() {
-            16
+        // Moon: a video is asked for frames at 60 a second (see `Live::tick`);
+        // the desktop is redrawn at the performance profile's pace.
+        let video = self
+            .live
+            .as_ref()
+            .is_some_and(|l| matches!(l, crate::live_wallpaper::Live::Video(_)) && l.moving());
+        let every = if video || (playing && self.escritorio_musica()) {
+            15
         } else {
             self.config.appearance.frame_ms(smooth)
         };
@@ -594,6 +598,20 @@ impl App {
 
     /// A frame of the desktop's animation: redraw the layers that show.
     pub(super) fn desk_anim_tick(&mut self) {
+        let now = Instant::now();
+        let musica = self.escritorio_musica() && self.state.media.as_ref().is_some_and(|t| t.playing);
+        if let Some(live) = self.live.as_ref()
+            && !musica
+            && matches!(live, crate::live_wallpaper::Live::Video(_))
+        {
+            // Half a timer step of slack, so 33 ms is every second tick.
+            let every = u64::from(self.config.appearance.frame_ms(false)).saturating_sub(8);
+            if now.duration_since(self.desk_drawn) < std::time::Duration::from_millis(every) {
+                live.tick();
+                return;
+            }
+        }
+        self.desk_drawn = now;
         for desk in &mut self.desks {
             if !desk.covered || desk.raised() {
                 desk.dirty = true;

@@ -270,8 +270,10 @@ def _soltar_lively():
         cli = lively_store() or _cli()
         if cli:
             subprocess.run([str(cli), "closewp", "--monitor", "-1"], capture_output=True, text=True, timeout=60)
-    if _lively_corriendo():
-        subprocess.run(["taskkill", "/IM", "Lively.exe"], capture_output=True)
+    if _lively_corriendo():  # taskkill sin /F no le hace nada (vive en la bandeja): su propia orden de apagado
+        cli = lively_store() or _cli()
+        if cli:
+            subprocess.run([str(cli), "app", "--shutdown", "true"], capture_output=True, text=True, timeout=60)
 
 
 def cambiar(cfg, archivo):

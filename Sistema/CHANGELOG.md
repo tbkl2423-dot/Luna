@@ -3,7 +3,7 @@
 ## 3.2.0 — 2026-12-21: Construir, fondos animados de Moon e instalación más firme
 
 - **Construir** (panel de Moon): arma tu escritorio sobre un plano, con diseños ya hechos. Barra, colores, modo oscuro, fondo, piezas, menús y cada ajuste de Moon; al terminar queda fijo.
-- **Fondos animados sin Lively**: Moon reproduce videos y GIF con la tarjeta gráfica y los pausa cuando las ventanas tapan el escritorio.
+- **Fondos animados sin Lively**: Moon reproduce videos y GIF con la tarjeta gráfica y los pausa cuando las ventanas tapan el escritorio. El escritorio se redibuja según tu perfil de rendimiento (20, 30 o 60 cuadros por segundo).
 - **Moon es el código principal**: ya no se le ponen parches. En cada versión del autor, Ollama revisa todo el código nuevo y lo escribe en Moon, en una copia; se mide, se compila y se instala con tu sí (`moon_actualizar.py`, `unir.py`).
 - `actualizar_norbanner` acepta `github`: baja de este repositorio el Moon ya compilado y pone solo eso, con respaldo y prueba.
 - Los programas de Moon ya no llevan dentro rutas de la PC donde se compilaron.
