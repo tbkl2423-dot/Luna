@@ -1,5 +1,44 @@
 # Cambios
 
+## 3.2.0 — 2026-12-21: Construir, fondos animados de Moon e instalación más firme
+
+- **Construir** (panel de Moon): arma tu escritorio sobre un plano, con diseños ya hechos. Barra, colores, modo oscuro, fondo, piezas, menús y cada ajuste de Moon; al terminar queda fijo.
+- **Fondos animados sin Lively**: Moon reproduce videos y GIF con la tarjeta gráfica y los pausa cuando las ventanas tapan el escritorio.
+- **Moon es el código principal**: ya no se le ponen parches. En cada versión del autor, Ollama revisa todo el código nuevo y lo escribe en Moon, en una copia; se mide, se compila y se instala con tu sí (`moon_actualizar.py`, `unir.py`).
+- `actualizar_norbanner` acepta `github`: baja de este repositorio el Moon ya compilado y pone solo eso, con respaldo y prueba.
+- Los programas de Moon ya no llevan dentro rutas de la PC donde se compilaron.
+
+### Arreglos de la instalación (prueba en Windows 11 LTSC)
+- El aviso de que la sesión de `gh` vence ya no corta la descarga; sin `gh` se baja igual.
+- Si falla la descarga queda registro y no se quedan carpetas a medias.
+- Desde una consola de administrador ya no se instala en `System32`: va a tu carpeta de usuario.
+- La revisión después de reiniciar ya no truena al empezar, y si algo falla la pantalla lo dice en vez de quedarse en 0 %.
+- Ollama: guarda el registro del instalador, reintenta y, si no se puede, pone la versión portátil oficial.
+- Las descargas usan carpetas que el usuario normal también puede leer.
+- OpenRGB: encuentra el enlace nuevo de su página. Intel DSA: usa los certificados de Windows.
+- La tarea del test de una semana sí se crea. El historial de chats y el orden de archivos ya no marcan errores de más.
+- FanControl: si no escribe su configuración, el error incluye lo que dijo (la causa sigue sin confirmarse).
+
+## 3.1.0 — 2026-12-21: Moon es de Luna
+
+- El repositorio trae Moon (código en `Moon\` y programas en `Instalar\`). El primer arranque ya no descarga ni corre el instalador de Norbanner: Luna copia Moon, pone WebView2 si falta, el arranque con Windows y cómo quitarlo.
+- `lectura.py`: lee los textos largos completos, por partes y sin tope.
+- `respaldo_ia.py`: cada frase basada en datos necesita una cita que exista; si no, no se dice («no lo sé»).
+- `motor.py`, `mando.py`, `codigo_moon.py`: Ollama recortado a lo que usa la PC, y Ollama maneja Moon, luces, ventiladores y OBS.
+
+## 3.0.0 — 2026-12-21: Luna es Ollama
+
+Luna es el segundo nombre de Ollama. Antes contestaban expresiones regulares en Python; ahora todo mensaje llega al modelo.
+
+- `cerebro.py`: Ollama entiende, decide y contesta (chat, consola, panel y `luna <frase>`). `cerebro.activo=false` regresa a la cadena anterior.
+- `taller.py`, `taller_py.py`, `revisar_ps.ps1`: Ollama escribe sus herramientas para cada PC (Python para leer, PowerShell para cambiar). El código se revisa sin correrlo contra listas de lo permitido; los cambios piden s/N mostrando el código y se deshacen con `luna herramientas deshacer`.
+- `verdad.py`: compara discos, GPU, VRAM y RAM con una segunda medición. Lo que no coincide no se guarda ni se contesta.
+- `equipo_ia.py`: mide el equipo y Ollama decide su configuración (modelo, contexto, si queda encendida, qué hace mientras juegas).
+- `ollama_vida.py`: Ollama se enciende al pedirle algo; la vigía apaga el que encendió Luna tras 10 min sin uso.
+- `registros_ia.py`: Ollama lee la bitácora, la vigía, la salud, la memoria, los chats y los pendientes, y puede anotar.
+- `aprender.py`: lecciones sacadas de los registros y `luna herramientas examen`.
+- Vigías creadas por Luna: un script suyo corre cada cierto tiempo sin Ollama y avisa.
+
 ## 2.1.0 — 2026-12-15: Norbanner
 
 Norbanner reemplaza a Rainmeter y Windhawk: es la barra, el marco y el escritorio. Rainmeter y Windhawk se desinstalaron, y sus respaldos están en `E:\Respaldos\Rainmeter-2026-12-15` y `E:\Respaldos\Windhawk-2026-12-15`.

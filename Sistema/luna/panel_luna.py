@@ -267,7 +267,9 @@ def estado(cfg):
              + (f"Automático: Luna lo ajusta con sus sensores (juego, carga, temperatura): Equilibrado en uso normal, "
                 f"Economizador tras ~10 min sin uso, Máximo rendimiento con juego o trabajo fuerte; tu perfil base es "
                 f"{NOMBRES[est.get('perfil_base', 'balanced')]}." if auto else "Automático apagado: sincronización simple."))
-    return {"perfil": perfil, "plan": plan, "automatico": auto, "texto": texto}
+    from . import motor
+    m = motor.linea(cfg)
+    return {"perfil": perfil, "plan": plan, "automatico": auto, "motor": m, "texto": f"{texto} {m}"}
 
 
 # ---------------- Página "Luna" del panel: plan → Aplicar ----------------
@@ -289,7 +291,8 @@ def _acciones_para_mostrar(plan):
 def planear(cfg, peticion):
     from . import chat_registros, prueba_entorno, prueba_escritorios, prueba_musica, prueba_stream
 
-    diagnostico = (prueba_entorno.atajo(peticion, cfg) or prueba_escritorios.atajo(peticion, cfg)
+    from . import cerebro
+    diagnostico = None if cerebro.activo(cfg) else (prueba_entorno.atajo(peticion, cfg) or prueba_escritorios.atajo(peticion, cfg)
                    or prueba_musica.atajo(peticion) or prueba_stream.atajo(peticion, cfg))
     respuesta = {"tipo": "respuesta", "texto": diagnostico} if diagnostico else _planear(cfg, peticion)
     texto = respuesta.get("texto") or respuesta.get("explicacion") or ""
@@ -528,6 +531,50 @@ def chat_panel(cfg, resto, enviar=None, elegir=None):
             "mensajes": h.get("mensajes", [])[-chat_agentes.MOSTRAR:]}
 
 
+def construir(cfg, args):
+    """Construir (2026-12-21): fijar <json {ajuste: valor}> | fondos | fondo <archivo>."""
+    if args == ["fondos"]:
+        from .herramientas import fondo
+        return {"tipo": "construir", "fondos": fondo.galeria()}
+    if len(args) == 2 and args[0] == "mini":
+        from .herramientas import fondo
+        return {"tipo": "construir", "fondos": [{"nombre": Path(args[1]).stem, "ruta": args[1], "mini": fondo.miniatura(args[1]),
+                                                 "tipo": "video" if Path(args[1]).suffix.lower() in fondo.VIDEO else "imagen"}]}
+    if len(args) == 2 and args[0] == "fondo":
+        from .herramientas import fondo, sistema
+        texto, antes, video = fondo.cambiar(cfg, args[1])
+        sistema.bitacora("construir", "aplicado", {"fondo": args[1]}, {"fondo": antes}, texto)
+        return {"tipo": "construir", "texto": texto, "antes": antes, "video": video}
+    if len(args) == 2 and args[0] == "fijar":
+        return _construir_fijar(args[1])
+    return {"tipo": "error", "texto": "Uso: panel-luna construir fijar <json> | fondos | fondo <archivo>"}
+
+
+def _construir_fijar(texto):
+    """Usuario (2026-12-21): "la idea es que al terminar de construir se fije". Los ajustes de lo construido son los nuevos
+    fijos. Se llama ANTES de que Moon los ponga; si no, la vigía regresaría los de antes. Solo acepta ajustes que ya existen."""
+    from .herramientas import norbanner
+    d = norbanner.leer()
+    nuevos = json.loads(texto)
+    for ruta, valor in nuevos.items():
+        actual = d
+        for k in ruta.split("."):
+            if not isinstance(actual, dict) or k not in actual:
+                return {"tipo": "error", "texto": f"No conozco el ajuste {ruta}."}
+            actual = actual[k]
+        numeros = all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (actual, valor))
+        if not numeros and type(actual) is not type(valor):
+            return {"tipo": "error", "texto": f"El valor de {ruta} no es válido."}
+        if ruta in norbanner.OPCIONES and valor not in norbanner.OPCIONES[ruta]:
+            return {"tipo": "error", "texto": f"{valor} no es una opción de {ruta}."}
+        norbanner._poner(d, ruta, valor)
+    antes = norbanner.fijos()
+    norbanner.fijar(d, nuevos)
+    from .herramientas import sistema
+    sistema.bitacora("construir", "aplicado", {"ajustes": nuevos}, {"fijos": antes}, "Escritorio construido por el usuario; quedó fijo.")
+    return {"tipo": "construir", "texto": f"Fijé {len(nuevos)} ajustes."}
+
+
 def main(args, cfg):
     orden, *resto = args or ["estado"]
     try:
@@ -541,6 +588,8 @@ def main(args, cfg):
             return responder(estado(cfg))
         if orden == "luces":
             return responder(luces_panel(resto))
+        if orden == "construir":
+            return responder(construir(cfg, resto))
         if orden == "ventiladores":
             return responder(ventiladores_panel(resto))
         if orden == "auto" and resto[:1] in (["on"], ["off"]):

@@ -39,8 +39,13 @@ HÁBITOS, PENDIENTES, RECORDATORIOS Y RESPALDO (código, sin IA)
   luna recordatorios | luna cancela-recordatorio <n>
   luna respaldo [carpeta]
   luna bitacora [n] | luna automaticos [instalar|quitar|estado]
-Cualquier otra petición: el router en código la manda a diagnóstico, optimización o diseño; si no es de
-ninguno, Luna dice que no sabe y no actúa.
+LUNA (el modelo de Ollama)
+  luna <lo que quieras>           Ollama lo entiende, crea la herramienta que falte para esta PC y contesta
+  luna chat <mensaje>             igual, sin que ninguna palabra se tome como comando
+  luna herramientas [crear [n] | ver <nombre> | borrar <nombre> | deshacer]   las que Luna escribió para esta PC
+  luna herramientas configurar     mide el equipo y decide su configuración (configuracion: la muestra)
+  luna herramientas examen [n]     mide si decide bien con tus frases reales (no ejecuta nada)
+  luna motor [recortar|restaurar]  qué usa de Ollama esta PC; recortar aparta lo que no sirve (se puede regresar)
 """
 import os
 import re
@@ -225,6 +230,59 @@ def obs_comando(args, cfg):
     print(respuesta)
 
 
+def herramientas_ia(args, cfg):
+    """Las herramientas que Luna (Ollama) escribió para ESTA PC."""
+    from . import cerebro, taller
+    sub, nombre = (args[0].casefold() if args else ""), " ".join(args[1:])
+    if sub == "crear":
+        try:
+            with nucleo.turno_ollama():
+                return print(cerebro.preparar_pc(cfg, max(1, min(12, int(nombre or 6)))))
+        except (OSError, ValueError) as error:
+            sys.exit(f"No pude crear herramientas: {error}")
+    if sub in ("configurar", "configuracion", "configuración"):
+        from . import equipo_ia
+        if sub != "configurar":
+            return print(equipo_ia.describir())
+        try:
+            with nucleo.turno_ollama():
+                cerebro.pensar(cfg, [{"role": "user", "content": "hola"}], [], {"num_ctx": 4096, "num_predict": 1})
+                return print(equipo_ia.configurar(cfg))
+        except (OSError, ValueError) as error:
+            sys.exit(f"No pude configurar el equipo: {error}")
+    if sub == "examen":  # ¿decide bien con las frases reales del usuario? No ejecuta nada
+        from . import aprender
+        with nucleo.turno_ollama():
+            bien, total, fallos = aprender.examen(cfg, con_lecciones=nombre != "sin",
+                                                  semilla=int(nombre) if nombre.isdigit() else 7)
+        print(f"Acerté {bien} de {total} ({100 * bien / max(1, total):.0f} %).")
+        return print("\n".join(f"  ✗ {f[:80]}: esperaba {e}, eligió {d}" for f, e, d in fallos))
+    if sub == "deshacer":
+        return print(taller.deshacer())
+    if sub == "borrar" and nombre:
+        return print(taller.borrar(nombre))
+    mias = taller.guardadas()
+    if sub == "ver" and nombre:
+        h = mias.get(taller.nombre_valido(nombre))
+        return print(f"{h['descripcion']} ({h['tipo']}, {h['creada']})\n\n{h['codigo']}" if h else f"No tengo {nombre}.")
+    if not mias:
+        return print("Todavía no he creado herramientas en esta PC. Pídeme algo, o usa: luna herramientas crear")
+    for h in mias.values():
+        print(f"  {h['nombre']:32} {h['tipo']:8} {h['descripcion']}")
+    for v in taller.vigias():
+        print(f"  vigía: {v['herramienta']} cada {v['cada_min']} min, avisa si {v['condicion']} {v['valor']}: {v['mensaje']}")
+
+
+def hablar(peticion, cfg):
+    from .cadena import atender
+    from .consola import formatear_respuesta
+    try:
+        r = atender(peticion, cfg)
+    except KeyboardInterrupt:
+        sys.exit("\nCancelado por ti.")
+    formatear_respuesta(r["respuesta"])
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -289,6 +347,16 @@ def main():
     if perfil_fortnite := re.fullmatch(r"(?:aplica\s+)?perfil\s+(?:de\s+)?fortnite(?:\s+(?:para\s+)?(.+))?", peticion, re.I):
         from . import optimizar_juego
         return print(optimizar_juego.aplicar_perfil(perfil_fortnite[1] or ""))
+    if comando == "herramientas":
+        return herramientas_ia(args, cfg)
+    if comando == "motor" and args[:1] in ([], ["estado"], ["recortar"], ["restaurar"]):
+        from . import motor
+        if args[:1] in ([], ["estado"]):
+            return print(motor.estado(cfg))
+        texto, bien = getattr(motor, args[0])(cfg, lambda: _si("\n¿Lo hago? (s/N): "))
+        return print(texto) if bien else sys.exit(texto)
+    if comando == "chat" and args:
+        return hablar(" ".join(args), cfg)
     if comando == "equipo":
         return equipo([a.casefold() for a in args])
     if comando == "modelos":  # solo lectura; `luna modelos cambiar` pregunta (2026-12-20: siempre preguntaba)

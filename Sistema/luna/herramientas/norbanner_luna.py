@@ -64,8 +64,9 @@ def guardar_estado(e):
 
 
 def fuente_luna():
-    """La carpeta del código de Luna: la del exe parchado (…/Norbanner-0.1.90/target/release/norbanner.exe)."""
-    return Path(norbanner.parche_actual()["exe"]).parents[2]
+    """La carpeta del código de Moon."""
+    from .. import codigo_moon
+    return codigo_moon._raiz()
 
 
 # ---------------- código limpio del autor y su diff ----------------

@@ -137,6 +137,8 @@ def mover(plan, progreso=None):
     reg = _registro()
     movidos, fallidos = [], []
     for i, m in enumerate(plan):
+        if not Path(m["de"]).exists():  # lo borraron o lo movieron mientras tanto: no es un error
+            continue
         try:
             destino = _libre(m["a"])
             destino.parent.mkdir(parents=True, exist_ok=True)

@@ -90,6 +90,16 @@ def datos_ps(obj):
     return f"$datos = @'\n{json.dumps(obj, ensure_ascii=False)}\n'@ | ConvertFrom-Json\n"
 
 
+def carpeta_temporal(prefijo="luna-"):
+    """Carpeta nueva con los permisos normales de %TEMP%. 2026-12-21, PC de prueba: tempfile.mkdtemp (Python 3.12) la deja
+    solo para el administrador, y un instalador que se reabre como el usuario no puede leer su propio archivo."""
+    import tempfile
+    import uuid
+    d = Path(tempfile.gettempdir()) / f"{prefijo}{uuid.uuid4().hex[:12]}"
+    d.mkdir()
+    return d
+
+
 def descargar(url, destino):
     destino = Path(destino)
     destino.parent.mkdir(parents=True, exist_ok=True)

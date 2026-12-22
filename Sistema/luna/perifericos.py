@@ -48,7 +48,7 @@ def _tipo(nombre, clases):
     n = (nombre or "").lower()
     if "mouse" in n or "ratón" in n:
         return "mouse"
-    if "keyboard" in n or "teclado" in n:
+    if "keyboard" in n or "teclado" in n or "neon75" in n:  # el Neon75 también se anuncia como mouse
         return "teclado"
     if any(x in n for x in ("microphone", "micrófono", "mic")):
         return "micrófono"

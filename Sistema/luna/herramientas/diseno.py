@@ -21,6 +21,7 @@ import time
 import winreg
 from pathlib import Path
 
+from .sistema import carpeta_temporal
 from . import programas, revisar
 from .revisar import EFECTOS, HEX
 from .sistema import CARPETA, como_admin, datos_ps, escritorio
@@ -689,7 +690,7 @@ def instalar_skin(cfg, url):
     """Camino 1 de replicar: descarga el .rmskin original y lo abre con el instalador de Rainmeter."""
     import tempfile
     from .sistema import descargar
-    archivo = descargar(url, Path(tempfile.mkdtemp()) / (url.rsplit("/", 1)[1].split("?")[0] or "skin.rmskin"))
+    archivo = descargar(url, carpeta_temporal() / (url.rsplit("/", 1)[1].split("?")[0] or "skin.rmskin"))
     instalador = programas.exe(cfg, "rainmeter").parent / "SkinInstaller.exe"
     subprocess.run([str(instalador), str(archivo)])  # muestra su ventana: ahí ves qué trae y confirmas
     return f"Se abrió el instalador de Rainmeter con {archivo.name}."

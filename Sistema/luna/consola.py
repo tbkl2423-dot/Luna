@@ -163,6 +163,22 @@ def ejecutar_orden_terminal(args, peticion):
     return _ejecutar_con_registro(args, peticion, ruta)
 
 
+# Primera palabra de los comandos fijos (`luna ayuda`). Todo lo demás es plática con Luna: va directo a Ollama.
+COMANDOS = set("""ayuda help sensores informe anomalias anomalías resuelve mejoras hardware fabricantes perifericos
+escanea-mouse driver-inf optimizar inicio procesos limpiar-programas limpiar-restos primer-arranque semana perfil calibra
+prueba mide registra obs replicar-diseno panel investiga lee memoria recuerda olvida equipo modelos habito hábito habitos
+hábitos pendiente pendientes hecho recordatorio recordatorios cancela-recordatorio respaldo bitacora automaticos fps
+retirar-disco herramientas chat""".split())
+
+
+def _argumentos(peticion):
+    if peticion in ATAJOS:
+        return shlex.split(ATAJOS[peticion])
+    if peticion.split()[0].casefold() not in COMANDOS:
+        return ["chat", peticion]
+    return [a.strip('"') for a in shlex.split(peticion, posix=False)]
+
+
 def consola(registro=None):
     from . import chat_registros, monitoreo_juegos
     registro = Path(registro) if registro else None
@@ -180,7 +196,7 @@ def consola(registro=None):
             if peticion.casefold() in {"menu", "menú"}:
                 mostrar_menu()
                 continue
-            args = [a.strip('"') for a in shlex.split(ATAJOS.get(peticion, peticion), posix=False)]
+            args = _argumentos(peticion)
             print(_color("cyan", "\n  LUNA " + "-" * 68))
             if registro is None:
                 try:

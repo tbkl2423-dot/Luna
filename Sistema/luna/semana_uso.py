@@ -82,9 +82,10 @@ def programar_tarea(fin):
     from .primer_arranque import es_admin
     pyw = Path(sys.executable).with_name("pythonw.exe")
     exe = pyw if pyw.is_file() else Path(sys.executable)
-    script = (f"$a = New-ScheduledTaskAction -Execute '{exe}' -Argument '-m luna.semana_uso cerrar' "
+    script = ("$ErrorActionPreference = 'Stop'\n"
+              f"$a = New-ScheduledTaskAction -Execute '{exe}' -Argument '-m luna.semana_uso cerrar' "
               f"-WorkingDirectory '{rutas.BASE / 'Sistema'}'\n"
-              f"$t1 = New-ScheduledTaskTrigger -Once -At '{fin:yyyy-MM-ddTHH:mm:ss}'\n"
+              f"$t1 = New-ScheduledTaskTrigger -Once -At '{fin:%Y-%m-%dT%H:%M:%S}'\n"
               "$t2 = New-ScheduledTaskTrigger -AtLogOn -User \"$env:USERDOMAIN\\$env:USERNAME\"\n"
               "$p = New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive "
               "-RunLevel Highest\n"

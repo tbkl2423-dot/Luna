@@ -1,5 +1,13 @@
 {
   "ollama_url": "http://localhost:11434",
+  "cerebro": {
+    "_nota": "Luna ES este modelo de Ollama: entiende cada mensaje, crea sus herramientas para esta PC (taller.py las revisa) y contesta. activo=false regresa a la cadena anterior.",
+    "activo": true,
+    "modelo": "qwen3.5:9b",
+    "temperatura": 0.2,
+    "num_ctx": 4096,
+    "ollama_solo_al_pedir": true
+  },
   "max_intentos": 3,
   "timeout_cpu_s": 600,
   "memoria": {

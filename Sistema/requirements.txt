@@ -11,4 +11,4 @@ pytest==9.2.0
 pywin32==312
 pywinauto==0.6.9
 qdrant-client==1.14.3
-requests==2.34.2
+yt-dlp==2026.12.12

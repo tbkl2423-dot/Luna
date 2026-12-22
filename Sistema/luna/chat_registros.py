@@ -136,6 +136,7 @@ def actualizar_historial(carpeta, intervalo=60):
         if marca.exists() and time.time() - marca.stat().st_mtime < intervalo:
             return 0
         cantidad = importar_historial(carpeta)
+        marca.parent.mkdir(parents=True, exist_ok=True)  # sin permiso para leer chats nadie la había creado
         marca.touch()
         return cantidad
 
