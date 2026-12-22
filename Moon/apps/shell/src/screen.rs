@@ -529,6 +529,31 @@ impl Screen {
         (x as f32 / self.scale, y as f32 / self.scale)
     }
 
+    /// Moon: each drawer at the pace the user gave it.
+    pub fn set_paces(&mut self, look: &norbanner_config::Appearance) {
+        let p = &look.paces;
+        for (drawer, pace) in [
+            (&mut self.launcher, p.launcher),
+            (&mut self.dashboard, p.dashboard),
+            (&mut self.session, p.session),
+            (&mut self.osd, p.osd),
+            (&mut self.mixer, p.mixer),
+            (&mut self.wifi, p.network),
+            (&mut self.bluetooth, p.network),
+            (&mut self.battery, p.battery),
+            (&mut self.keyboard, p.keyboard),
+            (&mut self.tray, p.tray),
+            (&mut self.windows, p.windows),
+            (&mut self.folder, p.folder),
+            (&mut self.lyrics, p.lyrics),
+            (&mut self.update, p.update),
+            (&mut self.escritorios, p.desktops),
+        ] {
+            drawer.pace = pace;
+            drawer.bounce = look.bounce;
+        }
+    }
+
     pub fn set_fullscreen(&mut self, fullscreen: bool, anim_scale: f32, now: Instant) {
         if self.is_fullscreen == fullscreen {
             return;

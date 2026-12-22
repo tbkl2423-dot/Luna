@@ -1,5 +1,15 @@
 # Cambios
 
+## 3.3.0 — 2026-12-21: construir sobre el escritorio de verdad
+
+- **Construir es un botón**: abre una tira de herramientas sobre tu escritorio. Las piezas se mueven y estiran ahí mismo, con deshacer, rehacer, cancelar y terminar.
+- **Escritorios**: crear, duplicar, renombrar, borrar y ordenar, también los que ya venían. Eliges cuáles salen en el cambiador, que ahora también es una pieza.
+- **Cada pieza a detalle**: 12 o 24 horas, clima, fecha, segundos, tamaño, lugar, inclinación, colores, letra, fondo, esquinas, transparencia, cómo entra y cómo se mueve.
+- **Cada animación de Moon** tiene su propia duración, y el rebote se puede quitar.
+- **Luces**: 18 animaciones con tus colores, velocidad, brillo, dirección y música.
+- **Luces espejo**: cada LED refleja su propia parte de la pantalla.
+- **Para qué es cada escritorio**: qué debe tener, y qué luces, ventiladores y rendimiento pone Luna al entrar.
+
 ## 3.2.0 — 2026-12-21: Construir, fondos animados de Moon e instalación más firme
 
 - **Construir** (panel de Moon): arma tu escritorio sobre un plano, con diseños ya hechos. Barra, colores, modo oscuro, fondo, piezas, menús y cada ajuste de Moon; al terminar queda fijo.

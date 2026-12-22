@@ -113,7 +113,8 @@ def _nombre_de(d, widgets):
     """El escritorio al que pertenecen esos widgets: el tema guardado igual a ellos; si Norbanner los reescribió y no
     coincide ninguno, Música cuando trae la letra (ningún otro escritorio la usa)."""
     desk = (d or {}).get("desktop", {})
-    nombre = next((t.get("name") for t in desk.get("themes", []) if t.get("widgets") == widgets), None)
+    iguales = [t.get("name") for t in desk.get("themes", []) if t.get("widgets") == widgets]
+    nombre = desk.get("current") if desk.get("current") in iguales else next(iter(iguales), None)
     if nombre is None and any(w.get("kind") == "lyrics" for w in widgets):
         return "Música"
     return nombre
@@ -253,6 +254,8 @@ def encimados(d=None, area=None):
         d = d if d is not None else norbanner.leer()
     except (OSError, ValueError):
         return None
+    if d.get("desktop", {}).get("locked") or norbanner.en_obra():
+        return None  # 2026-12-21: lo acomodó el usuario en Construir; ese es el orden bueno, no el plan de Luna
     ws = copy.deepcopy(d.get("desktop", {}).get("widgets", []))
     nombre = _nombre_de(d, d.get("desktop", {}).get("widgets", []))
     if not any(w.get("kind") in plan_de(nombre, area or pantalla()) for w in ws):
@@ -371,8 +374,9 @@ def con_widgets(d, nombre, poner=(), quitar=()):
 # hay nada". Los nombres se cambian todos a la vez (Limpio->Home y OBS->Limpio no chocan); vaciar usa los nombres
 # nuevos.
 def validar_nombres(args, d=None):
-    if not isinstance(args, dict) or not args or set(args) - {"renombrar", "vaciar"}:
-        return 'ordenar_escritorios lleva {"renombrar": {"viejo": "nuevo"}, "vaciar": ["nombre"]} (uno o los dos).'
+    if not isinstance(args, dict) or not args or set(args) - {"renombrar", "vaciar", "configurar"}:
+        return ('ordenar_escritorios lleva {"renombrar": {"viejo": "nuevo"}, "vaciar": ["nombre"], '
+                '"configurar": {"nombre": {"uso": "jugar"}}} (uno o varios).')
     try:
         d = d if d is not None else norbanner.leer()
     except (OSError, ValueError) as e:
@@ -394,10 +398,19 @@ def validar_nombres(args, d=None):
     for v in vac:
         if not isinstance(v, str) or v.strip().lower() not in finales_norm:
             return f"vaciar usa los nombres que quedan: {finales}."
+    from .. import escritorio_uso
+    conf = args.get("configurar", {})
+    if not isinstance(conf, dict):
+        return "configurar es {nombre: {uso, luces, ventiladores, rendimiento}}."
+    for nombre, cosas in conf.items():
+        if nombre.strip().lower() not in finales_norm:
+            return f"configurar usa los nombres que quedan: {finales}."
+        if error := escritorio_uso.validar(cosas):
+            return error
     return None
 
 
-def con_nombres(d, renombrar=None, vaciar=()):
+def con_nombres(d, renombrar=None, vaciar=(), configurar=None):
     d = copy.deepcopy(d)
     renombrar = renombrar or {}
     temas = d.get("desktop", {}).get("themes", [])
@@ -412,14 +425,18 @@ def con_nombres(d, renombrar=None, vaciar=()):
         t = norbanner._buscar_tema(d, v)
         if t:
             t["widgets"] = []
+    from .. import escritorio_uso
+    for nombre, cosas in (configurar or {}).items():
+        escritorio_uso.poner(norbanner._buscar_tema(d, nombre), cosas)
     return d
 
 
-def ordenar(cfg, renombrar=None, vaciar=()):
+def ordenar(cfg, renombrar=None, vaciar=(), configurar=None):
     previo = norbanner.leer()
-    norbanner.guardar(con_nombres(previo, renombrar, vaciar))
+    norbanner.guardar(con_nombres(previo, renombrar, vaciar, configurar))
     partes = [f"{v} ahora se llama {n}" for v, n in (renombrar or {}).items()]
     partes += [f"{v} quedó sin widgets" for v in vaciar]
+    partes += [f"{n}: " + ", ".join(f"{k} = {v or 'como siempre'}" for k, v in c.items()) for n, c in (configurar or {}).items()]
     return "Escritorios: " + "; ".join(partes) + ".", {"config": previo}
 
 

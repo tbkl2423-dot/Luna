@@ -11,6 +11,7 @@
 mod fonts;
 mod wallpapers;
 mod luna;
+mod construir;
 
 use std::{
     env, io,
@@ -544,7 +545,16 @@ fn main() {
                 .iter()
                 .any(|arg| arg == UPDATE_ARG || arg == INSTALL_ARG)
             {
-                show_window(app);
+                // Moon: el escritorio pide abrir o terminar Construir.
+                if args.iter().any(|arg| arg == construir::ABRIR) {
+                    construir::abrir(app);
+                } else if args.iter().any(|arg| arg == construir::TERMINAR) {
+                    if !construir::terminar(app) {
+                        let _ = shell_link::send("desktop edit off");
+                    }
+                } else {
+                    show_window(app);
+                }
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -554,6 +564,12 @@ fn main() {
                 tauri::async_runtime::spawn(install_now(app.handle().clone()));
             } else if background {
                 tauri::async_runtime::spawn(update_in_background(app.handle().clone()));
+            } else if env::args().any(|arg| arg == construir::ABRIR) {
+                construir::abrir(app.handle());
+            } else if env::args().any(|arg| arg == construir::TERMINAR) {
+                // No había tira abierta: solo se saca al escritorio de edición.
+                let _ = shell_link::send("desktop edit off");
+                app.handle().exit(0);
             } else {
                 show_window(app.handle());
             }
@@ -584,6 +600,12 @@ fn main() {
             fonts::list_fonts,
             luna::luna_chat,
             luna::luna_construir,
+            construir::construir_abrir,
+            construir::construir_listo,
+            construir::construir_foco,
+            construir::construir_elegir,
+            construir::construir_alto,
+            construir::construir_cerrar,
             luna::luna_chat_para,
             luna::luna_chat_leer,
             luna::luna_chat_registros,

@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from . import rutas
+from . import luces_efectos, rutas
 
 OPENRGB = rutas.PROGRAMAS / "OpenRGB" / "OpenRGB Windows 64-bit" / "OpenRGB.exe"
 PUERTO = 6742
@@ -35,10 +35,19 @@ PULSO_LED = ESTADO.with_name("luces_pulso.json")
 # transicion_s = cuánto tarda un cuarto en llegar al color nuevo de la pantalla (degradado lento, 2026-12-16)
 # abajo = brillo del LED de abajo de cada ventilador, en % del de arriba (100 = todos parejos)
 RANGOS = {"silencio": (0, 60), "destello": (0, 80), "vuelta_s": (1, 120), "brillo": (10, 100), "sin_musica": (0, 100),
-          "transicion_s": (0.5, 10), "abajo": (10, 100), "cada_led": (0, 1)}
+          "transicion_s": (0.5, 10), "abajo": (10, 100), "cada_led": (0, 1),
+          "al_reves": (0, 1), "juntos": (0, 1), "con_musica": (0, 1), "apagar_limpio": (0, 1)}
 # cada_led = 1: cada LED del ventilador con su propio color (6 colores); 0: por altura (4 colores)
 AJUSTES_BASE = {"silencio": 8, "destello": 35, "vuelta_s": 6, "brillo": 100, "sin_musica": 100, "transicion_s": 3,
-                "abajo": 35, "cada_led": 0, "color": "#00AAFF"}
+                "abajo": 35, "cada_led": 0, "color": "#00AAFF",
+                # modo efecto (2026-12-21): qué efecto, con qué colores (1 a 6), hacia dónde gira, si los ventiladores
+                # hacen uno solo entre todos, si el brillo sigue el sonido y si el escritorio Limpio las apaga
+                "efecto": "ola", "paleta": ["#FF2D95", "#7C3AED", "#00AAFF"], "al_reves": 0, "juntos": 0,
+                "con_musica": 0, "apagar_limpio": 1}
+
+
+def _es_color(v):
+    return isinstance(v, str) and len(v) == 7 and v[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in v[1:])
 
 
 def leer_ajustes():
@@ -54,9 +63,14 @@ def validar_ajustes(cambios):
         return f"Ajustes de luces: solo {sorted(AJUSTES_BASE)}."
     for k, v in cambios.items():
         if k == "color":
-            if not (isinstance(v, str) and len(v) == 7 and v[0] == "#"
-                    and all(c in "0123456789abcdefABCDEF" for c in v[1:])):
+            if not _es_color(v):
                 return "color debe ser como \"#00AAFF\"."
+        elif k == "efecto":
+            if v not in luces_efectos.EFECTOS:
+                return f"efecto es uno de {list(luces_efectos.EFECTOS)}."
+        elif k == "paleta":
+            if not (isinstance(v, list) and 1 <= len(v) <= 6 and all(map(_es_color, v))):
+                return "paleta lleva de 1 a 6 colores como \"#00AAFF\"."
         elif not isinstance(v, (int, float)) or isinstance(v, bool) or not RANGOS[k][0] <= v <= RANGOS[k][1]:
             return f"{k} va de {RANGOS[k][0]} a {RANGOS[k][1]}."
     return None
@@ -284,6 +298,113 @@ def leds_de_pantalla(imagen, n, brillo, ventiladores=None):
     resto = n - len(colores)
     colores.extend(pixel((i + 0.5) / resto, 0.5) for i in range(resto))
     return colores
+
+
+# ---------------- Espejo (2026-12-21, usuario: "las luces led se supone que muestran lo que veo en pantalla, cada led
+# reflejando una parte de la pantalla y un color diferente") ----------------
+ESPEJO = (96, 54)
+
+
+def captura_espejo():
+    """La pantalla en 96x54: al reducir, cada punto ya es el promedio de su pedazo."""
+    from PIL import Image, ImageGrab
+    return ImageGrab.grab().convert("RGB").resize(ESPEJO, Image.Resampling.BOX)
+
+
+def lugares_espejo(zonas, nombres, vent):
+    """[por dispositivo: un (x, y) de la pantalla por LED]. Los ventiladores, lado a lado, cubren toda la pantalla; cada tira
+    la recorre a su altura; las luces sueltas (placa, tarjeta) se reparten entre todas para que ninguna repita lugar."""
+    tiras = [(i, k) for i, zs in enumerate(zonas) for k, n in enumerate(zs) if n >= 12]
+    sueltas, van = sum(n for zs in zonas for n in zs if n < 12), 0
+    salida = []
+    for i, zs in enumerate(zonas):
+        mios = []
+        for k, n in enumerate(zs):
+            if n < 12:
+                mios += [((van + j + 0.5) / sueltas, (0.25, 0.75)[(van + j) % 2]) for j in range(n)]
+                van += n
+                continue
+            anillos = min(vent["cantidad"], n // vent["leds"]) if nombres[i][k] == vent["zona"] else 0
+            sentido = 1 if vent["sentido"] == "antihorario" else -1
+            for j in range(anillos * vent["leds"]):
+                a, led = divmod(j, vent["leds"])
+                g = math.radians(vent["primero_grados"] + sentido * 360 * led / vent["leds"])
+                mios.append(((a + 0.5 + 0.42 * math.cos(g)) / anillos, 0.5 - 0.42 * math.sin(g)))
+            resto, alto = n - anillos * vent["leds"], (tiras.index((i, k)) + 1) / (len(tiras) + 1)
+            mios += [((j + 0.5) / resto, alto) for j in range(resto)]
+        salida.append(mios)
+    return salida
+
+
+def colores_espejo(imagen, lugares, brillo=1.0, separa=0.7):
+    """El color de cada lugar (promedio de su pedazo de pantalla). `separa` aleja cada color del promedio de todos: en un LED,
+    dos verdes parecidos se ven iguales; así se nota que cada uno es otra parte. Lo negro se queda apagado."""
+    ancho, alto = imagen.size
+    px = imagen.load()
+    pedazo = []
+    for mios in lugares:
+        for x, y in mios:
+            cx, cy = min(ancho - 1, int(x * ancho)), min(alto - 1, int(y * alto))
+            cerca = [px[a, b] for a in range(max(0, cx - 3), min(ancho, cx + 4)) for b in range(max(0, cy - 3), min(alto, cy + 4))]
+            pedazo.append([sum(p[k] for p in cerca) / len(cerca) for k in range(3)])
+    medio = [sum(p[k] for p in pedazo) / max(1, len(pedazo)) for k in range(3)]
+    luz_media = max(sum(medio) / 3, 1.0)
+    finales = []
+    for p in pedazo:
+        luz = sum(p) / 3
+        # Se separa el TONO, no la luz: el promedio se compara a la misma luz que este pedazo.
+        q = [max(0.0, v + separa * (v - m * luz / luz_media)) for v, m in zip(p, medio)]
+        gris = min(q) * 0.6  # menos blanco: el LED lava los colores
+        q = [v - gris for v in q]
+        tope = max(q)
+        k = (max(p) / 255.0) ** 0.7 * 255.0 / tope if tope > 0 else 0.0
+        finales.append(tuple(max(0, min(255, round(v * k * brillo))) for v in q))
+    salida, i = [], 0
+    for mios in lugares:
+        salida.append(finales[i:i + len(mios)])
+        i += len(mios)
+    return salida
+
+
+def seguir_espejo(cliente, fps=30, parar=lambda: False):
+    """La captura va en su hilo (~12 por segundo); las luces se acercan a ella 30 veces por segundo, sin brincos."""
+    import threading
+    zonas = [z if sum(z) == n else [n] for z, n in zip(getattr(cliente, "zonas", None) or [[n] for n in cliente.leds], cliente.leds)]
+    nombres = [n if len(n) == len(z) else [""] * len(z) for n, z in zip(getattr(cliente, "nombres", None) or [[]] * len(zonas), zonas)]
+    viva = {"imagen": captura_espejo(), "limpio": False, "fin": False}
+
+    def pantalla():
+        while not viva["fin"]:
+            t = time.monotonic()
+            try:
+                if not viva["limpio"]:
+                    viva["imagen"] = captura_espejo()
+            except OSError:  # pantalla bloqueada o cambiando de resolución
+                time.sleep(0.5)
+            time.sleep(max(0.01, 1.0 / FPS - (time.monotonic() - t)))
+
+    threading.Thread(target=pantalla, daemon=True).start()
+    ajustes = lugares = leidos = publicado = actual = None
+    while not parar():
+        t = time.monotonic()
+        if leidos is None or t - leidos >= 0.5:
+            ajustes, leidos = leer_ajustes(), t
+            lugares = lugares_espejo(zonas, nombres, leer_ventiladores())
+            viva["limpio"] = bool(ajustes["apagar_limpio"]) and escritorio_limpio()
+        if publicado is None or t - publicado >= 2:
+            _publicar(cliente, "apagado limpio" if viva["limpio"] else "espejo")
+            publicado = t
+        if viva["limpio"]:
+            cliente.color((0, 0, 0))
+            actual = None
+            time.sleep(0.5)
+            continue
+        nuevo = colores_espejo(viva["imagen"], lugares, ajustes["brillo"] / 100.0)
+        actual = nuevo if actual is None else [[tuple(a + (b - a) * 0.22 for a, b in zip(x, y)) for x, y in zip(v, n)]
+                                               for v, n in zip(actual, nuevo)]
+        cliente.colores(lambda i, n: [tuple(round(v) for v in rgb) for rgb in actual[i]])
+        time.sleep(max(0.0, 1.0 / fps - (time.monotonic() - t)))
+    viva["fin"] = True
 
 
 def por_zonas(zonas, f):
@@ -587,13 +708,20 @@ def abrir_servidor(espera=30):
 # ---------------- El proceso que sigue la pantalla ----------------
 
 def seguir_pantalla(cliente, fps=FPS, parar=lambda: False):
-    actual = None
+    actual, ajustes, leidos, limpio = None, None, None, False
     pausa = 1.0 / fps
     while not parar():
         t = time.monotonic()
+        if leidos is None or t - leidos >= 0.33:
+            ajustes, leidos = leer_ajustes(), t
+            limpio = bool(ajustes["apagar_limpio"]) and escritorio_limpio()
+        if limpio:
+            cliente.color((0, 0, 0))
+            time.sleep(0.5)
+            continue
         nuevo = color_dominante(captura())
         actual = suavizar(actual, nuevo)
-        cliente.color(actual)
+        cliente.color(tuple(round(c * ajustes["brillo"] / 100.0) for c in actual))
         time.sleep(max(0.0, pausa - (time.monotonic() - t)))
 
 
@@ -639,12 +767,20 @@ def tema_puesto(ruta=SHELL):
         d = json.loads(Path(ruta).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    desk = d.get("desktop", {})
+    return nombre_puesto(d.get("desktop", {}))
+
+
+def nombre_puesto(desk):
+    """El escritorio puesto. Dos pueden llevar lo mismo: manda el que Moon dice que eligió el usuario (`current`), salvo que
+    lo que se ve sea exactamente otro."""
     actuales = desk.get("widgets") or []
     temas = desk.get("themes") or []
+    elegido = next((t for t in temas if t.get("name") and t["name"] == desk.get("current")), None)
+    if elegido and (elegido.get("widgets") or []) == actuales:
+        return elegido["name"]
     igual = next((t.get("name") for t in temas if t.get("widgets") == actuales), None)
-    if igual:
-        return igual
+    if igual or elegido:
+        return igual or elegido["name"]
     kinds = [w.get("kind") for w in actuales]
     return next((t.get("name") for t in temas
                  if [w.get("kind") for w in t.get("widgets") or []] == kinds), None)
@@ -927,19 +1063,12 @@ def efecto_vivo(cliente, fps=FPS, parar=lambda: False, vuelta_s=6.0):
         if visto_escritorio is None or t - visto_escritorio >= 1.0:
             # 2026-12-19: Limpio apaga las LED. Juego (también stream) copia la pantalla. Música sigue con las notas.
             visto_escritorio = t
-            limpio = escritorio_limpio()
+            limpio = bool(ajustes.get("apagar_limpio", 1)) and escritorio_limpio()
             viva["limpio"] = limpio
             if limpio:
                 cliente.color((0, 0, 0))
                 if publicado is None or t - publicado >= 2:
-                    datos = {"token": os.environ.get("LUNA_TOKEN_LUCES"), "escrita": int(time.time() * 1000),
-                             "leds": sum(cliente.leds), "origen": "apagado limpio"}
-                    tmp = PULSO_LED.with_suffix(".tmp")
-                    try:
-                        tmp.write_text(json.dumps(datos), encoding="utf-8")
-                        os.replace(tmp, PULSO_LED)
-                    except OSError:
-                        pass
+                    _publicar(cliente, "apagado limpio")
                     publicado = t
                 time.sleep(1.0)
                 continue
@@ -1013,18 +1142,77 @@ def efecto_vivo(cliente, fps=FPS, parar=lambda: False, vuelta_s=6.0):
         if publicado is None or cambio_teclado or t - publicado >= 2:
             origen = ("pantalla juego" if juego else "notas" if de_notas else "portada" if album else "fondo" if fondo
                       else "pantalla arcoiris")
-            datos = {"token": os.environ.get("LUNA_TOKEN_LUCES"), "escrita": int(time.time() * 1000),
-                     "leds": sum(cliente.leds), "origen": origen}
-            if color_teclado is not None:
-                datos["rgb_teclado"] = color_teclado
-            tmp = PULSO_LED.with_suffix(".tmp")
-            try:
-                tmp.write_text(json.dumps(datos), encoding="utf-8")
-                os.replace(tmp, PULSO_LED)
-            except OSError:
-                pass
+            _publicar(cliente, origen, color_teclado)
             publicado, color_publicado = t, color_teclado
         time.sleep(max(0.0, pausa - (time.monotonic() - t)))
+
+
+def _publicar(cliente, origen, rgb_teclado=None):
+    """El pulso: dice que las luces siguen vivas y de dónde sale su color (y el del teclado)."""
+    datos = {"token": os.environ.get("LUNA_TOKEN_LUCES"), "escrita": int(time.time() * 1000),
+             "leds": sum(cliente.leds), "origen": origen}
+    if rgb_teclado is not None:
+        datos["rgb_teclado"] = rgb_teclado
+    tmp = PULSO_LED.with_suffix(".tmp")
+    try:
+        tmp.write_text(json.dumps(datos), encoding="utf-8")
+        os.replace(tmp, PULSO_LED)
+    except OSError:
+        pass
+
+
+def colores_efecto(nombres, zonas, ajustes, vent, vueltas, brillo, sonido):
+    """Los LED de un dispositivo con el efecto elegido: cada ventilador el suyo, o uno solo entre todos (`juntos`)."""
+    paleta = [tuple(map(float, hex_a_rgb(c))) for c in ajustes["paleta"]]
+
+    def pinta(n):
+        return luces_efectos.pintar(ajustes["efecto"], n, vueltas, paleta, brillo, bool(ajustes["al_reves"]), sonido)
+
+    salida = []
+    for nombre, z in zip(nombres, zonas):
+        anillos = min(vent["cantidad"], z // max(1, vent["leds"])) if nombre == vent["zona"] and not ajustes["juntos"] else 0
+        for _ in range(anillos):
+            salida += pinta(vent["leds"])
+        salida += pinta(z - anillos * vent["leds"])
+    return salida
+
+
+def efecto_elegido(cliente, parar=lambda: False, fps=30):
+    """Modo efecto (2026-12-21): la animación y los colores que el usuario eligió. Relee los ajustes 3 veces por segundo, así
+    lo que mueve en Construir se ve al momento."""
+    ajustes, vent, leidos, publicado, limpio = None, None, None, None, False
+    pulso, pico = Pulso(), None
+    vueltas, anterior, sonido = 0.0, time.monotonic(), 0.0
+    while not parar():
+        t = time.monotonic()
+        if leidos is None or t - leidos >= 0.33:
+            ajustes, vent, leidos = leer_ajustes(), leer_ventiladores(), t
+            limpio = bool(ajustes["apagar_limpio"]) and escritorio_limpio()
+        if publicado is None or t - publicado >= 2:
+            _publicar(cliente, "apagado limpio" if limpio else f"efecto {ajustes['efecto']}")
+            publicado = t
+        vueltas += (t - anterior) / ajustes["vuelta_s"]
+        anterior = t
+        if limpio:
+            cliente.color((0, 0, 0))
+            time.sleep(0.5)
+            continue
+        brillo = ajustes["brillo"] / 100.0
+        if ajustes["con_musica"] or ajustes["efecto"] == "medidor":
+            pico = pico or medidor_audio()
+            pulso.base, pulso.reposo = ajustes["silencio"] / 100.0, ajustes["sin_musica"] / 100.0
+            con_sonido = pulso(pico())
+            sonido = pulso.nivel
+            brillo *= con_sonido if ajustes["con_musica"] else 1.0
+        zonas = getattr(cliente, "zonas", None) or [[n] for n in cliente.leds]
+        nombres = getattr(cliente, "nombres", None) or [[""] * len(z) for z in zonas]
+
+        def dispositivo(i, n):
+            z = zonas[i] if sum(zonas[i]) == n else [n]
+            return colores_efecto(nombres[i] if z is zonas[i] else [""], z, ajustes, vent, vueltas, brillo, sonido)
+        cliente.colores(dispositivo)
+        quieto = not luces_efectos.EFECTOS[ajustes["efecto"]][4] and not ajustes["con_musica"]
+        time.sleep(max(0.0, (0.33 if quieto else 1.0 / fps) - (time.monotonic() - t)))
 
 
 def _guardar(estado):
@@ -1065,9 +1253,11 @@ def iniciar(modo="pantalla", color=None):
                          env={**os.environ, "LUNA_TOKEN_LUCES": token})
     _guardar({"pid": p.pid, "modo": modo, "color": color, "token": token})
     return {"pantalla": "Las luces siguen la pantalla.",
+            "espejo": "Cada LED refleja su propia parte de la pantalla.",
             "vivo": ("Las luces en modo vivo: con música toman los colores del álbum que suena; sin música, los de la "
                      "pantalla en arcoíris (cada LED de un color distinto). El brillo pulsa con el sonido. En modo "
                      "juego copian lo que ves en pantalla, de izquierda a derecha."),
+            "efecto": f"Luces con el efecto {luces_efectos.EFECTOS[leer_ajustes()['efecto']][1]}.",
             "apagar": "Luces apagadas."}.get(modo, f"Luces en {color}.")
 
 
@@ -1161,6 +1351,10 @@ def main(args):
             cliente.color((0, 0, 0))
         elif args[:1] == ["vivo"]:
             efecto_vivo(cliente)
+        elif args[:1] == ["espejo"]:
+            seguir_espejo(cliente)
+        elif args[:1] == ["efecto"]:
+            efecto_elegido(cliente)
         else:
             seguir_pantalla(cliente)
     finally:

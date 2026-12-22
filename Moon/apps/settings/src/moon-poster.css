@@ -4,7 +4,7 @@
    La escribió Luna (luna/norbanner_panel) y se copia al código de Norbanner cada vez que Luna compila Moon. Va después de
    styles.css, así que gana sobre el diseño original de Norbanner sin tocarlo. */
 
-.app {
+.app, .tira {
   --moon-tinta: #16131c;
   --moon-papel: #efe9df;
   --moon-morado: #6a2cf5;

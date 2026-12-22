@@ -1147,7 +1147,7 @@ def musica_estilo_atajo(peticion):
             modo = (_l.leer_estado() or {}).get("modo")
         except Exception:  # noqa: BLE001
             modo = None
-        if modo in (None, "vivo", "pantalla"):
+        if modo in (None, "vivo", "pantalla", "espejo"):
             acciones.append({"herramienta": "luces", "args": {"modo": "vivo"}})
             partes.append("reinicio las luces LED en modo vivo: en el escritorio Música toman los colores de tu fondo "
                           "(sacados una sola vez, sin escanear la pantalla) y cada nota que suena es un tono de "

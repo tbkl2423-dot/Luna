@@ -470,13 +470,8 @@ def _tema_puesto():
         d = norbanner.leer()
     except (OSError, ValueError):
         return None
-    actuales = d.get("desktop", {}).get("widgets") or []
-    temas = d.get("desktop", {}).get("themes") or []
-    igual = next((t.get("name") for t in temas if t.get("widgets") == actuales), None)
-    if igual:
-        return igual
-    kinds = [w.get("kind") for w in actuales]
-    return next((t.get("name") for t in temas if [w.get("kind") for w in t.get("widgets") or []] == kinds), None)
+    from . import luces
+    return luces.nombre_puesto(d.get("desktop", {}))
 
 
 def _musica_suena():
@@ -523,6 +518,8 @@ def segundos_suspendido():
 def seguir_escritorio(juego, stream, log=print, inactivo=None):
     """Juego u OBS -> Juego. Música -> Música. Sin actividad -> Limpio. Al volver, lo que estaba."""
     from .herramientas import norbanner
+    if norbanner.en_obra():  # el usuario está construyendo: el escritorio no se le cambia de las manos
+        return
     if juego or stream:
         objetivo = "Juego"
     elif _musica_suena():
@@ -877,6 +874,12 @@ def bucle(cfg=None):
             if time.monotonic() - ultima_red >= 10:  # ícono de internet del panel (cable / Wi-Fi / sin internet)
                 sensores.escribir_red(cfg)
                 ultima_red = time.monotonic()
+            if os.name == "nt":
+                try:
+                    from . import escritorio_uso
+                    escritorio_uso.tick(lambda t: _log(cfg, t))
+                except Exception as e:  # noqa: BLE001 - p. ej. OpenRGB tarda: se reintenta en la siguiente vuelta
+                    _log(cfg, f"luces del escritorio: {e}")
             if os.name == "nt" and time.monotonic() - ultima_luz >= 60:  # luces LED: el modo guardado tras reiniciar
                 ultima_luz = time.monotonic()
                 try:

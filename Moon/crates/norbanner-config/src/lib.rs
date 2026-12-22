@@ -217,6 +217,10 @@ section!(
         /// first), `balanced` or `visual` (looks first). See
         /// `Appearance::performance`.
         performance: String = "balanced".into(),
+        /// Moon: drawers spring a little past their place when they open.
+        bounce: bool = true,
+        /// Moon: how long each drawer's animation takes, over `anim_scale`.
+        paces: Paces = Paces::default(),
         transparency: Transparency = Transparency::default(),
     }
 );
@@ -420,6 +424,26 @@ section!(Services {
     use_fahrenheit: bool = false,
 });
 
+section!(
+    /// Moon: a duration multiplier for each drawer (0 = at once).
+    Paces {
+        launcher: f32 = 1.0,
+        dashboard: f32 = 1.0,
+        session: f32 = 1.0,
+        osd: f32 = 1.0,
+        mixer: f32 = 1.0,
+        network: f32 = 1.0,
+        battery: f32 = 1.0,
+        keyboard: f32 = 1.0,
+        tray: f32 = 1.0,
+        windows: f32 = 1.0,
+        folder: f32 = 1.0,
+        lyrics: f32 = 1.0,
+        update: f32 = 1.0,
+        desktops: f32 = 1.0,
+    }
+);
+
 section!(Paths {
     /// Folder the wallpaper switcher lists; empty means Pictures\Wallpapers.
     wallpaper_dir: String = String::new(),
@@ -466,6 +490,10 @@ section!(
         /// How fast a `drip` music widget drips and fills the desktop:
         /// `slow`, `normal` or `fast`.
         drip: String = "normal".into(),
+        /// Moon: this widget's own fine settings, over the general ones
+        /// (`hora`, `ceros`, `ampm`, `grados`, `fecha`, `semana`, `texto`,
+        /// `color2`, `fondo`, `esquinas`, `contenido`, `opacidad`).
+        options: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new(),
     }
 );
 
@@ -582,7 +610,21 @@ pub const WIDGET_STYLES: &[(&str, &[&str])] = &[
 /// Pieces each widget kind can show or hide, and whether each shows by
 /// default.
 pub const WIDGET_PARTS: &[(&str, &[(&str, bool)])] = &[
-    ("clock", &[("date", true), ("seconds", false)]),
+    ("clock", &[("date", true), ("seconds", false), ("weather", false)]),
+    ("luna_reloj", &[("date", true), ("weather", true), ("seconds", false)]),
+    ("system", &[("cpu", true), ("memory", true), ("disk", true)]),
+    (
+        "luna_sistema",
+        &[
+            ("cpu", true),
+            ("gpu", true),
+            ("ram", true),
+            ("vram", true),
+            ("discos", true),
+            ("ventiladores", true),
+        ],
+    ),
+    ("luna_control", &[("volumen", true), ("brillo", true), ("iconos", true)]),
     (
         "music",
         &[
@@ -598,6 +640,18 @@ pub const WIDGET_PARTS: &[(&str, &[(&str, bool)])] = &[
 ];
 
 impl Widget {
+    /// Its own value of `key`; empty means the general one.
+    #[must_use]
+    pub fn option(&self, key: &str) -> &str {
+        self.options.get(key).map_or("", String::as_str)
+    }
+
+    /// Its own `key` as a number.
+    #[must_use]
+    pub fn number(&self, key: &str) -> Option<f32> {
+        self.option(key).parse::<f32>().ok().filter(|v| v.is_finite())
+    }
+
     /// Whether it shows `part` (its own choice, or the kind's default).
     #[must_use]
     pub fn shows(&self, part: &str) -> bool {
@@ -671,6 +725,7 @@ pub fn widget_min_size(kind: &str, style: &str) -> (f32, f32) {
         ("system", _) => (270.0, 130.0),
         ("claude", "chart") => (270.0, 200.0),
         ("claude", _) => (270.0, 160.0),
+        ("luna_escritorios", _) => (120.0, 48.0),
         ("visualizer", "circle" | "pulse") => (150.0, 150.0),
         ("visualizer", _) => (160.0, 70.0),
         _ => (120.0, 80.0),
@@ -714,6 +769,11 @@ pub fn widget_size(kind: &str, style: &str) -> (f32, f32) {
         ("system", _) => (330.0, 150.0),
         ("claude", "chart") => (330.0, 230.0),
         ("claude", _) => (330.0, 180.0),
+        ("luna_escritorios", _) => (368.0, 72.0),
+        ("luna_reloj", _) => (720.0, 260.0),
+        ("luna_control", _) => (260.0, 370.0),
+        ("luna_sistema" | "luna_apps", _) => (460.0, 540.0),
+        ("luna_habitos" | "luna_chat", _) => (460.0, 450.0),
         ("visualizer", "circle" | "pulse") => (240.0, 240.0),
         ("visualizer", "minimal") => (220.0, 100.0),
         ("visualizer", _) => (380.0, 160.0),
@@ -761,6 +821,11 @@ section!(
         widgets: Vec<Widget> = Vec::new(),
         arrange: String = "free".into(),
         hover_effect: String = "lift".into(),
+        /// Moon: what this desktop is for (`jugar`, `musica`...); empty: not said.
+        purpose: String = String::new(),
+        /// Moon: what Luna sets while it is on: `luces`, `ventiladores`,
+        /// `rendimiento`. Missing: as always.
+        settings: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new(),
     }
 );
 
@@ -810,6 +875,10 @@ section!(
         live_wallpaper: String = String::new(),
         /// Arrangements the user saved as themes.
         themes: Vec<DesktopTheme> = Vec::new(),
+        /// Moon: the name of the theme that is on.
+        current: String = String::new(),
+        /// Moon: the themes offered by the desktop switcher, in order.
+        switcher: Vec<String> = vec!["Juego".into(), "Música".into()],
         /// The widgets of each arrangement of screens (keyed by their sizes,
         /// main screen first: `1536x864+1920x1080`), so the laptop alone
         /// and the laptop with a monitor each keep their own desk.
@@ -875,6 +944,25 @@ impl Config {
         b.smoothing = b.smoothing.clamp(0.0, 80.0);
         let a = &mut self.appearance;
         a.anim_scale = a.anim_scale.clamp(0.0, 5.0);
+        let p = &mut a.paces;
+        for pace in [
+            &mut p.launcher,
+            &mut p.dashboard,
+            &mut p.session,
+            &mut p.osd,
+            &mut p.mixer,
+            &mut p.network,
+            &mut p.battery,
+            &mut p.keyboard,
+            &mut p.tray,
+            &mut p.windows,
+            &mut p.folder,
+            &mut p.lyrics,
+            &mut p.update,
+            &mut p.desktops,
+        ] {
+            *pace = pace.clamp(0.0, 5.0);
+        }
         a.neon_speed = a.neon_speed.clamp(0.25, 4.0);
         a.neon_width = a.neon_width.clamp(0.25, 4.0);
         a.neon_height = a.neon_height.clamp(0.25, 4.0);

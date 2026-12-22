@@ -69,10 +69,27 @@ export const EN_BARRA: Record<string, string> = {
   weather: "Clima", clock: "Reloj", statusIcons: "Red, sonido y batería", power: "Apagar",
 };
 
-const PROPIAS = new Set(["bar.entries", "bar.statusIcons", "dashboard.sections", "theme.variant", "theme.sourceColor",
+/** Cada animación de Moon, junta (2026-12-21, usuario: "todo el escritorio debe ser modificable con detalle, cada animación"). Las de una pieza van en la pieza. */
+export const ANIMACIONES: [string, string[]][] = [
+  ["Todas", ["appearance.animScale", "appearance.bounce", "appearance.startupAnimation", "appearance.shutdownAnimation"]],
+  ["Cuánto tarda cada una (1 = normal, 0 = de golpe)", ["launcher", "dashboard", "windows", "desktops", "mixer", "osd", "tray"].map((k) => `appearance.paces.${k}`)],
+  ["Y estas", ["session", "network", "battery", "keyboard", "folder", "lyrics", "update"].map((k) => `appearance.paces.${k}`)],
+  ["Luz de neón del marco", ["appearance.neonFrame", "appearance.neonSpeed", "appearance.neonExpand", "appearance.neonWidth", "appearance.neonHeight", "appearance.neonIntensity"]],
+  ["Otras", ["dashboard.lyricsAnimation", "desktop.hoverEffect", "launcher.galleryAnimation", "osd.hideDelay"]],
+];
+/** Los números que se mueven con deslizador: mínimo, máximo, paso y unidad (los mismos topes que norbanner-config). */
+export const RANGOS: Record<string, [number, number, number, string]> = {
+  "appearance.animScale": [0, 3, 0.05, " ×"], "appearance.neonSpeed": [0.25, 4, 0.05, " ×"], "appearance.neonWidth": [0.25, 4, 0.05, " ×"], "appearance.neonHeight": [0.25, 4, 0.05, " ×"],
+  "appearance.neonExpand": [0, 3, 0.05, " ×"], "appearance.neonIntensity": [0.2, 2, 0.05, " ×"], "osd.hideDelay": [500, 8000, 100, " ms"],
+  ...Object.fromEntries(["launcher", "dashboard", "windows", "desktops", "mixer", "osd", "tray", "session", "network", "battery", "keyboard", "folder", "lyrics", "update"].map((k) => [`appearance.paces.${k}`, [0, 5, 0.05, " ×"]])),
+  "appearance.spacing.scale": [0.25, 3, 0.05, " ×"], "appearance.padding.scale": [0.25, 3, 0.05, " ×"], "appearance.font.size.scale": [0.5, 2, 0.05, " ×"],
+  "appearance.transparency.layers": [0, 1, 0.05, ""], "border.smoothing": [0, 80, 1, " px"], "services.maxVolume": [0.5, 1.5, 0.05, ""], "desktop.customIconSize": [16, 64, 1, " px"],
+};
+
+const PROPIAS = new Set(["bar.entries", ...ANIMACIONES.flatMap((x) => x[1]), "bar.statusIcons", "dashboard.sections", "theme.variant", "theme.sourceColor",
   ...Object.values(GRUPOS_AJUSTES).flat().flatMap((t) => t.opciones.flatMap((x) => Object.keys(x.pone)))]);
 /** Lo único que no se construye: datos internos de Moon, y su actualizador viejo (instalaría Norbanner encima). Las piezas van aparte. */
-const INTERNO = /^(version|launcher\.settingsSeen|general\.(autoUpdate|checkUpdates)|dashboard\.mascot|desktop\.(layoutKey|locked|liveWallpaper|widgets|layouts|themes|iconCells|iconCategories|fences)|bar\.(pins|folders))(\.|$)/;
+const INTERNO = /^(version|launcher\.settingsSeen|general\.(autoUpdate|checkUpdates)|dashboard\.mascot|desktop\.(layoutKey|locked|liveWallpaper|widgets|layouts|themes|current|switcher|iconCells|iconCategories|fences)|bar\.(pins|folders))(\.|$)/;
 
 /** Todos los ajustes de Moon, por ruta. Sale de la configuración real: un ajuste nuevo aparece solo. */
 export function leer(config: Config): Ajustes {
@@ -94,6 +111,9 @@ export const demas = (a: Ajustes) => Object.keys(a).filter((r) => !PROPIAS.has(r
 
 const SECCION: Record<string, string> = { appearance: "Apariencia", general: "General", border: "Marco", bar: "Barra", dashboard: "Tablero", launcher: "Menú de programas", osd: "Avisos", session: "Apagar y salir", services: "Clima, hora y volumen", paths: "Carpetas", desktop: "Escritorio", theme: "Colores" };
 const NOMBRE: Record<string, string> = {
+  "appearance.animScale": "Duración de todas", "appearance.bounce": "Rebote al abrir", "appearance.startupAnimation": "Animación al encender", "appearance.shutdownAnimation": "Animación al apagar", "appearance.neonFrame": "Encendida", "desktop.hoverEffect": "Iconos al pasar el mouse",
+  "appearance.paces.launcher": "Menú de programas", "appearance.paces.dashboard": "Tablero", "appearance.paces.windows": "Vistas de ventanas", "appearance.paces.desktops": "Cambiador de escritorios", "appearance.paces.mixer": "Volumen por programa", "appearance.paces.osd": "Aviso de volumen y brillo", "appearance.paces.tray": "Programas ocultos",
+  "appearance.paces.session": "Panel de apagar", "appearance.paces.network": "Red y Bluetooth", "appearance.paces.battery": "Batería", "appearance.paces.keyboard": "Teclado", "appearance.paces.folder": "Carpetas", "appearance.paces.lyrics": "Isla de la letra", "appearance.paces.update": "Aviso de versión nueva",
   "appearance.spacing.scale": "Espacio entre elementos", "appearance.padding.scale": "Aire dentro de los paneles", "appearance.font.family.sans": "Letra de todo Moon",
   "appearance.font.family.mono": "Letra de números y código", "appearance.font.family.material": "Letra de los iconos", "appearance.font.size.scale": "Tamaño de la letra",
   "appearance.neonSpeed": "Neón: velocidad", "appearance.neonWidth": "Neón: grosor", "appearance.neonHeight": "Neón: alcance", "appearance.neonExpand": "Neón: cuánto sigue la música", "appearance.neonIntensity": "Neón: brillo",
@@ -113,6 +133,7 @@ export const seccionDe = (ruta: string) => SECCION[ruta.split(".")[0]] ?? ruta.s
 /** Los textos que solo aceptan ciertas palabras (las mismas que valida Luna). */
 export const PALABRAS: Record<string, [string, string][]> = {
   "general.language": [["system", "El de Windows"], ["es", "Español"], ["en", "Inglés"], ["fr", "Francés"], ["pt", "Portugués"], ["zh", "Chino"], ["hi", "Hindi"], ["ar", "Árabe"], ["bn", "Bengalí"]],
+  "desktop.hoverEffect": [["lift", "Se levantan"], ["glow", "Brillan"], ["tile", "Se marcan"], ["none", "Nada"]],
   "launcher.galleryStyle": [["cinematic", "Cine"], ["minimal", "Mínima"], ["neon", "Neón"]],
   "dashboard.lyricsAnimation": [["beautiful", "Destacada"], ["sweep", "Se pinta"], ["word", "Por palabra"], ["line", "Por línea"], ["fade", "Se desvanece"]],
 };
@@ -163,24 +184,6 @@ export function Barra({ a, p, W, H }: { a: Ajustes; p: Palette; W: number; H: nu
     <rect className="toque" x={-10} y={-10} width={(vertical ? G : total) + 20} height={(vertical ? total : G) + 20} rx={30} />
     <rect width={vertical ? G : total} height={vertical ? total : G} rx={24} fill={p.surface ?? "#16131c"} fillOpacity={Math.max(base, 0.3)} stroke={on} strokeOpacity={0.35} strokeWidth={2} strokeDasharray={a["bar.persistent"] ? undefined : "14 10"} />
     {lista.map((e, i) => { const l = e.id === "spacer" ? aire : mide(e.id), va = pos; pos += l + 8; return e.id === "spacer" ? null : <g key={i} transform={vertical ? `translate(0 ${va})` : `translate(${va} 0)`}>{dibujo(e.id, l)}</g>; })}
-  </g>;
-}
-
-/** El marco, y las siluetas del menú y del tablero cuando se están cambiando. */
-export function Marco({ a, p, W, H, menus }: { a: Ajustes; p: Palette; W: number; H: number; menus: boolean }) {
-  const g = Number(a["border.thickness"] ?? 0), r = Number(a["border.rounding"] ?? 0), neon = !!a["appearance.neonFrame"];
-  const claro = a["appearance.transparency.enabled"] && Number(a["appearance.transparency.base"]) <= 0;
-  const cajon = (lado: Lado, w: number, h: number, nombre: string) => {
-    const vertical = lado === "left" || lado === "right", x = vertical ? (lado === "left" ? 0 : W - w) : (W - w) / 2, y = vertical ? (H - h) / 2 : lado === "top" ? 0 : H - h;
-    return <g transform={`translate(${x} ${y})`} className="cajon"><rect width={w} height={h} rx={28 * Number(a["appearance.rounding.scale"] ?? 1)} fill={p.surface ?? "#16131c"} fillOpacity={0.93} />
-      <text x={w / 2} y={h / 2 + 10} fontSize={34} fontWeight={700} textAnchor="middle" fill={p.onSurface ?? "#eee"}>{nombre}</text></g>;
-  };
-  const e = Number(a["dashboard.scale"] ?? 1);
-  return <g pointerEvents="none">
-    {g > 0 && !claro && <path fillRule="evenodd" fill={p.surface ?? "#16131c"} d={`M0 0H${W}V${H}H0Z M${g + r} ${g}H${W - g - r}Q${W - g} ${g} ${W - g} ${g + r}V${H - g - r}Q${W - g} ${H - g} ${W - g - r} ${H - g}H${g + r}Q${g} ${H - g} ${g} ${H - g - r}V${g + r}Q${g} ${g} ${g + r} ${g}Z`} />}
-    {neon && <rect x={g + 4} y={g + 4} width={W - 2 * g - 8} height={H - 2 * g - 8} rx={r} fill="none" stroke={p.primary ?? "#c9a6ff"} strokeWidth={8} style={{ filter: `drop-shadow(0 0 22px ${p.primary ?? "#c9a6ff"})` }} />}
-    {menus && cajon(a["dashboard.side"] as Lado, 760 * e, 360 * e, "Tablero")}
-    {menus && cajon(a["launcher.side"] as Lado, 520, 130 + 56 * Number(a["launcher.maxShown"] ?? 7), "Menú de programas")}
   </g>;
 }
 
