@@ -877,6 +877,7 @@ def bucle(cfg=None):
             if os.name == "nt":
                 try:
                     from . import escritorio_uso
+                    escritorio_uso.asegurar_hilo(lambda t: _log(cfg, t))
                     escritorio_uso.tick(lambda t: _log(cfg, t))
                 except Exception as e:  # noqa: BLE001 - p. ej. OpenRGB tarda: se reintenta en la siguiente vuelta
                     _log(cfg, f"luces del escritorio: {e}")
