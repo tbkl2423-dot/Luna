@@ -9,13 +9,13 @@
 use std::time::Instant;
 
 use anyhow::Result;
-use norbanner_config::{Config, Side};
-use norbanner_core::{
+use moon_config::{Config, Side};
+use moon_core::{
     anim::{Anim, Curve},
     geom::Rect,
     sdf::{Blob, Scene},
 };
-use norbanner_theme::Palette;
+use moon_theme::Palette;
 use windows::{
     Win32::{
         Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM},
@@ -28,8 +28,8 @@ use windows::{
             },
             WindowsAndMessaging::{
                 CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow,
-                GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, IDC_ARROW, LWA_ALPHA, LoadCursorW,
-                MA_NOACTIVATE, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
+                GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IDC_ARROW, LWA_ALPHA, LoadCursorW,
+                MA_NOACTIVATE, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
                 SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
                 WA_INACTIVE, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_KEYDOWN, WM_LBUTTONDOWN,
                 WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
@@ -62,7 +62,7 @@ use crate::{
     ui::{Ctx, Hit, HitKind, Ui},
 };
 
-pub(crate) const CLASS: windows::core::PCWSTR = w!("NorbannerShellSurface");
+pub(crate) const CLASS: windows::core::PCWSTR = w!("MoonShellSurface");
 /// Not in `WindowsAndMessaging` (it lives with the common controls).
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
@@ -290,8 +290,6 @@ pub struct Screen {
     /// The session bubble was opened by a click or a shortcut: it stays
     /// when the pointer leaves it.
     pub session_pinned: bool,
-    /// The intro or the Game Over covers the screen last frame.
-    pub covered: bool,
     pub bar_state: BarState,
     pub dash_state: DashState,
     pub osd_state: OsdState,
@@ -305,6 +303,12 @@ pub struct Screen {
     /// The bar's width while it slides in and out (non-persistent bar).
     bar_width: Anim,
     pub bar_hovered: bool,
+    /// Moon: one app hides the whole bar, so opening a drawer over that app
+    /// must not bring the bar in front of it.
+    pub bar_covered: bool,
+    was_covered: bool,
+    /// Moon: the window sits under the applications (see `keep_level`).
+    pub low: bool,
     /// 1 while a full-screen app is in front: the frame folds away.
     fullscreen: Anim,
     pub is_fullscreen: bool,
@@ -388,14 +392,14 @@ impl Screen {
     /// Whether a point (logical) is over the bar's edge strip, where a
     /// dragged app is pinned. A bar that slides away still takes drops on
     /// its edge.
-    pub fn over_bar(&self, x: f32, y: f32, side: norbanner_config::Side) -> bool {
+    pub fn over_bar(&self, x: f32, y: f32, side: moon_config::Side) -> bool {
         let (w, h) = self.placements.size;
         let depth = self.placements.bar_width.max(32.0);
         match side {
-            norbanner_config::Side::Left => x < depth,
-            norbanner_config::Side::Right => x > w - depth,
-            norbanner_config::Side::Top => y < depth,
-            norbanner_config::Side::Bottom => y > h - depth,
+            moon_config::Side::Left => x < depth,
+            moon_config::Side::Right => x > w - depth,
+            moon_config::Side::Top => y < depth,
+            moon_config::Side::Bottom => y > h - depth,
         }
     }
 
@@ -440,7 +444,7 @@ impl Screen {
                     | WS_EX_LAYERED
                     | WS_EX_TRANSPARENT,
                 CLASS,
-                w!("Norbanner"),
+                w!("Moon"),
                 WS_POPUP,
                 rect.left,
                 rect.top,
@@ -487,7 +491,6 @@ impl Screen {
             dashboard_pinned: false,
             tray_osd: false,
             session_pinned: false,
-            covered: false,
             bar_state: BarState::default(),
             dash_state: DashState::default(),
             osd_state: OsdState::default(),
@@ -499,6 +502,9 @@ impl Screen {
             bar_hovered: false,
             fullscreen: Anim::new(0.0),
             is_fullscreen: false,
+            bar_covered: false,
+            was_covered: false,
+            low: false,
             hits: Vec::new(),
             exclusive: crate::exclusive::Exclusive::default(),
             scene: Scene::default(),
@@ -530,7 +536,7 @@ impl Screen {
         unsafe {
             SetWindowPos(
                 self.hwnd,
-                Some(HWND_TOPMOST),
+                Some(if self.low { HWND_NOTOPMOST } else { HWND_TOPMOST }),
                 rect.left,
                 rect.top,
                 w,
@@ -556,7 +562,7 @@ impl Screen {
     }
 
     /// Moon: each drawer at the pace the user gave it.
-    pub fn set_paces(&mut self, look: &norbanner_config::Appearance) {
+    pub fn set_paces(&mut self, look: &moon_config::Appearance) {
         let p = &look.paces;
         for (drawer, pace) in [
             (&mut self.launcher, p.launcher),
@@ -640,10 +646,67 @@ impl Screen {
             || self.bar_state.animating(now)
     }
 
+    /// Whether a drawer shows: it belongs in front of the applications.
+    fn drawer_shows(&self, now: Instant) -> bool {
+        self.drag.is_some()
+            || [
+                &self.dashboard,
+                &self.launcher,
+                &self.session,
+                &self.osd,
+                &self.mixer,
+                &self.tray,
+                &self.update,
+                &self.wifi,
+                &self.bluetooth,
+                &self.battery,
+                &self.keyboard,
+                &self.windows,
+                &self.escritorios,
+                &self.folder,
+            ]
+            .iter()
+            .any(|d| d.wanted || d.animating(now))
+    }
+
+    /// Moon: with `under`, the bar stays below every application, right over
+    /// the desktop (`desk`, our own layer when there is one), and comes in
+    /// front only while a drawer shows.
+    pub fn keep_level(&mut self, under: bool, desk: Option<HWND>, now: Instant) {
+        let low = under && !self.drawer_shows(now);
+        // SAFETY: Reads and changes our own window's z-order only.
+        unsafe {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            if !low {
+                if self.low {
+                    self.low = false;
+                    let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+                }
+                return;
+            }
+            let Some(desk) = desk else { return };
+            if !self.low {
+                self.low = true;
+                let _ = SetWindowPos(self.hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+            }
+            // Right in front of the desktop: behind whatever is there now.
+            match GetWindow(desk, GW_HWNDPREV) {
+                Ok(above) if above == self.hwnd => {}
+                Ok(above)
+                    if GetWindowLongPtrW(above, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0 =>
+                {
+                    let _ = SetWindowPos(self.hwnd, Some(above), 0, 0, 0, 0, flags);
+                }
+                _ => {
+                    let _ = SetWindowPos(self.hwnd, Some(HWND_TOP), 0, 0, 0, 0, flags);
+                }
+            }
+        }
+    }
+
     /// Whether the pointer at logical `(x, y)` belongs to the shell.
     pub fn owns(&self, x: f32, y: f32) -> bool {
-        // The intro or the Game Over covers the whole screen.
-        self.covered || self.scene.contains(x, y) || self.hits.iter().any(|h| h.rect.contains(x, y))
+        self.scene.contains(x, y) || self.hits.iter().any(|h| h.rect.contains(x, y))
     }
 
     /// Lets the mouse through everywhere except where the shell is.
@@ -670,8 +733,10 @@ impl Screen {
     }
 
     fn apply_styles(&self) {
-        let mut style =
-            WS_EX_NOREDIRECTIONBITMAP.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0 | WS_EX_LAYERED.0;
+        let mut style = WS_EX_NOREDIRECTIONBITMAP.0 | WS_EX_TOOLWINDOW.0 | WS_EX_LAYERED.0;
+        if !self.low {
+            style |= WS_EX_TOPMOST.0;
+        }
         if self.transparent {
             style |= WS_EX_TRANSPARENT.0;
         }
@@ -694,12 +759,16 @@ impl Screen {
         let fs = self.fullscreen.value(now).clamp(0.0, 1.0);
         let border = config.border.thickness * (1.0 - fs);
         let full_bar = bar::width(t.bar_inner, config.border.thickness, t.padding.small);
-        let bar_target = if config.bar.persistent || self.bar_hovered {
+        let bar_target = if self.bar_covered {
+            config.border.thickness
+        } else if config.bar.persistent || self.bar_hovered {
             full_bar
         } else {
             config.border.thickness
         } * (1.0 - fs);
-        if self.bar_width.target() < 0.0 {
+        // Under an app that hides it, or back from under it: no sliding.
+        let covered = std::mem::replace(&mut self.was_covered, self.bar_covered);
+        if self.bar_width.target() < 0.0 || covered != self.bar_covered {
             self.bar_width.snap(bar_target);
         } else {
             let curve = if bar_target > self.bar_width.target() {
@@ -1193,7 +1262,11 @@ impl Screen {
         }
 
         let transparency = &config.appearance.transparency;
-        let surface_alpha = if transparency.enabled {
+        // 2026-12-22: encima de una app el menú sin fondo no se leía: ahí lleva el fondo del tema.
+        let over_app = self.bar_covered && self.drawer_shows(now);
+        let surface_alpha = if over_app {
+            transparency.base.max(0.95)
+        } else if transparency.enabled {
             transparency.base
         } else {
             1.0
@@ -1201,7 +1274,7 @@ impl Screen {
         let surface = palette.surface.with_alpha(surface_alpha);
         // Parche Luna (2026-12-15): con el marco del todo transparente no se dibuja ni la línea del borde ni la
         // sombra; solo quedan los óvalos de la barra.
-        let invisible = transparency.enabled && transparency.base <= 0.0;
+        let invisible = surface_alpha <= 0.0;
         let layer = if state.backdrop.is_some() {
             // Cards over the glass let it through.
             palette.surface_container_highest.with_alpha(0.45)
@@ -1249,7 +1322,7 @@ impl Screen {
                 palette.outline_variant.with_alpha(0.0)
             },
             outline_width: (1.5 * s).max(1.0),
-            neon: norbanner_theme::Color::rgba(0.0, 0.0, 0.0, 0.0),
+            neon: moon_theme::Color::rgba(0.0, 0.0, 0.0, 0.0),
             neon_width: 0.0,
             neon_reach: 0.0,
         };
@@ -1413,11 +1486,6 @@ impl Screen {
                 ui.p.faded(0.85, |p| {
                     p.image_fit(crate::state::image_key(app_id), &image, rect);
                 });
-            }
-            // The intro or the Game Over, over everything.
-            if let Some(overlay) = state.overlay {
-                let (w, h) = placements.size;
-                crate::modules::overlay::draw(&mut ui, Rect::new(0.0, 0.0, w, h), overlay, now);
             }
         })?;
         self.hits = hits;

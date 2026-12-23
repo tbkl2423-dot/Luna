@@ -68,7 +68,7 @@ def test_novedades_completas(github, monkeypatch):
     assert "Medidores con cantidades" in t and "Win+Izquierda" in t
     assert "beta" not in t and "vieja" not in t
     assert "se puede volver a poner igual" in t
-    assert "dashboard.mascot" in t and "vuelve la línea del borde" in t
+    assert "dashboard.mascot" in t and "reemplaza a Moon" in t
 
 
 def test_novedades_parche_cambiado_y_al_dia(github, monkeypatch):

@@ -3,9 +3,9 @@
 
 use std::time::{Duration, Instant};
 
-use norbanner_core::geom::Rect;
-use norbanner_shell::system::Battery;
-use norbanner_theme::Color;
+use moon_core::geom::Rect;
+use moon_shell::system::Battery;
+use moon_theme::Color;
 
 use crate::{
     actions::Action,

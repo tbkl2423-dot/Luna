@@ -11,9 +11,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use norbanner_config::{Config, GalleryStyle};
-use norbanner_core::{calc, fuzzy, geom::Rect, sdf::Blob};
-use norbanner_shell::{apps::App, icons::IconImage, session};
+use moon_config::{Config, GalleryStyle};
+use moon_core::{calc, fuzzy, geom::Rect, sdf::Blob};
+use moon_shell::{apps::App, icons::IconImage, session};
 
 use super::categories::{self, Category};
 use crate::{
@@ -40,7 +40,7 @@ pub struct Item {
     pub title: String,
     pub subtitle: String,
     pub glyph: char,
-    pub preview: Option<Arc<norbanner_shell::icons::IconImage>>,
+    pub preview: Option<Arc<moon_shell::icons::IconImage>>,
     /// A command's id, shown as what to type (`>neon`); empty otherwise.
     pub tag: &'static str,
     /// A command's group (appearance, desktop, tools, session, ending the
@@ -80,7 +80,7 @@ pub struct LauncherState {
     usage_loaded: bool,
     /// Wallpaper previews, kept between searches so a keystroke does not
     /// decode every file again.
-    wallpaper_previews: std::collections::HashMap<PathBuf, Arc<norbanner_shell::icons::IconImage>>,
+    wallpaper_previews: std::collections::HashMap<PathBuf, Arc<moon_shell::icons::IconImage>>,
     pending_wallpaper_previews: std::collections::HashSet<PathBuf>,
     gallery_selected_changed: Option<std::time::Instant>,
     /// The wallpaper command shows its slider instead of the list.
@@ -133,7 +133,7 @@ pub const CATEGORY_COLUMNS: usize = 6;
 /// Help files, manuals, uninstallers and websites Start lists beside the
 /// apps they belong to.
 fn is_helper(name: &str) -> bool {
-    let name = norbanner_core::fuzzy::fold(name);
+    let name = moon_core::fuzzy::fold(name);
     [
         "help",
         "ayuda",
@@ -199,7 +199,7 @@ fn is_well_known(id: &str) -> bool {
 const MOST_USED: usize = 5;
 
 fn usage_path() -> std::path::PathBuf {
-    norbanner_config::data_dir().join("launches.json")
+    moon_config::data_dir().join("launches.json")
 }
 
 fn command(name: &str, desc: &str, glyph: char, kind: Kind) -> Item {
@@ -578,7 +578,7 @@ impl LauncherState {
                 .iter()
                 .all(|item| matches!(item.kind, Kind::Run(Action::SetWallpaper(_))));
         if slider && !self.slider {
-            self.current_wall = norbanner_shell::wallpaper::current();
+            self.current_wall = moon_shell::wallpaper::current();
             if let Some(index) = self.items.iter().position(|item| {
                 matches!(&item.kind, Kind::Run(Action::SetWallpaper(p)) if Some(p) == self.current_wall.as_ref())
             }) {
@@ -631,7 +631,7 @@ impl LauncherState {
     pub fn wallpaper_preview_arrived(
         &mut self,
         path: PathBuf,
-        image: norbanner_shell::icons::IconImage,
+        image: moon_shell::icons::IconImage,
     ) {
         self.pending_wallpaper_previews.remove(&path);
         let image = Arc::new(image);
@@ -682,7 +682,7 @@ fn calc_item(expression: &str) -> Item {
 fn commands(
     rest: &str,
     config: &Config,
-    wallpaper_previews: &std::collections::HashMap<PathBuf, Arc<norbanner_shell::icons::IconImage>>,
+    wallpaper_previews: &std::collections::HashMap<PathBuf, Arc<moon_shell::icons::IconImage>>,
 ) -> Vec<Item> {
     let s = text();
     let (name, argument) = rest.split_once(' ').unwrap_or((rest, ""));
@@ -722,7 +722,7 @@ fn commands(
             }];
         }
         "variant" if rest.contains(' ') => {
-            return norbanner_theme::Variant::ALL
+            return moon_theme::Variant::ALL
                 .iter()
                 .filter(|v| {
                     fuzzy::score(&fuzzy::fold(argument.trim()), &fuzzy::fold(v.id())).is_some()
@@ -933,10 +933,10 @@ fn commands(
 fn wallpapers(
     filter: &str,
     config: &Config,
-    previews: &std::collections::HashMap<PathBuf, Arc<norbanner_shell::icons::IconImage>>,
+    previews: &std::collections::HashMap<PathBuf, Arc<moon_shell::icons::IconImage>>,
 ) -> Vec<Item> {
     let query = fuzzy::fold(filter.trim());
-    let files: Vec<PathBuf> = norbanner_shell::wallpaper::choices(&config.paths.wallpaper_dir);
+    let files: Vec<PathBuf> = moon_shell::wallpaper::choices(&config.paths.wallpaper_dir);
     if files.is_empty() {
         return vec![command(
             text().no_wallpapers,
@@ -1453,7 +1453,7 @@ static SPIN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 /// The shell over a little desktop: the bar on its side and the frame
 /// around the windows, in proportion.
 fn mock_desktop(ui: &mut Ui, r: Rect, radius: f32, scale: f32) {
-    use norbanner_config::Side;
+    use moon_config::Side;
     let pal = *ui.pal;
     // A 1920-pixel-wide screen shrunk to the card.
     let k = r.w / 1920.0;
@@ -2319,7 +2319,7 @@ mod tests {
 
         launcher.wallpaper_preview_arrived(
             path,
-            norbanner_shell::icons::IconImage {
+            moon_shell::icons::IconImage {
                 width: 1,
                 height: 1,
                 bgra: vec![0, 0, 0, 255],

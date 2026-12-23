@@ -9,7 +9,7 @@
 
 use std::time::Instant;
 
-use norbanner_core::geom::Rect;
+use moon_core::geom::Rect;
 
 use crate::{
     actions::Action,

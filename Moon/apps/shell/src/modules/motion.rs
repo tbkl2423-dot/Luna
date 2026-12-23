@@ -12,8 +12,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use norbanner_config::Widget;
-use norbanner_shell::spectrum::Frame;
+use moon_config::Widget;
+use moon_shell::spectrum::Frame;
 
 thread_local! {
     /// Speed and reaction to sound of the widget being drawn.

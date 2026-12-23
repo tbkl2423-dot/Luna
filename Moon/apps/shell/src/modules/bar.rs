@@ -1,6 +1,6 @@
 //! The vertical bar on the left edge.
 //!
-//! Its look is Norbanner's own: two gradient orbs (the logo and power) close
+//! Its look is Moon's own: two gradient orbs (the logo and power) close
 //! the bar at each end; workspaces are numbered orbs, the current one glowing
 //! in the wallpaper's colours, each with tiles for the apps on it; a record
 //! disc for what is playing, with its progress ring; large gradient clock
@@ -9,12 +9,12 @@
 
 use std::time::Instant;
 
-use norbanner_core::{
+use moon_core::{
     anim::{Anim, Curve},
     geom::Rect,
 };
-use norbanner_shell::status::Network;
-use norbanner_theme::Color;
+use moon_shell::status::Network;
+use moon_theme::Color;
 
 use crate::{
     actions::Action,
@@ -1374,7 +1374,7 @@ pub fn heartbeat() -> f32 {
 pub fn pulsing_avatar(
     ui: &mut Ui,
     shape: Rect,
-    picture: &norbanner_shell::icons::IconImage,
+    picture: &moon_shell::icons::IconImage,
     (a, b): (Color, Color),
     hovered: bool,
 ) {
@@ -1424,13 +1424,13 @@ fn power_symbol(p: &mut crate::render::paint::Painter, (cx, cy): (f32, f32), sid
 }
 
 /// Moon's own logo, whatever image the user chose.
-fn moon_logo() -> Option<&'static norbanner_shell::icons::IconImage> {
-    static LOGO: std::sync::OnceLock<Option<norbanner_shell::icons::IconImage>> = std::sync::OnceLock::new();
+fn moon_logo() -> Option<&'static moon_shell::icons::IconImage> {
+    static LOGO: std::sync::OnceLock<Option<moon_shell::icons::IconImage>> = std::sync::OnceLock::new();
     LOGO.get_or_init(|| crate::app::load_logo("")).as_ref()
 }
 
 /// Whether the user's button moves (its beat needs the timer).
-pub fn button_beats(config: &norbanner_config::Config, state: &crate::state::SystemState) -> bool {
+pub fn button_beats(config: &moon_config::Config, state: &crate::state::SystemState) -> bool {
     let b = &config.bar.user_button;
     b.beat && (b.picture != "photo" || state.avatar.is_some())
 }
@@ -1448,7 +1448,7 @@ pub fn user_button(ui: &mut Ui, rect: Rect) {
         "secondary" => (pal.secondary, pal.secondary),
         "tertiary" => (pal.tertiary, pal.tertiary),
         hex => {
-            let c = norbanner_config::parse_hex(hex).map_or(pal.primary, Color::from_u32);
+            let c = moon_config::parse_hex(hex).map_or(pal.primary, Color::from_u32);
             (c, c)
         }
     };

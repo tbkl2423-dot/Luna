@@ -400,7 +400,7 @@ if ($sinPantalla) {
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Luna" WindowStyle="None" ResizeMode="NoResize" WindowState="Maximized" Background="Black"
-        ShowInTaskbar="True" Cursor="None">
+        ShowInTaskbar="True" Cursor="None" Topmost="True">
   <Grid>
     <Image x:Name="Fondo" Stretch="UniformToFill">
       <Image.Effect><BlurEffect Radius="40" KernelType="Gaussian"/></Image.Effect>
@@ -614,7 +614,6 @@ function Send-Respuesta([string]$Boton) {
     [IO.File]::WriteAllText($Respuesta, ($r | ConvertTo-Json -Depth 5 -Compress), $utf8)
     $ui.Panel.Visibility = 'Collapsed'; $ui.Centro.Visibility = 'Visible'
     $ventana.Cursor = [Windows.Input.Cursors]::None
-    $ventana.Topmost = $false
 }
 
 function Show-Pregunta($p) {
@@ -682,6 +681,7 @@ function Show-Pregunta($p) {
 $script:final = $null
 function Show-Final($f) {
     $script:final = $f
+    $ventana.Topmost = $false  # ya terminó: el registro y lo demás pueden quedar encima
     $script:preguntaId = 'final'
     $ui.PLista.Children.Clear(); $ui.PBotones.Children.Clear()
     $fallos = @($f.fallos | Where-Object { $_ })
@@ -731,11 +731,17 @@ function Show-Final($f) {
 
 $ventana.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Escape') { $ventana.WindowState = 'Minimized' } })
 
+$script:atras = 0
 $temporizador = New-Object Windows.Threading.DispatcherTimer
 $temporizador.Interval = [TimeSpan]::FromMilliseconds(300)
 $temporizador.Add_Tick({
     try { [IO.File]::WriteAllText($Vivo, (Get-Date).ToString('o'), $utf8) } catch { }  # latido: la pantalla sigue abierta
     if ($script:final) { return }
+    # 2026-12-22 (N7): se queda al frente mientras instala, aunque otro programa abra su ventana. Esc la minimiza y así se respeta.
+    if (-not $ventana.IsActive -and $ventana.WindowState -ne 'Minimized') {
+        $script:atras++
+        if ($script:atras -ge 7) { $script:atras = 0; $ventana.Topmost = $false; $ventana.Topmost = $true }
+    } else { $script:atras = 0 }
     $d = Read-Avance
     if ($d) {
         $pct = [double]$d.pct

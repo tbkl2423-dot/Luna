@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-use norbanner_core::lyrics::{self, Line};
+use moon_core::lyrics::{self, Line};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, WPARAM},
@@ -34,7 +34,7 @@ const BETTER_LYRICS: &str = "api.betterlyrics.org";
 /// Unison versions fetched to choose from; each is a request.
 const UNISON_TRIES: usize = 3;
 /// lrclib asks clients to name themselves.
-const AGENT: PCWSTR = w!("Norbanner (https://github.com/NobodyNot543/Norbanner)");
+const AGENT: PCWSTR = w!("Moon (https://github.com/tbkl2423-dot/Luna)");
 /// Lyric files are small; anything bigger is not one.
 // A search answers with every version of the song, each with its plain and
 // its synced lyrics: 600 KB for a popular song is common.
@@ -70,8 +70,8 @@ impl Fetcher {
         let (anticipadas, proxima) = mpsc::sync_channel(1);
         let results = Arc::new(Mutex::new(Vec::new()));
         let window = hwnd.0 as isize;
-        for (canal, nombre, progresiva) in [(inbox, "norbanner-lyrics", true),
-                                            (proxima, "norbanner-lyrics-next", false)] {
+        for (canal, nombre, progresiva) in [(inbox, "moon-lyrics", true),
+                                            (proxima, "moon-lyrics-next", false)] {
             let results = results.clone();
             thread::Builder::new().name(nombre.into())
                 .spawn(move || run(&canal, &results, window, message, progresiva)).ok()?;
@@ -105,11 +105,11 @@ impl Fetcher {
             match outcome {
                 Ok(lines) => {
                     if lines.is_none() {
-                        norbanner_shell::log::line(&format!("lyrics: no synced lyrics for {:?} by {}", song.title, song.artist));
+                        moon_shell::log::line(&format!("lyrics: no synced lyrics for {:?} by {}", song.title, song.artist));
                     }
                     self.cache.insert(song, lines);
                 }
-                Err(()) => norbanner_shell::log::line(&format!(
+                Err(()) => moon_shell::log::line(&format!(
                     "lyrics: lookup failed for {:?} by {}; will try again", song.title, song.artist
                 )),
             }
@@ -600,12 +600,12 @@ mod tests {
         assert!(unison_found > 0 && better_found > 0);
     }
 
-    /// Songs from `NORBANNER_LYRICS_SONGS` ("title|artist|seconds;…"),
+    /// Songs from `MOON_LYRICS_SONGS` ("title|artist|seconds;…"),
     /// to see which service finds each (run with `--ignored --nocapture`).
     #[test]
     #[ignore = "needs the network"]
     fn tries_listed_songs() {
-        let list = std::env::var("NORBANNER_LYRICS_SONGS").unwrap_or_default();
+        let list = std::env::var("MOON_LYRICS_SONGS").unwrap_or_default();
         for item in list.split(';').filter(|s| !s.trim().is_empty()) {
             let parts: Vec<&str> = item.split('|').collect();
             let [title, artist, seconds] = parts.as_slice() else {

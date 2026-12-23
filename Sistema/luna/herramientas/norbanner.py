@@ -122,35 +122,62 @@ def corriendo():
     return r.returncode == 0 and b"norbanner.exe" in r.stdout.lower()
 
 
-def sin_parche(d):
-    """Texto si la barra va sin fondo pero el norbanner.exe instalado no es el parchado (p. ej. se actualizó)."""
+def es_original():
+    """¿Lo instalado NO es el Moon que puso Luna? Se compara el archivo mismo, sin importar versión ni diseño."""
     p = parche_actual()
-    exe_p = Path(p["exe"])
-    panel_p = Path(p["panel"]) if p.get("panel") else None
-    panel_ok = not (panel_p and panel_p.is_file() and PANEL.is_file()) or _sha(panel_p) == _sha(PANEL)
-    barra_ok = estado(d)["fondo"] or not (exe_p.is_file() and EXE.is_file()) or _sha(exe_p) == _sha(EXE)
-    if barra_ok and panel_ok:
-        return None
-    v = _version(EXE)
-    if v == p["version"]:
-        return "Norbanner no es la versión parchada: volvió la línea del borde de la barra."
-    return (f"Norbanner se actualizó a {v}: volvió la línea del borde de la barra y el parche es de la "
-            f"{p['version']}. Pídele a Luna: actualiza norbanner (le vuelve a poner el parche).")
+    return any(bueno and Path(bueno).is_file() and puesto.is_file() and _sha(bueno) != _sha(puesto)
+               for bueno, puesto in ((p["exe"], EXE), (p.get("panel"), PANEL)))
+
+
+def busca_original(d):
+    """¿Moon tiene encendido el actualizador del autor? De fábrica venía encendido (sin el ajuste también cuenta)."""
+    g = d.get("general") or {}
+    return bool(g.get("checkUpdates", True) or g.get("autoUpdate", False))
+
+
+def apagar_original():
+    """Los Moon de antes del 2026-12-22 traen el actualizador del autor: apagado no ofrece ni baja Norbanner."""
+    try:
+        d = leer()
+    except (OSError, ValueError):  # ajustes ilegibles: no impiden regresar Moon
+        return False
+    if not busca_original(d):
+        return False
+    d.setdefault("general", {}).update(checkUpdates=False, autoUpdate=False)
+    recargar(d)
+    return True
+
+
+def sin_parche(d):
+    """Texto si el Norbanner del autor reemplazó a Moon, o si Moon todavía puede bajarlo.
+    2026-12-22, usuario: "al actualizar norbanner se descargó tal cual y quitó moon". Antes solo se notaba con la barra sin
+    fondo, y si el original traía otra versión Luna se negaba a regresar Moon."""
+    if es_original():
+        return (f"El Norbanner original ({_version(EXE)}) reemplazó a Moon. Regreso Moon {parche_actual()['version']}; lo nuevo del "
+                "autor primero lo escribe Ollama en Moon: pide «actualiza Moon».")
+    if busca_original(d):
+        return "Moon tiene encendido el actualizador del autor, que instalaría Norbanner encima."
+    return None
 
 
 def poner_parche():
-    p = parche_actual()
-    if _version(EXE) != p["version"]:
-        return (f"No puse el parche: Norbanner ya es otra versión ({_version(EXE)}). Pide 'actualiza norbanner' "
-                "para compilarla con el parche.")
+    """Regresa Moon (de la versión que sea) y apaga el actualizador del autor."""
     import shutil
+    from . import norbanner_update
+    apagado = RUTA.is_file() and apagar_original()
+    if not es_original():
+        return "Moon: apagué el actualizador del autor." if apagado else "Moon ya estaba bien."
+    p, quitado = parche_actual(), _version(EXE)
     cerrar()
-    shutil.copy2(p["exe"], EXE)
-    if p.get("panel") and Path(p["panel"]).is_file():  # el panel Luna System
+    if Path(p["exe"]).is_file():
+        shutil.copy2(p["exe"], EXE)
+    if p.get("panel") and Path(p["panel"]).is_file():
         subprocess.run(["taskkill", "/IM", PANEL.name, "/F"], capture_output=True)
         shutil.copy2(p["panel"], PANEL)
+    norbanner_update.registrar_moon(p["version"])  # el instalador del autor dejó su nombre y su acceso en Windows
+    norbanner_update.marca_windows()
     abrir()
-    return "Norbanner: volví a poner la versión parchada (sin la línea del borde)."
+    return f"Moon: volví a poner Moon {p['version']} (lo había reemplazado el Norbanner original {quitado})."
 
 
 # ---- novedades de una versión nueva (2026-12-15, usuario: "ve qué tiene de nuevo o qué agrega") ----
@@ -237,8 +264,8 @@ def novedades():
             salida.append(f"  - Ajustes nuevos: {', '.join(nuevos)}.")
     except Exception as e:  # noqa: BLE001 - las notas ya sirven aunque falle la revisión del código
         salida.append(f"  - No pude revisar el código fuente ({e}).")
-    salida.append("  - Si actualizas desde Norbanner, se reemplaza la versión parchada y vuelve la línea del borde "
-                  "hasta compilar la nueva. Para actualizar sin perderla, pídele a Luna: actualiza norbanner.")
+    salida.append("  - No instales el Norbanner del autor: reemplaza a Moon. Pídele a Luna «actualiza Moon»: Ollama lee el código "
+                  "nuevo, lo escribe en Moon y eso es lo que se instala.")
     return "\n".join(salida)
 
 

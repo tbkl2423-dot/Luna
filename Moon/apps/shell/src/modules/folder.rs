@@ -2,7 +2,7 @@
 //! large icons on soft tiles with their names, opened beside the group's
 //! tile.
 
-use norbanner_core::geom::Rect;
+use moon_core::geom::Rect;
 
 use crate::{
     actions::Action,
@@ -95,7 +95,7 @@ fn plain_name(name: &str) -> &str {
     }
 }
 
-pub fn draw(ui: &mut Ui, rect: Rect, folder: Option<&norbanner_config::BarFolder>) {
+pub fn draw(ui: &mut Ui, rect: Rect, folder: Option<&moon_config::BarFolder>) {
     let Some(folder) = folder else { return };
     let t = *ui.t;
     let pal = *ui.pal;

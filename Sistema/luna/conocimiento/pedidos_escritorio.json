@@ -145,6 +145,7 @@
    "frase": "si ya tenemos norbanner clonado en la pc solo hay que hacer que luna clone las actualizaciones para que no dañe los parches",
    "tambien": [
     "actualiza norbanner",
+    "actualiza moon",
     "instala la nueva versión de norbanner"
    ],
    "plan": [
@@ -155,7 +156,7 @@
      }
     }
    ],
-   "sabe": "Atajo sin IA. Baja el código del tag nuevo junto al viejo (E:\\Luna\\Fuentes\\Norbanner\\Norbanner-<versión>), le pone el parche de la línea (se detiene sin tocar nada si ya no cabe), compila, respalda lo instalado, instala la oficial y encima la barra parchada, y verifica."
+   "sabe": "Norbanner NUNCA se instala: reemplazaría a Moon. Primero Ollama lee TODO el código nuevo del autor y lo escribe en una copia de Moon (moon_actualizar.py); si compila, se instala con respaldo y prueba de humo; si no, Moon queda igual. Si el original llegara a meterse, Luna regresa Moon sola (norbanner.poner_parche)."
   },
   {
    "frase": "cada vez que aya una actualisacion nueva de norbanner luna debe escanearlo y instalarlo al final debe dejar un noctificacion de lo nuevo que tiene la actualisacion",
@@ -164,7 +165,7 @@
     "avisame qué trae cada versión nueva de norbanner",
     "cómo sabe luna que hay norbanner nuevo"
    ],
-   "sabe": "Automático (luna/norbanner_auto.py): la vigía revisa GitHub cada 6 h (config vigia.norbanner_auto_h), nunca jugando ni en stream. Si hay versión estable nueva: lee sus novedades, la instala con actualizar_norbanner (parches + Luna System, queda en el historial para deshacer) y deja una notificación 'Norbanner actualizado' con lo nuevo; el texto completo queda en E:\\Luna\\Datos\\Windows\\norbanner_novedades.txt. Si no cabe el parche, avisa una sola vez y reintenta al día siguiente. Se apaga con vigia.norbanner_auto = false."
+   "sabe": "Automático (luna/norbanner_auto.py): la vigía revisa una vez al mes (vigia.norbanner_auto_dias), nunca jugando ni en stream. Si el autor publicó algo, Ollama lee su código y lo escribe en una copia de Moon, la compila y avisa «Moon: actualización lista»; se instala cuando el usuario dice «actualiza moon». El Norbanner del autor nunca se instala. Lo nuevo queda en norbanner_novedades.txt. Se apaga con vigia.norbanner_auto = false."
   },
   {
    "frase": "luna le instale la ultima vercion de GMini en llama debe poder parchar las nuevas actualisaciones sola",
@@ -1800,6 +1801,23 @@
     "configura el driver del teclado"
    ],
    "sabe": "perifericos.bajar_y_configurar baja V HUB del catálogo oficial, comprueba la firma e instala en silencio con /S si falta. Luego vhub_teclado.configurar lee el Neon75 HE (3151:502D) por el informe de característica del driver y comprueba modo, brillo y luces. En Limpio la vigía apaga esas luces y al salir las deja como estaban."
+  },
+  {
+   "frase": "moon debe dejar la barra abajo y la pantalla completa de las apps encima de la barra",
+   "tambien": [
+    "la barra no se debe esconder, dejala normal y que las ventanas grandes esten encima",
+    "que las apps tapen la barra",
+    "pon las ventanas encima de la barra"
+   ],
+   "sabe": "Es norbanner con lado abajo, ocultar false (la barra siempre fija) y ajustes {\"general.reserveSpace\": false}: la barra no aparta lugar, se queda quieta y las ventanas pasan por encima. Así sale Moon en una PC nueva. Con reserveSpace true las ventanas quedan junto a la barra. En Construir: Barra > Cuándo se ve > «Debajo de las apps»."
+  },
+  {
+   "frase": "quita las pantallas de start y game over al prender y apagar",
+   "tambien": [
+    "quita la animacion al encender la pc",
+    "quita el game over al apagar"
+   ],
+   "sabe": "Moon ya no las trae: se quitaron del código el 2026-12-22, junto con los fondos del autor. Los diseños de Norbanner (widgets, relojes, temas) se quedaron. Si todavía salen, esa PC tiene un Moon viejo: actualizar_norbanner con version github."
   }
  ]
 }

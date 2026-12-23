@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use norbanner_shell::shell_link;
+use moon_shell::shell_link;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder,
     WindowEvent,
@@ -71,7 +71,7 @@ pub fn abrir(app: &AppHandle) {
                 let _ = panel.close();
             }
         }
-        Err(error) => eprintln!("norbanner-settings: Construir: {error}"),
+        Err(error) => eprintln!("moon-settings: Construir: {error}"),
     }
 }
 

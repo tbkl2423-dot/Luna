@@ -1,8 +1,8 @@
 /* Moon con estilo de póster (2026-12-20, usuario: "cambia el diseño del panel de luna por un estilo así", con tres
    pósters de ejemplo): papel crema con grano, letra negra condensada enorme, degradados morado/azul difuminados,
    listas numeradas "01 — CHAT ↗" con líneas finas, y el chat como un cielo negro con el horizonte morado.
-   La escribió Luna (luna/norbanner_panel) y se copia al código de Norbanner cada vez que Luna compila Moon. Va después de
-   styles.css, así que gana sobre el diseño original de Norbanner sin tocarlo. */
+   La escribió Luna (luna/norbanner_panel) y se copia al código de Moon cada vez que Luna compila Moon. Va después de
+   styles.css, así que gana sobre el diseño original de Moon sin tocarlo. */
 
 .app, .tira {
   --moon-tinta: #16131c;

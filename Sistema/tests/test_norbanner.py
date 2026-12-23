@@ -22,6 +22,7 @@ BASE = {
         {"id": i, "enabled": True} for i in ("logo", "workspaces", "spacer", "activeWindow", "music", "tray",
                                               "weather", "clock", "statusIcons", "power")]},
     "services": {"weatherLocation": ""},
+    "general": {"checkUpdates": False, "autoUpdate": False},
     "desktop": {"icons": True, "arrange": "free", "hoverEffect": "lift", "layoutKey": "1920x1080",
                 "widgets": [_w("clock"), _w("music")], "layouts": {"1920x1080": [_w("clock"), _w("music")]},
                 "themes": [{"name": "Juego", "arrange": "free", "hoverEffect": "glow", "widgets": [_w("system")]},
@@ -46,7 +47,7 @@ def nb(tmp_path, monkeypatch):
 def test_validar_general():
     v = norbanner.validar_general
     assert v({"mostrar": ["apps", "usuario"], "centrada": True}) is None
-    assert v({"marco": False, "iconos": False, "widgets": False, "ciudad": "Jilotepec de Molina Enríquez"}) is None
+    assert v({"marco": False, "iconos": False, "widgets": False, "ciudad": "Ciudad de México"}) is None
     assert v({"lado": "abajo"}) is None and v({"ciudad": ""}) is None
     for malo in ({}, {"lado": "centro"}, {"centrada": "si"}, {"mostrar": []}, {"mostrar": ["claude"]},
                  {"widgets": True}, {"ciudad": "a\nb"}, {"otra": 1}):
@@ -55,13 +56,13 @@ def test_validar_general():
 
 def test_general_solo_apps_centrado_sin_marco():
     d = norbanner.con_general(BASE, {"mostrar": ["apps", "usuario"], "centrada": True, "marco": False,
-                                     "iconos": False, "widgets": False, "ciudad": "Jilotepec de Molina Enríquez"})
+                                     "iconos": False, "widgets": False, "ciudad": "Ciudad de México"})
     assert [e["id"] for e in d["bar"]["entries"] if e["enabled"]] == ["workspaces", "power"]
     assert d["bar"]["centered"] is True
     assert d["border"]["thickness"] == 0 and d["border"]["rounding"] == 0 and d["appearance"]["neonFrame"] is False
     assert d["desktop"]["icons"] is False
     assert d["desktop"]["widgets"] == [] and d["desktop"]["layouts"] == {"1920x1080": []}
-    assert d["services"]["weatherLocation"] == "Jilotepec de Molina Enríquez"
+    assert d["services"]["weatherLocation"] == "Ciudad de México"
     assert len(d["desktop"]["themes"]) == 3  # los escritorios guardados no se tocan
     assert BASE["bar"]["centered"] is False  # función pura: no cambia la original
 
@@ -167,21 +168,42 @@ def test_parche_sin_linea(nb, monkeypatch, tmp_path):
     monkeypatch.setattr(norbanner, "PARCHE", parche)
     monkeypatch.setattr(norbanner, "EXE", exe)
     monkeypatch.setattr(norbanner, "_version", lambda p: "0.1.88")
-    sin_fondo = norbanner.con_general(norbanner.leer(), {"fondo": False})
-    assert norbanner.sin_parche(norbanner.leer()) is None  # con fondo la línea no importa
-    assert "parchada" in norbanner.sin_parche(sin_fondo)
-    assert "Claude" not in norbanner.sin_parche(sin_fondo)
+    monkeypatch.setattr(norbanner, "PANEL", tmp_path / "norbanner-settings.exe")
+    from luna.herramientas import norbanner_update as nu
+    windows = []
+    monkeypatch.setattr(nu, "registrar_moon", lambda v, **k: windows.append(v))
+    monkeypatch.setattr(nu, "marca_windows", lambda: "")
+    d = norbanner.leer()
+    assert norbanner.estado(d)["fondo"] and "reemplazó a Moon" in norbanner.sin_parche(d)  # con fondo también se nota
+    assert "Claude" not in norbanner.sin_parche(d)
     assert "volví a poner" in norbanner.poner_parche() and exe.read_bytes() == b"parchado"
-    assert norbanner.sin_parche(sin_fondo) is None
+    assert norbanner.sin_parche(d) is None
+    # 2026-12-22: "se descargó tal cual y quitó moon": el original de OTRA versión tampoco se queda
     exe.write_bytes(b"nueva")
-    monkeypatch.setattr(norbanner, "_version", lambda p: "0.1.90")
-    assert "0.1.90" in norbanner.sin_parche(sin_fondo) and "actualiza norbanner" in norbanner.sin_parche(sin_fondo)
-    assert "No puse" in norbanner.poner_parche() and exe.read_bytes() == b"nueva"  # otra versión: no la pisa
+    monkeypatch.setattr(norbanner, "_version", lambda p: "0.1.95")
+    assert "0.1.95" in norbanner.sin_parche(d) and "actualiza Moon" in norbanner.sin_parche(d)
+    assert "volví a poner" in norbanner.poner_parche() and exe.read_bytes() == b"parchado"
+    assert windows == ["0.1.88", "0.1.88"]  # Programas e Inicio vuelven a decir Moon
     nuevo = tmp_path / "parche-090.exe"  # actualizar_norbanner guarda el parche nuevo: desde ahí ese es el bueno
     nuevo.write_bytes(b"parchado 090")
     norbanner.guardar_parche(nuevo, "0.1.90")
     assert "volví a poner" in norbanner.poner_parche() and exe.read_bytes() == b"parchado 090"
     assert "norbanner_parche" in herramientas.CLAVES_REPARAR
+
+
+@pytest.mark.parametrize("general", [{"checkUpdates": True}, {"checkUpdates": False, "autoUpdate": True}, {}, None])
+def test_apaga_el_actualizador_del_autor(nb, monkeypatch, general):
+    """De fábrica venía encendido: en una PC nueva salía «Actualizar ahora» y bajaba el original."""
+    monkeypatch.setattr(norbanner, "es_original", lambda: False)
+    monkeypatch.setattr(norbanner, "recargar", lambda d: nb.write_text(json.dumps(d), encoding="utf-8"))
+    d = {**norbanner.leer(), "general": general}
+    if general is None:
+        del d["general"]
+    nb.write_text(json.dumps(d), encoding="utf-8")
+    assert "actualizador del autor" in norbanner.sin_parche(norbanner.leer())
+    assert "apagué" in norbanner.poner_parche()
+    assert norbanner.leer()["general"] == {"checkUpdates": False, "autoUpdate": False}
+    assert norbanner.sin_parche(norbanner.leer()) is None
 
 
 def test_hueco_pantalla(nb, monkeypatch, tmp_path):

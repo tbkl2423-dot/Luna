@@ -2,7 +2,7 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
   <assemblyIdentity
     type="win32"
-    name="NobodyNot543.Norbanner"
+    name="Luna.Moon"
     version="1.0.0.0"
     processorArchitecture="*"
   />
@@ -42,10 +42,10 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?
 "#;
 
 fn main() {
-    println!("cargo:rerun-if-changed=../../assets/brand/norbanner.ico");
+    println!("cargo:rerun-if-changed=../../assets/brand/moon.ico");
     println!("cargo:rerun-if-changed=build.rs");
     let mut resources = winresource::WindowsResource::new();
-    resources.set_icon("../../assets/brand/norbanner.ico");
+    resources.set_icon("../../assets/brand/moon.ico");
     // Code signing checks that every signed file names the same product.
     resources.set("ProductName", "Moon");
     resources.set("FileDescription", "Moon");

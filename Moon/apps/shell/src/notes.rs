@@ -40,7 +40,7 @@ fn now() -> u64 {
 impl Notes {
     /// The folder the notes are kept in.
     pub fn folder() -> PathBuf {
-        norbanner_config::data_dir().join("notes")
+        moon_config::data_dir().join("notes")
     }
 
     fn file() -> PathBuf {

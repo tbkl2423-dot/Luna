@@ -8,7 +8,7 @@
 //!
 //! Other shortcuts (`alt+space`, `ctrl+alt+end` …) use `RegisterHotKey`.
 //!
-//! Windows' own taskbar stays hidden while Norbanner runs, but it can still
+//! Windows' own taskbar stays hidden while Moon runs, but it can still
 //! end up with the keyboard focus (after a click on the desktop, Win+D, or
 //! when the window in front closes), with its Start button selected: Enter
 //! or Space then "pressed" that button and opened Start. Those two keys are
@@ -17,7 +17,7 @@
 //! Win+Space goes to the shell while it shows the keyboard language, for its
 //! own switcher to answer instead of Windows'.
 //!
-//! While Norbanner's sliders are on, the volume keys go to the shell, not
+//! While Moon's sliders are on, the volume keys go to the shell, not
 //! to Windows: Windows would show its own indicator for a frame or two
 //! before the shell could hide it.
 
@@ -56,13 +56,6 @@ use crate::events::{self, Event};
 const MASK_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 
 static SUPER_TAP: AtomicBool = AtomicBool::new(false);
-/// Star Play waits for PLAY: Enter and Space press it.
-static STAR_PLAY: AtomicBool = AtomicBool::new(false);
-
-/// Whether Enter and Space press Star Play's PLAY.
-pub fn set_star_play(waiting: bool) {
-    STAR_PLAY.store(waiting, Ordering::Relaxed);
-}
 /// The volume keys change the volume through the shell (see the top).
 static VOLUME_KEYS: AtomicBool = AtomicBool::new(false);
 /// Win+Space changes the keyboard language through the shell.
@@ -145,7 +138,7 @@ fn taskbar_in_front() -> bool {
 
 fn key_trace_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| env::var("NORBANNER_KEY_TRACE").is_ok_and(|value| value == "1"))
+    *ENABLED.get_or_init(|| env::var("MOON_KEY_TRACE").is_ok_and(|value| value == "1"))
 }
 
 fn is_trace_key(vk: u16) -> bool {
@@ -254,7 +247,7 @@ unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) ->
     {
         let win_after = WIN_DOWN.load(Ordering::Relaxed);
         let decision = if swallowed { "swallow" } else { "pass" };
-        norbanner_shell::log::line(&format!(
+        moon_shell::log::line(&format!(
             "key-trace vk=0x{vk:02X} flags=0x{flags:02X} injected={} extended={} action={} WIN_DOWN={win_before}->{win_after} async_vk=0x{:04X} async_lwin=0x{:04X} async_rwin=0x{:04X} decision={decision} callback_us={}",
             flags & LLKHF_INJECTED.0 != 0,
             flags & 0x01 != 0,
@@ -271,12 +264,12 @@ unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) ->
             started.elapsed().as_micros()
         ));
         if let Some(before) = snapshot {
-            norbanner_shell::log::line(&format!("key-trace snap-before {before}"));
+            moon_shell::log::line(&format!("key-trace snap-before {before}"));
             let _ = thread::Builder::new()
-                .name("norbanner-key-trace".into())
+                .name("moon-key-trace".into())
                 .spawn(|| {
                     thread::sleep(Duration::from_millis(300));
-                    norbanner_shell::log::line(&format!(
+                    moon_shell::log::line(&format!(
                         "key-trace snap-after {}",
                         foreground_snapshot()
                     ));
@@ -318,22 +311,6 @@ unsafe fn keyboard_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> (LRESULT,
             // Held down, the key repeats: one step per repeat.
             if down {
                 events::push(Event::VolumeKey(step));
-            }
-            return (LRESULT(1), true);
-        }
-        if !injected && STAR_PLAY.load(Ordering::Relaxed) && (vk == VK_RETURN || vk == VK_SPACE) {
-            if down {
-                events::push(Event::Service(crate::app::WM_STAR_PLAY));
-            }
-            return (LRESULT(1), true);
-        }
-        // Star Play's arrows move between YES and NO.
-        if !injected
-            && STAR_PLAY.load(Ordering::Relaxed)
-            && matches!(vk, VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN)
-        {
-            if down {
-                events::push(Event::Service(crate::app::WM_STAR_TOGGLE));
             }
             return (LRESULT(1), true);
         }
@@ -447,7 +424,7 @@ fn parse(spec: &str) -> Option<(HOT_KEY_MODIFIERS, u32)> {
 }
 
 /// Windows' own window and desktop navigation must not be claimed by a
-/// user-configured Norbanner shortcut.
+/// user-configured Moon shortcut.
 fn is_windows_navigation(modifiers: HOT_KEY_MODIFIERS, key: u32) -> bool {
     modifiers.0 & MOD_WIN.0 != 0
         && matches!(
@@ -487,7 +464,7 @@ impl Hooks {
             }
             match parse(spec) {
                 Some((modifiers, key)) if is_windows_navigation(modifiers, key) => {
-                    norbanner_shell::log::line(&format!(
+                    moon_shell::log::line(&format!(
                         "shortcut `{spec}` is reserved for Windows window and desktop navigation"
                     ));
                 }
@@ -496,12 +473,12 @@ impl Hooks {
                     if RegisterHotKey(Some(self.hwnd), id, modifiers, key).is_ok() {
                         self.registered.push(id);
                     } else {
-                        norbanner_shell::log::line(&format!(
+                        moon_shell::log::line(&format!(
                             "shortcut `{spec}` is taken by another app"
                         ));
                     }
                 },
-                None => norbanner_shell::log::line(&format!("could not read shortcut `{spec}`")),
+                None => moon_shell::log::line(&format!("could not read shortcut `{spec}`")),
             }
         }
     }

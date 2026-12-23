@@ -1,4 +1,4 @@
-//! Norbanner's desktop: the wallpaper, the Desktop folder's icons and the
+//! Moon's desktop: the wallpaper, the Desktop folder's icons and the
 //! widgets (clocks, what is playing and its lyrics, the month, notes and
 //! the system's load), drawn in the theme's colours over frosted glass,
 //! flat or turned in depth.
@@ -9,10 +9,10 @@
 use std::f32::consts::{PI, TAU};
 use std::time::Instant;
 
-use norbanner_config::{Config, Side, WIDGET_STYLES, Widget};
-use norbanner_core::{calendar, geom::Rect};
-use norbanner_shell::sysinfo::format_bytes;
-use norbanner_theme::{Color, Palette};
+use moon_config::{Config, Side, WIDGET_STYLES, Widget};
+use moon_core::{calendar, geom::Rect};
+use moon_shell::sysinfo::format_bytes;
+use moon_theme::{Color, Palette};
 
 use crate::{
     actions::{Action, Desk},
@@ -193,7 +193,7 @@ pub fn fit_layout(widgets: &[Widget], from: &[(f32, f32)], to: &[(f32, f32)]) ->
             .filter(|(fw, fh)| *fw > 0.0 && *fh > 0.0)
             .unwrap_or((tw, th));
         let ratio = (tw / fw).min(th / fh);
-        let (mw, mh) = norbanner_config::widget_min_size(&w.kind, &w.style);
+        let (mw, mh) = moon_config::widget_min_size(&w.kind, &w.style);
         w.width = (w.width * ratio).max(mw).min(tw * 0.9).max(1.0);
         w.height = (w.height * ratio).max(mh).min(th * 0.9).max(1.0);
         w.screen = target as u32;
@@ -247,7 +247,7 @@ pub fn safe_area(config: &Config, t: &crate::tokens::Tokens, bounds: Rect) -> Re
 fn accent(ui: &Ui, widget: &Widget) -> (Color, Color, Color) {
     let p = ui.pal;
     // A colour of the user's own: dark or light text on it, as it reads.
-    if let Some(rgb) = norbanner_config::parse_hex(&widget.color) {
+    if let Some(rgb) = moon_config::parse_hex(&widget.color) {
         let main = Color::from_u32(rgb);
         let on = if luma(main) > 0.55 {
             Color::rgba(0.08, 0.08, 0.1, 1.0)
@@ -2052,7 +2052,7 @@ fn lyric_now(ui: &Ui) -> Option<(usize, std::time::Duration)> {
     } else {
         position.saturating_sub(offset)
     };
-    let index = norbanner_core::lyrics::index_at(&view.lines, position).or(view.current)?;
+    let index = moon_core::lyrics::index_at(&view.lines, position).or(view.current)?;
     Some((index, position))
 }
 
@@ -2061,7 +2061,7 @@ fn lyric_now(ui: &Ui) -> Option<(usize, std::time::Duration)> {
 /// Returns the words and the size used.
 fn lay_words(
     ui: &mut Ui,
-    line: &norbanner_core::lyrics::Line,
+    line: &moon_core::lyrics::Line,
     position: std::time::Duration,
     next_at: Option<std::time::Duration>,
     area: Rect,
@@ -2183,7 +2183,7 @@ fn lyrics(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect) {
             t.rounding.extra_large,
             &widget.font,
             &widget.background,
-            norbanner_config::parse_hex(&widget.color).map(Color::from_u32),
+            moon_config::parse_hex(&widget.color).map(Color::from_u32),
         )
     {
         return;
@@ -2921,7 +2921,7 @@ fn music_wave(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect) {
 /// Claude Code's tokens: today in large, the last five hours and the week,
 /// and a bar for each of the last seven days.
 fn claude(ui: &mut Ui, widget: &Widget, r: Rect) {
-    use norbanner_shell::claude_usage::short;
+    use moon_shell::claude_usage::short;
     let t = *ui.t;
     let p = *ui.pal;
     let (main, _, _) = accent(ui, widget);
@@ -3849,12 +3849,12 @@ fn grid(ui: &mut Ui, bounds: Rect) {
 
 thread_local! {
     /// The editor's grid as a picture, and what it was made for.
-    static GRID_PICTURE: std::cell::RefCell<Option<(String, std::sync::Arc<norbanner_shell::icons::IconImage>)>> =
+    static GRID_PICTURE: std::cell::RefCell<Option<(String, std::sync::Arc<moon_shell::icons::IconImage>)>> =
         const { std::cell::RefCell::new(None) };
 }
 
 /// The editor's dots, `w`×`h` pixels at `scale`, in `dot`'s colour.
-fn grid_picture(w: u32, h: u32, scale: f32, dot: Color) -> norbanner_shell::icons::IconImage {
+fn grid_picture(w: u32, h: u32, scale: f32, dot: Color) -> moon_shell::icons::IconImage {
     let mut bgra = vec![0u8; w as usize * h as usize * 4];
     let step = GRID * 4.0 * scale;
     let radius = 1.2 * scale;
@@ -3890,7 +3890,7 @@ fn grid_picture(w: u32, h: u32, scale: f32, dot: Color) -> norbanner_shell::icon
         }
         y += step;
     }
-    norbanner_shell::icons::IconImage {
+    moon_shell::icons::IconImage {
         width: w,
         height: h,
         bgra,
@@ -4007,7 +4007,7 @@ fn palette_for(
 
 /// Moon: the palette with the colours the user gave this widget.
 fn own_palette(widget: &Widget, mut palette: Palette) -> Palette {
-    let own = |key: &str| norbanner_config::parse_hex(widget.option(key)).map(Color::from_u32);
+    let own = |key: &str| moon_config::parse_hex(widget.option(key)).map(Color::from_u32);
     if let Some(text) = own("texto") {
         palette.on_surface = text;
         palette.on_surface_variant = text.with_alpha(0.8);
@@ -4022,7 +4022,7 @@ fn own_palette(widget: &Widget, mut palette: Palette) -> Palette {
             "secondary" => palette.primary = palette.secondary,
             "tertiary" => palette.primary = palette.tertiary,
             hex => {
-                if let Some(rgb) = norbanner_config::parse_hex(hex) {
+                if let Some(rgb) = moon_config::parse_hex(hex) {
                     palette.primary = Color::from_u32(rgb);
                 }
             }
@@ -4229,7 +4229,7 @@ fn inspector(ui: &mut Ui, bounds: Rect, safe: Rect, index: usize, widget: &Widge
         let mut entries: Vec<(String, Color)> =
             roles.iter().map(|(k, c)| ((*k).to_string(), *c)).collect();
         for hex in SWATCHES {
-            if let Some(rgb) = norbanner_config::parse_hex(hex) {
+            if let Some(rgb) = moon_config::parse_hex(hex) {
                 entries.push((hex.to_string(), Color::from_u32(rgb)));
             }
         }
@@ -4345,7 +4345,7 @@ fn inspector(ui: &mut Ui, bounds: Rect, safe: Rect, index: usize, widget: &Widge
             y = chips(ui, x + pad, y, inner_w, items) + 14.0;
         }
         // Parts.
-        let parts: &[(&str, bool)] = norbanner_config::WIDGET_PARTS
+        let parts: &[(&str, bool)] = moon_config::WIDGET_PARTS
             .iter()
             .find(|(k, _)| *k == widget.kind)
             .map_or(&[], |(_, parts)| parts);
@@ -4707,7 +4707,7 @@ mod tests {
             assert!(r.x >= 0.0 && r.y >= 0.0 && r.right() <= 1280.0 && r.bottom() <= 720.0);
             assert!(w.width <= widgets[i].width);
             // Not under the style's least size.
-            let (mw, mh) = norbanner_config::widget_min_size("notes", "paper");
+            let (mw, mh) = moon_config::widget_min_size("notes", "paper");
             assert!(w.width >= mw && w.height >= mh);
             // None covers another.
             let others: Vec<Rect> = rects

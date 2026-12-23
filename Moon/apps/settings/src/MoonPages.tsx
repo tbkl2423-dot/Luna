@@ -1,6 +1,6 @@
 // Moon (2026-12-20): las páginas del panel. Usuario: "moon es una IA, así que el panel debe ser solo un chat,
 // estadísticas del equipo, etc." y "agrega el registro de agentes para usar un solo chat".
-// La escribió Luna (luna/norbanner_panel) y se copia al código de Norbanner cada vez que Luna compila Moon.
+// La escribió Luna (luna/norbanner_panel) y se copia al código de Moon cada vez que Luna compila Moon.
 //
 // - Chat: el MISMO chat que el widget del escritorio (Luna + los agentes instalados; Luna cambia algo solo después de
 //   tu «sí»). Los registros de los agentes (Claude Code, Codex, Grok, Luna...) se abren aquí mismo, de solo lectura.

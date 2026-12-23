@@ -19,7 +19,7 @@ use crate::{
     strings::{text, word},
     ui::{Ctx, Ui},
 };
-use norbanner_core::{calendar, geom::Rect};
+use moon_core::{calendar, geom::Rect};
 use std::{
     sync::{Mutex, OnceLock},
     time::{Duration, Instant},
@@ -384,9 +384,9 @@ fn user_card(ui: &mut Ui, rect: Rect) {
     let name_h = t.font.large * 1.3;
     let line_font = t.font.smaller;
     let line_h = line_font * 1.45;
-    let system = norbanner_shell::system::windows_name().map(|name| {
+    let system = moon_shell::system::windows_name().map(|name| {
         let name = short_windows_name(&name);
-        match norbanner_shell::system::windows_build_number() {
+        match moon_shell::system::windows_build_number() {
             Some(build) => format!("{name} · {} {build}", text().os_build),
             None => name,
         }
@@ -426,9 +426,9 @@ fn user_card(ui: &mut Ui, rect: Rect) {
     }
 }
 
-// ---- Parche Luna (2026-12-16): el tablero de Norbanner con la hora en 12 h, los hábitos y la GPU ----
+// ---- Parche Luna (2026-12-16): el tablero de Moon con la hora en 12 h, los hábitos y la GPU ----
 // Pedido: "agrega una grafica para la GPU, quita el widget de mi perfil y pon ahi solo la hora en 12h y donde esta
-// el relog pon ahi los habitos". Los hábitos los escribe Luna (asistente.tablero_norbanner) en
+// el relog pon ahi los habitos". Los hábitos los escribe Luna (asistente.tablero_moon) en
 // %LOCALAPPDATA%\Norbanner\luna_habitos.txt; un clic palomea con habitos_panel.py, sin IA.
 
 /// La tarjeta de arriba: solo la hora, en 12 h ("9:06 p. m.").
@@ -704,14 +704,14 @@ fn cached_uptime(now: Instant) -> Duration {
     static CACHE: OnceLock<Mutex<Option<(Instant, Duration)>>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(None));
     let Ok(mut cached) = cache.lock() else {
-        return norbanner_shell::sysinfo::uptime();
+        return moon_shell::sysinfo::uptime();
     };
     if let Some((sampled, uptime)) = *cached
         && now.saturating_duration_since(sampled) < theme::UPTIME_REFRESH
     {
         return uptime;
     }
-    let uptime = norbanner_shell::sysinfo::uptime();
+    let uptime = moon_shell::sysinfo::uptime();
     *cached = Some((now, uptime));
     uptime
 }
@@ -1092,7 +1092,7 @@ fn media_front(ui: &mut Ui, rect: Rect) {
     let pal = *ui.pal;
     let radius = t.rounding.extra_large * 2.0;
     ui.card(rect, radius);
-    let widget = norbanner_config::Widget {
+    let widget = moon_config::Widget {
         kind: "music".into(),
         style: "front".into(),
         ..Default::default()
@@ -1114,12 +1114,12 @@ fn media_front(ui: &mut Ui, rect: Rect) {
         Some(if lyrics_on {
             pal.secondary_container
         } else {
-            norbanner_theme::Color::rgba(0.0, 0.0, 0.0, 0.4)
+            moon_theme::Color::rgba(0.0, 0.0, 0.0, 0.4)
         }),
         if lyrics_on {
             pal.on_secondary_container
         } else {
-            norbanner_theme::Color::rgba(1.0, 1.0, 1.0, 0.92)
+            moon_theme::Color::rgba(1.0, 1.0, 1.0, 0.92)
         },
         Action::ToggleLyrics,
     );

@@ -6,7 +6,7 @@
 use std::{env, os::windows::process::CommandExt, process::Command, time::Duration};
 
 use anyhow::{Context, Result};
-use norbanner_shell::{power, shell_link::WINDOW_CLASS as DOCK_WINDOW_CLASS, taskbar, workarea};
+use moon_shell::{power, shell_link::WINDOW_CLASS as DOCK_WINDOW_CLASS, taskbar, workarea};
 use windows::{
     Win32::{
         Foundation::{HANDLE, LPARAM, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM},
@@ -61,7 +61,7 @@ pub fn request_restart(pid: u32) -> Result<()> {
         // covers device creation failing before the child guard has started.
         anyhow::ensure!(
             WaitForSingleObject(*ready, 2_000) == WAIT_OBJECT_0,
-            "el guardián de Norbanner no confirmó que esté preparado"
+            "el guardián de Moon no confirmó que esté preparado"
         );
         let event = Owned::new(OpenEventW(EVENT_MODIFY_STATE, false, &recovery_event(pid))?);
         SetEvent(*event)?;
@@ -79,15 +79,15 @@ pub fn recover_existing() -> Result<()> {
             unsafe {
                 GetWindowThreadProcessId(window, Some(&mut pid));
             }
-            request_restart(pid).context("no se pudo recuperar la instancia de Norbanner")?;
-            norbanner_shell::log::line(
+            request_restart(pid).context("no se pudo recuperar la instancia de Moon")?;
+            moon_shell::log::line(
                 "segunda apertura: se solicita recuperar la instancia existente",
             );
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    anyhow::bail!("Norbanner aún está iniciándose o cerrándose; vuelve a abrirlo en unos segundos")
+    anyhow::bail!("Moon aún está iniciándose o cerrándose; vuelve a abrirlo en unos segundos")
 }
 
 #[derive(Default)]
@@ -153,7 +153,7 @@ pub fn run(pid: u32) -> Result<()> {
     {
         Ok(process) => unsafe { Owned::new(process) },
         Err(error) => {
-            eprintln!("norbanner: el guardián no pudo abrir el dock: {error}");
+            eprintln!("moon: el guardián no pudo abrir el dock: {error}");
             restore_desktop();
             return Ok(());
         }
@@ -181,7 +181,7 @@ pub fn run(pid: u32) -> Result<()> {
     let restart = match watch(pid, *process, *recovery) {
         Ok(restart) => restart,
         Err(error) => {
-            norbanner_shell::log::line(&format!("no se pudo supervisar Norbanner: {error:#}"));
+            moon_shell::log::line(&format!("no se pudo supervisar Moon: {error:#}"));
             false
         }
     };
@@ -198,10 +198,10 @@ pub fn run(pid: u32) -> Result<()> {
             // inherit it or its animations/startup would be starved under load.
             .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | NORMAL_PRIORITY_CLASS.0)
             .spawn()
-            .context("no se pudo reiniciar Norbanner tras recuperar el escritorio")?;
-        norbanner_shell::log::line("escritorio recuperado; se inicia una interfaz gráfica nueva");
+            .context("no se pudo reiniciar Moon tras recuperar el escritorio")?;
+        moon_shell::log::line("escritorio recuperado; se inicia una interfaz gráfica nueva");
     }
-    norbanner_shell::log::flush();
+    moon_shell::log::flush();
     Ok(())
 }
 
@@ -217,14 +217,14 @@ fn watch(pid: u32, process: HANDLE, recovery: HANDLE) -> Result<bool> {
             return Ok(unsafe { WaitForSingleObject(recovery, 0) } == WAIT_OBJECT_0);
         }
         if wait.0 == WAIT_OBJECT_0.0 + 1 {
-            norbanner_shell::log::line("recuperación solicitada; se cierra la instancia anterior");
+            moon_shell::log::line("recuperación solicitada; se cierra la instancia anterior");
             return stop_dock(pid, process, CLOSE_TIMEOUT_MS);
         }
         if wait != WAIT_TIMEOUT {
             anyhow::bail!("el guardián no pudo esperar al dock: {wait:?}");
         }
         if health.observe(ui_responds(pid)) {
-            norbanner_shell::log::line(
+            moon_shell::log::line(
                 "la interfaz dejó de responder; se restaura la barra de Windows",
             );
             // Keep monitoring this process. An unrelated hung app must not
@@ -248,8 +248,8 @@ fn stop_dock(pid: u32, process: HANDLE, timeout: u32) -> Result<bool> {
         match WaitForSingleObject(process, timeout) {
             WAIT_OBJECT_0 => Ok(true),
             WAIT_TIMEOUT => {
-                norbanner_shell::log::line(
-                    "cierre de recuperación agotó su plazo; se finaliza solo la instancia anterior de Norbanner",
+                moon_shell::log::line(
+                    "cierre de recuperación agotó su plazo; se finaliza solo la instancia anterior de Moon",
                 );
                 if let Err(error) = TerminateProcess(process, 1)
                     && WaitForSingleObject(process, 0) != WAIT_OBJECT_0
@@ -309,7 +309,7 @@ mod tests {
             Ok(Self(
                 Command::new(env::current_exe()?)
                     .args(["--exact", "guard::tests::recovery_child", "--nocapture"])
-                    .env("NORBANNER_RECOVERY_TEST_CHILD", mode)
+                    .env("MOON_RECOVERY_TEST_CHILD", mode)
                     .spawn()?,
             ))
         }
@@ -330,7 +330,7 @@ mod tests {
     fn recovery_child() {
         // Runs only in a dedicated child created by these tests, never the
         // user's shell or Explorer.
-        if env::var("NORBANNER_RECOVERY_TEST_CHILD").is_ok_and(|mode| mode == "blocked") {
+        if env::var("MOON_RECOVERY_TEST_CHILD").is_ok_and(|mode| mode == "blocked") {
             std::thread::sleep(Duration::from_secs(30));
         }
     }

@@ -4,9 +4,9 @@
 use std::{cell::RefCell, sync::Arc};
 
 use anyhow::{Context, Result, bail};
-use norbanner_core::sdf::Scene;
-use norbanner_shell::icons::IconImage;
-use norbanner_theme::Color;
+use moon_core::sdf::Scene;
+use moon_shell::icons::IconImage;
+use moon_theme::Color;
 use windows::{
     Win32::Graphics::{
         Direct3D::{D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST, Fxc::D3DCompile, ID3DBlob},

@@ -4,9 +4,9 @@
 //! and under the chosen one its buttons, with a password field when the
 //! network asks for one. A link to Windows' network settings at the foot.
 
-use norbanner_core::geom::Rect;
-use norbanner_shell::wifi::{Network, Outcome};
-use norbanner_theme::Color;
+use moon_core::geom::Rect;
+use moon_shell::wifi::{Network, Outcome};
+use moon_theme::Color;
 
 use crate::{
     actions::Action,

@@ -124,7 +124,7 @@ EJEMPLO_PANEL = json.dumps({"acciones": [{"herramienta": "editar_panel", "args":
 # Norbanner (2026-12-15) reemplaza la barra de Windows, Rainmeter y Windhawk. Con él instalado, la barra, el marco de
 # la pantalla, los iconos/widgets del escritorio y la ciudad del clima van con su herramienta corta.
 HERR_NORBANNER = ("norbanner", "deshacer")
-DE_NORBANNER = re.compile(r"norbanner|barra de tareas|taskbar|\bbarra\b|marco|bordes? de (la )?pantalla|"
+DE_NORBANNER = re.compile(r"norbanner|\bmoon\b|barra de tareas|taskbar|\bbarra\b|marco|bordes? de (la )?pantalla|"
                           r"iconos? (del|de los) (escritorio|programas)|\bclima\b|ciudad|\breloj\b|widgets?|"
                           r"men[uú] de (inicio|windows|apps|aplicaciones)|bot[oó]n de(l)? usuario", re.I)
 EJEMPLO_NORBANNER = json.dumps({"acciones": [{"herramienta": "norbanner", "args": {"mostrar": ["apps", "usuario"]}}],
@@ -1224,12 +1224,12 @@ NOVEDADES = re.compile(r"novedad|de nuevo|qu[eé] (agrega|trae|a[nñ]ade|cambia|
 
 # "haz que Luna clone las actualizaciones para que no dañe los parches" (2026-12-15)
 ACTUALIZAR = re.compile(r"(actualiza|instala la (nueva|[uú]ltima)|clona).{0,40}norbanner|norbanner.{0,80}"
-                        r"(actualiza|clone|clona|nueva versi)", re.I)
+                        r"(actualiza|clone|clona|nueva versi)|actualiza\w*\s+(a\s+)?moon\b", re.I)
 
 
 # "instala luna system" (2026-12-15): la misma versión compilada otra vez con los parches de hoy (panel Luna System).
-LUNA_SYSTEM = re.compile(r"luna\s*s[iy]st?em|(re)?compila (otra vez )?norbanner|(vuelve a poner|reaplica) los parches|"
-                         r"(vuelve|volver) a compilar (a )?norbanner", re.I)  # 2026-12-16
+LUNA_SYSTEM = re.compile(r"luna\s*s[iy]st?em|(re)?compila (otra vez )?(a )?(norbanner|moon\b)|(vuelve a poner|reaplica) los parches|"
+                         r"(vuelve|volver) a compilar (a )?(norbanner|moon\b)", re.I)  # 2026-12-16
 
 
 def pide_actualizar(peticion):
@@ -1376,7 +1376,7 @@ def atajo(peticion, cfg, confirmar, dominio=None):
         _ctx.update({"solo": ("actualizar_norbanner", "deshacer"), "peticion": peticion, "instalados": ["norbanner"]})
         return {"agente": NOMBRE, "respuesta": entregar(json.dumps(actualizar_plan(peticion), ensure_ascii=False), cfg,
                                                         confirmar), "aprobado": True, "intentos": 1}
-    if NOVEDADES.search(peticion) and re.search(r"norbanner|actualizaci|versi[oó]n|0\.1\.\d+", peticion, re.I):
+    if NOVEDADES.search(peticion) and re.search(r"norbanner|\bmoon\b|actualizaci|versi[oó]n|0\.1\.\d+", peticion, re.I):
         print("  [diseñador] novedades de Norbanner desde su GitHub (sin IA)")
         try:
             texto = norbanner.novedades()

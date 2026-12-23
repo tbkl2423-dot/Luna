@@ -167,3 +167,38 @@ def test_mide_lo_que_se_perdio():
     r = ma.medir(_b({"m.rs": BASE}), _b({"m.rs": NUEVO}), _b({"m.rs": MOON}), _b({"m.rs": MOON.replace("    luna();\n", "")}))
     assert r["luna"] == 2 and r["luna_faltan"] == ["m.rs: luna();"]
     assert r["autor"] == 2 and len(r["autor_faltan"]) == 2
+
+
+def test_lo_del_autor_llega_con_los_nombres_de_moon():
+    """2026-12-22, usuario: "quita norbanner y ponle moon en el codigo". Lo que ya está en las PC no cambia de nombre."""
+    from luna import moon_nombre as mn
+    r, b = mn.archivo("crates/norbanner-shell/src/a.rs", "use norbanner_config::Config; // Norbanner\n".encode())
+    assert (r, b.decode()) == ("crates/moon-shell/src/a.rs", "use moon_config::Config; // Moon\n")
+    for igual in ('dir.join("Norbanner")', "norbanner-settings.exe", 'w!("NorbannerShellControl")', "Basado en Norbanner (licencia MIT)"):
+        assert mn.texto(igual) == igual
+    assert mn.archivo("LICENSE", b"Norbanner contributors") == ("LICENSE", b"Norbanner contributors")
+
+
+def test_los_disenos_del_autor_entran_y_sus_fondos_no():
+    """2026-12-22, usuario: "solo deja los diseños que agrega norbanner"."""
+    nuevo = _b({"apps/shell/src/modules/reloj_nuevo.rs": "diseño", "apps/settings/wallpapers/desktop-07.jpg": "x",
+                "assets/screenshots/a.png": "x", ".github/b.yml": "x"})
+    archivos, _, cuenta = ma.mezclar({}, nuevo, {})
+    assert list(archivos) == ["apps/shell/src/modules/reloj_nuevo.rs"] and cuenta["nuevos"] == 1
+
+
+def test_moon_sin_start_ni_game_over_ni_fondos():
+    """2026-12-22: Moon ya no saca pantallas al prender y apagar, ni trae los fondos del autor."""
+    from luna.herramientas import norbanner_update as nu
+    vistos = [r for r in (nu.carpeta("0.1.94"), nu.rutas.MOON) if (r / "apps").is_dir()]
+    if not vistos:
+        pytest.skip("sin el código de Moon")
+    for raiz in vistos:
+        codigo = "\n".join(f.read_text(encoding="utf-8") for f in (raiz / "apps/shell/src").rglob("*.rs"))
+        assert "GAME OVER" not in codigo and "star_play" not in codigo.lower() and "norbanner_" not in codigo
+        assert not (raiz / "apps/settings/wallpapers").exists() and not (raiz / "assets/screenshots").exists()
+        config = (raiz / "crates/moon-config/src/lib.rs").read_text(encoding="utf-8")
+        assert "startup_animation" not in config and "fn windows_over_bar" in config
+        for diseno in ('"clock"', '"music"', '"visualizer"', '"notes"', '"lyrics"'):  # los diseños se quedan
+            assert diseno in config
+        assert "Norbanner contributors" in (raiz / "LICENSE").read_text(encoding="utf-8")  # la licencia lo exige

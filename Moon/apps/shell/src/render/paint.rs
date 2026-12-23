@@ -6,9 +6,9 @@ use std::{
     collections::{HashMap, VecDeque},
 };
 
-use norbanner_core::geom::Rect;
-use norbanner_shell::icons::IconImage;
-use norbanner_theme::Color;
+use moon_core::geom::Rect;
+use moon_shell::icons::IconImage;
+use moon_theme::Color;
 use windows::{
     Win32::Graphics::{
         Direct2D::{
@@ -59,7 +59,7 @@ pub struct TextStyle {
     pub size: f32,
     pub weight: f32,
     pub mono: bool,
-    /// A font from `norbanner_config::WIDGET_FONTS` (its index + 1); 0 is
+    /// A font from `moon_config::WIDGET_FONTS` (its index + 1); 0 is
     /// the theme's.
     pub face: u16,
     pub align: Align,
@@ -125,7 +125,7 @@ pub fn faces() -> Vec<String> {
     use std::time::{Duration, Instant};
     static LIST: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
     let Ok(mut list) = LIST.lock() else {
-        return norbanner_config::WIDGET_FONTS
+        return moon_config::WIDGET_FONTS
             .iter()
             .map(|f| (*f).to_string())
             .collect();
@@ -135,11 +135,11 @@ pub fn faces() -> Vec<String> {
     {
         return names.clone();
     }
-    let mut names: Vec<String> = norbanner_config::WIDGET_FONTS
+    let mut names: Vec<String> = moon_config::WIDGET_FONTS
         .iter()
         .map(|f| (*f).to_string())
         .collect();
-    for name in norbanner_shell::user_fonts::installed() {
+    for name in moon_shell::user_fonts::installed() {
         if !names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
             names.push(name);
         }

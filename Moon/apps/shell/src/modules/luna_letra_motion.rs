@@ -1,6 +1,6 @@
 //! Edits de motion graphics YA RENDERIZADOS para las favoritas de Apple Music (2026-12-18).
 //!
-//! Usuario: "sin Norbanner, lo tienes que crear tú por tu cuenta, luego lo pones forzado en Norbanner... pon el edit
+//! Usuario: "sin Moon, lo tienes que crear tú por tu cuenta, luego lo pones forzado en Moon... pon el edit
 //! ya preestablecido para que Luna solo ponga la canción de fondo y el edit esté como fondo, así le exigimos menos a
 //! Luna" y "si se puede que el disco interactúe con los edits".
 //!
@@ -9,7 +9,7 @@
 //! (lo pone el fondo animado sincronizado con Apple Music) y se leen sus golpes para que el disco reaccione: tiembla y
 //! se le enciende un aro del color del edit cuando entra cada palabra. Las que no son favoritas siguen igual.
 use super::datos;
-use norbanner_theme::Color;
+use moon_theme::Color;
 use std::sync::Mutex;
 
 pub(super) const MARCA: &str = "ediciones_video_favoritas_v1";

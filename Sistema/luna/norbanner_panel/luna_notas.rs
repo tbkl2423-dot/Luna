@@ -1,7 +1,7 @@
 //! Parche Luna (2026-12-17): las NOTAS musicales de lo que suena, para el escritorio Música.
 //!
 //! Usuario: "quiero que cada color sea una nota musical en este escritorio, tanto las ondas como las luces LED".
-//! El análisis de Norbanner (spectrum.rs) mira 1024 muestras: a 48 kHz cada casilla mide ~47 Hz, más que la
+//! El análisis de Moon (spectrum.rs) mira 1024 muestras: a 48 kHz cada casilla mide ~47 Hz, más que la
 //! distancia entre dos notas graves. Aquí se miran 4096 (~12 Hz por casilla) y cada casilla de 65 Hz a 4.2 kHz suma
 //! su energía a su nota (do, do#, re... si; sin importar la octava) = el "croma". Lo ve el visualizador líquido
 //! (Frame::chroma) y se comparte en %LOCALAPPDATA%\Norbanner\luna_notas.txt para las luces LED de Luna (luces.py),
@@ -46,8 +46,8 @@ pub struct Notas {
     ultimo_inicio: Option<Instant>,
 }
 
-/// Parche Luna (2026-12-19). Usuario: "dale sensores a norbanner para que escuche la letra de la canción y la que le
-/// sigue para disminuir el desfase... al pasar el tiempo norbanner aprenderá a poner las letras justo donde van".
+/// Parche Luna (2026-12-19). Usuario: "dale sensores a moon para que escuche la letra de la canción y la que le
+/// sigue para disminuir el desfase... al pasar el tiempo moon aprenderá a poner las letras justo donde van".
 /// Cada vez que algo ENTRA en la banda de la voz (250–3500 Hz: subida brusca del "flujo espectral" sobre su promedio)
 /// se anota el instante (ms unix, ya corrido media ventana hacia atrás) y su fuerza. Luna (luna/letra_oido.py)
 /// compara esos inicios con los renglones de la letra y aprende la corrección de cada renglón y de cada canción;

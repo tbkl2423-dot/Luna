@@ -62,6 +62,7 @@ def _plan_ahorro(cfg):
 
 
 def aplicar(cfg, log=print, *, suspender_s):
+    """suspender_s=None: Limpio ahorra igual, pero la suspensión se queda como la tenía Windows."""
     from . import panel_luna, ventiladores
     from .herramientas import optimizacion
 
@@ -89,8 +90,9 @@ def aplicar(cfg, log=print, *, suspender_s):
 
     plan = estado["plan_ajustes"]
     brillo = tuple(min(BRILLO, valor) for valor in estado["ajustes"]["VIDEONORMALLEVEL"])
+    suspender = tuple(estado["ajustes"]["STANDBYIDLE"]) if suspender_s is None else (suspender_s, suspender_s)
     errores, cambios = [], []
-    for ajuste, valores in (("VIDEONORMALLEVEL", brillo), ("VIDEOIDLE", (0, 0)), ("STANDBYIDLE", (suspender_s, suspender_s))):
+    for ajuste, valores in (("VIDEONORMALLEVEL", brillo), ("VIDEOIDLE", (0, 0)), ("STANDBYIDLE", suspender)):
         try:
             cambios.append(poner_ajuste(plan, ajuste, valores))
         except (OSError, subprocess.TimeoutExpired) as e:
@@ -118,6 +120,8 @@ def aplicar(cfg, log=print, *, suspender_s):
         estado["pendiente"] = errores
         _guardar(estado)
         texto = ("Limpio, cambios pendientes: " + " ".join(errores) if errores else
+                 "Limpio: Economizador activo; la suspensión se queda como la tiene Windows (semana de uso)."
+                 if suspender_s is None else
                  f"Limpio: Economizador activo y suspensión de Windows tras {suspender_s} s de inactividad.")
         log(texto)
         return texto

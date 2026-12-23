@@ -1,4 +1,4 @@
-//! Norbanner: a Caelestia-style desktop shell for Windows.
+//! Moon: a Caelestia-style desktop shell for Windows.
 //!
 //! A frame around every screen, a vertical bar on the left and drawers that
 //! grow out of the frame's edges (dashboard at the top, launcher at the
@@ -6,15 +6,15 @@
 //! You from the wallpaper.
 //!
 //! Usage:
-//! - `norbanner`                      starts the shell
-//! - `norbanner shell <command>`      sends a command to the running shell,
-//!   e.g. `norbanner shell drawers toggle launcher`
-//!   or `norbanner shell desktop edit on`
-//! - `norbanner --quit`               closes the running shell
-//! - `norbanner --restore`            restores the Windows taskbar and work area
-//! - `norbanner --recover`            replaces a stuck shell with a fresh one
-//! - `norbanner --autostart on|off`   starts the shell with Windows, or not
-//! - `norbanner --guard <pid>`        internal watchdog process
+//! - `moon`                      starts the shell
+//! - `moon shell <command>`      sends a command to the running shell,
+//!   e.g. `moon shell drawers toggle launcher`
+//!   or `moon shell desktop edit on`
+//! - `moon --quit`               closes the running shell
+//! - `moon --restore`            restores the Windows taskbar and work area
+//! - `moon --recover`            replaces a stuck shell with a fresh one
+//! - `moon --autostart on|off`   starts the shell with Windows, or not
+//! - `moon --guard <pid>`        internal watchdog process
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -54,7 +54,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use norbanner_shell::{autostart, shell_link, taskbar, workarea};
+use moon_shell::{autostart, shell_link, taskbar, workarea};
 use windows::{
     Win32::{
         Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
@@ -129,7 +129,7 @@ fn main() -> Result<()> {
             return match args.get(1).map(String::as_str) {
                 Some("on") => Ok(autostart::set(Some(&exe.display().to_string()))?),
                 Some("off") => Ok(autostart::set(None)?),
-                _ => bail!("usage: norbanner --autostart on|off"),
+                _ => bail!("usage: moon --autostart on|off"),
             };
         }
         Some("shell") => {
@@ -137,7 +137,7 @@ fn main() -> Result<()> {
             return match shell_link::send(&command) {
                 Some(1) => Ok(()),
                 Some(_) => bail!("the shell does not know `{command}`"),
-                None => bail!("Norbanner is not running"),
+                None => bail!("Moon is not running"),
             };
         }
         _ => {}
@@ -162,9 +162,9 @@ fn run() -> Result<()> {
         return Ok(());
     }
     let _guard = guard::spawn()
-        .map_err(|error| norbanner_shell::log::line(&format!("no watchdog: {error:#}")))
+        .map_err(|error| moon_shell::log::line(&format!("no watchdog: {error:#}")))
         .ok();
-    norbanner_shell::log::line("shell starting");
+    moon_shell::log::line("shell starting");
     let mut message = MSG::default();
     // Ensure the UI thread has a message queue before a console control event
     // can post WM_QUIT to it.
@@ -214,6 +214,6 @@ fn run() -> Result<()> {
     }
     SHELL_THREAD_ID.store(0, Ordering::Relaxed);
     drop(app);
-    norbanner_shell::log::flush();
+    moon_shell::log::flush();
     Ok(())
 }

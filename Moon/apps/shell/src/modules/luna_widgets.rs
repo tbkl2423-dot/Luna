@@ -1,4 +1,4 @@
-//! Parche Luna (2026-12-16): los widgets de Luna en el escritorio de Norbanner.
+//! Parche Luna (2026-12-16): los widgets de Luna en el escritorio de Moon.
 //!
 //! Usuario: "agrega al escritorio gráficas de los hábitos y para agregar hábitos, gráficas del sistema GPU, CPU,
 //! RAM, los discos, ventiladores, etc., un chat donde se juntan los agentes incluyendo Luna, y un menú de las
@@ -15,9 +15,9 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use norbanner_config::Widget;
-use norbanner_core::geom::Rect;
-use norbanner_theme::Color;
+use moon_config::Widget;
+use moon_core::geom::Rect;
+use moon_theme::Color;
 use serde_json::Value;
 
 #[path = "luna_letra_estilos.rs"]
@@ -241,7 +241,7 @@ pub fn posicion_de_letra(track: &crate::media::Track, ahora: Instant, ajuste_ms:
     })
 }
 
-/// Lo que Norbanner aprendió ESCUCHANDO la voz (2026-12-19, luna/letra_oido.py + luna_notas::oir_voz): para cada
+/// Lo que Moon aprendió ESCUCHANDO la voz (2026-12-19, luna/letra_oido.py + luna_notas::oir_voz): para cada
 /// renglón (inicio en ms según la letra) cuánto después (+) o antes (−) entra de verdad la voz.
 #[derive(serde::Deserialize, Default, Clone, Debug, PartialEq)]
 pub struct Aprendida {
@@ -305,9 +305,9 @@ pub fn corregir_ms(p: i64, a: &Aprendida) -> i64 {
     p - (rn - sn)
 }
 
-/// Los renglones que usa Norbanner para la canción que suena, para que Luna aprenda con los MISMOS tiempos
+/// Los renglones que usa Moon para la canción que suena, para que Luna aprenda con los MISMOS tiempos
 /// (luna_letra_actual.json; se escribe una vez por canción).
-pub fn exportar_letra(track: &crate::media::Track, lines: &[norbanner_core::lyrics::Line]) {
+pub fn exportar_letra(track: &crate::media::Track, lines: &[moon_core::lyrics::Line]) {
     static ULTIMA: Mutex<Option<(String, usize)>> = Mutex::new(None);
     let clave = clave_cancion(&track.title, &track.artist);
     let Ok(mut ultima) = ULTIMA.lock() else { return };
@@ -356,7 +356,7 @@ pub fn hacer(a: Accion) {
             olvidar();
         }
         Accion::Abrir(id) => {
-            let _ = norbanner_shell::launcher::open(&id);
+            let _ = moon_shell::launcher::open(&id);
         }
         Accion::Pestana(w, tab) => {
             if let Ok(mut e) = ui_estado().lock() {
@@ -453,7 +453,7 @@ pub fn vivo(kind: &str) -> bool {
 
 // ---------------------------------------------------------------- animaciones
 // 2026-12-16, usuario: "agrégale animaciones a los widgets". Cortas y solo mientras algo se mueve (el escritorio de
-// Norbanner pide cuadros mientras `animando()`): al aparecer, las barras crecen en cascada y las filas se deslizan;
+// Moon pide cuadros mientras `animando()`): al aparecer, las barras crecen en cascada y las filas se deslizan;
 // cuando un valor cambia (un hábito, el volumen, un disco) llega a su lugar suavemente en vez de saltar.
 
 const ENTRADA_MS: f32 = 900.0;
@@ -553,7 +553,7 @@ pub fn draw(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect, index: usize, vie
 // 2026-12-16, usuario: "la barra de tareas en medio del escritorio y el reloj y el clima arriba, abajo el calendario
 // y los ajustes de brillo, sonido y la pestaña de los iconos del sistema" (columna central de Home).
 
-/// El `remove` de Material Symbols (Norbanner no lo trae en icons.rs).
+/// El `remove` de Material Symbols (Moon no lo trae en icons.rs).
 const MENOS: char = '\u{e15b}';
 
 /// ¿Este widget lleva el vidrio del panel superior? Los de Luna y el calendario (2026-12-16, usuario: "el
@@ -566,7 +566,7 @@ pub fn con_vidrio(kind: &str) -> bool {
 /// 2026-12-17, usuario: "el reloj en todos los escritorios debe ser así" [foto de la pantalla de bloqueo del iPhone:
 /// la fecha chica arriba ("Thu 30 Apr") y la hora ENORME de vidrio, que deja ver el fondo]. La fecha en español con
 /// los grados; la hora con un relleno de vidrio (blanco translúcido que se desvanece hacia abajo), un filo claro y una
-/// sombra suave para que se lea sobre cualquier fondo. Clic en la fecha = el clima de Norbanner.
+/// sombra suave para que se lea sobre cualquier fondo. Clic en la fecha = el clima de Moon.
 fn reloj(ui: &mut Ui, widget: &Widget, r: Rect) {
     let t = *ui.t;
     let pal = *ui.pal;
@@ -592,7 +592,7 @@ fn reloj(ui: &mut Ui, widget: &Widget, r: Rect) {
     } else {
         crate::modules::clocks::date(ui, widget, "ddd d MMM").unwrap_or_default()
     };
-    let blanco = norbanner_config::parse_hex(widget.option("texto")).map_or(Color::rgba(1.0, 1.0, 1.0, 1.0), Color::from_u32);
+    let blanco = moon_config::parse_hex(widget.option("texto")).map_or(Color::rgba(1.0, 1.0, 1.0, 1.0), Color::from_u32);
     let letra = if widget.font.is_empty() { "Segoe UI Variable Display" } else { widget.font.as_str() };
     let alto_fecha = (r.h * 0.13).max(t.font.normal);
     let caja_fecha = Rect::new(r.x, r.y, r.w, if fecha.is_empty() { 0.0 } else { alto_fecha * 1.35 });
@@ -628,7 +628,7 @@ fn boton(ui: &mut Ui, r: Rect, icono: char, accion: Action) {
     ui.p.rect(r, r.h / 2.0, fondo);
     let (cx, cy) = r.center();
     if icono == MENOS {
-        // La fuente de iconos de Norbanner no trae "remove": salía un cuadrito. Se dibuja la raya.
+        // La fuente de iconos de Moon no trae "remove": salía un cuadrito. Se dibuja la raya.
         let l = r.h * 0.38;
         ui.p.rect(Rect::new(cx - l / 2.0, cy - 1.0, l, 2.0), 1.0, pal.on_surface);
     } else {
@@ -757,7 +757,7 @@ fn control(ui: &mut Ui, widget: &Widget, r: Rect) {
 // de mármol líquido). Después: "la idea es que el efecto líquido sea en TODA la pantalla y que tenga los colores del
 // fondo de pantalla pero en desvanecido", con dos videos de referencia de luces ambientales ("Abstract Fire Motion",
 // "Red Glow mood lights": manchas de luz grandes y borrosas que se mueven lento). Aquí: 7 manchas de luz (degradados
-// radiales que se apagan hacia la orilla) con los colores de la paleta, que Norbanner saca del fondo de pantalla;
+// radiales que se apagan hacia la orilla) con los colores de la paleta, que Moon saca del fondo de pantalla;
 // flotan solas y despacio (también en silencio); con música cada una crece y brilla con su banda del espectro y el
 // golpe las hincha. Translúcidas: el video del fondo se sigue viendo debajo. Estilo del widget visualizer: "liquido".
 
@@ -766,7 +766,7 @@ fn control(ui: &mut Ui, widget: &Widget, r: Rect) {
 // este estilo [imagen de mármol líquido morado: bandas claras y oscuras que se tuercen, con brillos finos en las
 // orillas] y con colores del fondo de pantalla". Aquí: un campo de mármol (el espacio torcido tres veces sobre sí
 // mismo, "domain warping", con senos en vez de ruido) se calcula en una imagen chica (160×90) y Direct2D la estira a
-// toda la pantalla con interpolación cúbica: las bandas quedan lisas. Colores = la paleta que Norbanner saca del
+// toda la pantalla con interpolación cúbica: las bandas quedan lisas. Colores = la paleta que Moon saca del
 // fondo (oscuro → color principal → claro → brillo casi blanco). La música lo mueve: el volumen acelera el flujo y lo
 // tuerce más; cada golpe lo empuja y suelta una onda clara que se abre. Lo oscuro deja ver un poco el video.
 
@@ -793,7 +793,7 @@ const VIDA_ONDA: f32 = 1.8; // segundos
 const MARMOL_W: usize = 960;
 const MARMOL_H: usize = 540;
 const HILOS_MARMOL: usize = 8;
-/// La imagen del mármol en el caché de Norbanner (se olvida y se sube otra cada vez que cambia).
+/// La imagen del mármol en el caché de Moon (se olvida y se sube otra cada vez que cambia).
 const CLAVE_MARMOL: u64 = 0x4C55_4E41_4D41_524D;
 /// Cada cuánto calcula el hilo una imagen nueva (25 por segundo: el flujo es lento, más no se nota).
 const CADA_MARMOL: Duration = Duration::from_millis(40);
@@ -815,7 +815,7 @@ struct Marmol {
     /// Los 2 tonos de las notas, suavizados.
     tonos: Option<(Color, Color)>,
     /// La última imagen del hilo: (número, imagen).
-    hecha: Option<(u64, std::sync::Arc<norbanner_shell::icons::IconImage>)>,
+    hecha: Option<(u64, std::sync::Arc<moon_shell::icons::IconImage>)>,
     subida: u64,
 }
 
@@ -897,8 +897,8 @@ fn color_nota(fondo: &[Color; 4], n: usize) -> Color {
     de_hsl(h, s.clamp(0.35, 0.85), [0.34, 0.5, 0.66][(n / 4) % 3])
 }
 
-/// Los 4 colores del fondo (la paleta que Norbanner sacó una vez del cuadro del video).
-fn colores_fondo(pal: &norbanner_theme::Palette) -> [Color; 4] {
+/// Los 4 colores del fondo (la paleta que Moon sacó una vez del cuadro del video).
+fn colores_fondo(pal: &moon_theme::Palette) -> [Color; 4] {
     [pal.primary, pal.secondary, pal.tertiary, pal.primary_container]
 }
 
@@ -944,7 +944,7 @@ fn saturar(c: Color, k: f32) -> Color {
     Color::rgba(s(c.r), s(c.g), s(c.b), c.a)
 }
 
-fn pintar_marmol(paleta: &[Color; 4], fase: f32, torcer: f32, golpe: f32) -> norbanner_shell::icons::IconImage {
+fn pintar_marmol(paleta: &[Color; 4], fase: f32, torcer: f32, golpe: f32) -> moon_shell::icons::IconImage {
     let mut bgra = vec![0u8; MARMOL_W * MARMOL_H * 4];
     let aspecto = MARMOL_W as f32 / MARMOL_H as f32;
     let sombra_c = paleta[0].mix(paleta[1], 0.15); // las orillas oscuras: el tono oscuro, nunca negro
@@ -954,7 +954,7 @@ fn pintar_marmol(paleta: &[Color; 4], fase: f32, torcer: f32, golpe: f32) -> nor
             s.spawn(move || pintar_filas(trozo, parte * filas, paleta, sombra_c, aspecto, fase, torcer, golpe));
         }
     });
-    norbanner_shell::icons::IconImage { width: MARMOL_W as u32, height: MARMOL_H as u32, bgra }
+    moon_shell::icons::IconImage { width: MARMOL_W as u32, height: MARMOL_H as u32, bgra }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1075,7 +1075,7 @@ fn liquido_marmol(ui: &mut Ui, widget: &Widget, r: Rect) {
     let blanco = Color::rgba(1.0, 1.0, 1.0, 1.0);
     // "los colores de las ondas cambian dependiendo de las notas musicales de la canción, pero sin llegar a blanco o
     // negro absoluto: deben ser degradados de los colores del wallpaper" (2026-12-17). Los 4 colores del fondo (la
-    // paleta que Norbanner sacó UNA vez del cuadro del video) dan 12 tonos, uno por nota (como los LED); el mármol va
+    // paleta que Moon sacó UNA vez del cuadro del video) dan 12 tonos, uno por nota (como los LED); el mármol va
     // del tono de la nota que más suena al de la segunda, y sus oscuros y claros son esos tonos más oscuros o claros,
     // nunca negro ni blanco.
     // 2026-12-17 ("los colores de cada nota deben ser diferentes, solo las LED deben tener difuminado"): cada nota su
@@ -1836,7 +1836,7 @@ pub fn clavado(widget: &Widget) -> bool {
         || (widget.kind == "luna_control" && matches!(widget.style.as_str(), "luna_lateral" | "luna_cajon"))
 }
 
-/// Barra que se está arrastrando en el escritorio: (escritorio, barra). El escritorio de Norbanner no tenía barras
+/// Barra que se está arrastrando en el escritorio: (escritorio, barra). El escritorio de Moon no tenía barras
 /// que se arrastren (solo sus paneles); el parche de desk.rs las maneja con esto y `App::slide`.
 pub fn deslizando() -> &'static Mutex<Option<(usize, crate::screen::Drag)>> {
     static D: OnceLock<Mutex<Option<(usize, crate::screen::Drag)>>> = OnceLock::new();
@@ -1868,7 +1868,7 @@ fn barra_arrastrable(ui: &mut Ui, barra: Rect, valor: f32, slider: crate::ui::Sl
 
 /// Debajo del reproductor (2026-12-17: "no me deja interactuar con la línea del tiempo y el de volumen"): la línea
 /// de tiempo que se arrastra para adelantar o regresar, con los tiempos, y debajo el volumen que se arrastra (el
-/// icono = silencio, la rueda del mouse también lo mueve). La línea de tiempo de Norbanner se oculta (parts).
+/// icono = silencio, la rueda del mouse también lo mueve). La línea de tiempo de Moon se oculta (parts).
 pub fn volumen(ui: &mut Ui, r: Rect) {
     let t = *ui.t;
     let pal = *ui.pal;
@@ -1977,7 +1977,7 @@ fn rejilla_bandeja(ui: &mut Ui, col: Rect) {
     }
 }
 
-fn controles_en_cajon(config: &norbanner_config::Config) -> bool {
+fn controles_en_cajon(config: &moon_config::Config) -> bool {
     config.desktop.widgets.iter().any(|w| w.kind == "luna_control" && w.style == "luna_cajon")
 }
 
@@ -2099,8 +2099,8 @@ fn leer_fila(archivo: &str, cache: &Mutex<FilaLeida>) -> Vec<Cancion> {
 }
 
 /// La portada de una canción de la lista (el jpg que bajó Luna), leída una vez.
-fn portada_de(ruta: &str) -> Option<Arc<norbanner_shell::icons::IconImage>> {
-    static P: OnceLock<Mutex<HashMap<String, Option<Arc<norbanner_shell::icons::IconImage>>>>> = OnceLock::new();
+fn portada_de(ruta: &str) -> Option<Arc<moon_shell::icons::IconImage>> {
+    static P: OnceLock<Mutex<HashMap<String, Option<Arc<moon_shell::icons::IconImage>>>>> = OnceLock::new();
     if ruta.is_empty() {
         return None;
     }
@@ -2108,7 +2108,7 @@ fn portada_de(ruta: &str) -> Option<Arc<norbanner_shell::icons::IconImage>> {
     p.entry(ruta.to_string())
         .or_insert_with(|| {
             let bytes = std::fs::read(ruta).ok()?;
-            norbanner_shell::imagery::decode(&bytes, 160, 4_000_000).map(Arc::new)
+            moon_shell::imagery::decode(&bytes, 160, 4_000_000).map(Arc::new)
         })
         .clone()
 }
@@ -2334,7 +2334,7 @@ struct HistorialEntry {
     #[serde(default)]
     portada: String,
     #[serde(skip)]
-    artwork: Option<Arc<norbanner_shell::icons::IconImage>>,
+    artwork: Option<Arc<moon_shell::icons::IconImage>>,
 }
 
 fn historial_musica() -> &'static Mutex<Vec<HistorialEntry>> {
@@ -2411,7 +2411,7 @@ static VIDEO_FALLIDO: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// El video de la canción es un edit de Luna (luna_letra_motion.rs), no un video musical.
 static VIDEO_ES_EDIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Suena una favorita y su edit ya está de fondo: Norbanner no oscurece el fondo ni dibuja mármol ni letra encima.
+/// Suena una favorita y su edit ya está de fondo: Moon no oscurece el fondo ni dibuja mármol ni letra encima.
 fn edit_sonando() -> bool {
     VIDEO_MUSICA.load(std::sync::atomic::Ordering::Relaxed)
         && VIDEO_ES_EDIT.load(std::sync::atomic::Ordering::Relaxed)
@@ -2494,7 +2494,7 @@ fn registrar_historial(pista: &crate::media::Track) {
     }
 }
 
-type PortadaVinilo = Option<Arc<norbanner_shell::icons::IconImage>>;
+type PortadaVinilo = Option<Arc<moon_shell::icons::IconImage>>;
 type PistaVinilo = (String, String, PortadaVinilo);
 
 fn ultimas_de_app(historial: &[HistorialEntry], pista: &crate::media::Track) -> Vec<PistaVinilo> {
@@ -2604,7 +2604,7 @@ mod pruebas_historial_vinilo {
                 bgra[k..k + 4].copy_from_slice(if x < 12 { &[0, 0, 255, 255] } else { &[255, 0, 0, 255] });
             }
         }
-        let img = norbanner_shell::icons::IconImage { width: 24, height: 24, bgra };
+        let img = moon_shell::icons::IconImage { width: 24, height: 24, bgra };
         let (colores, chica) = reducir_portada(&img).unwrap();
         assert!(colores[0].r > 0.9 && colores[1].b > 0.9); // izquierda roja, derecha azul
         assert_eq!((chica.width, chica.height), (12, 12));
@@ -2666,7 +2666,7 @@ fn modo_disco(ui: &Ui) -> bool {
     ui.config.desktop.widgets.iter().any(|w| w.kind == "music" && w.style == "luna_disco")
 }
 
-type Album = Option<([Color; 4], Arc<norbanner_shell::icons::IconImage>)>;
+type Album = Option<([Color; 4], Arc<moon_shell::icons::IconImage>)>;
 
 /// Los colores del álbum que suena (uno por cuadrante de la portada) y la portada en 12×12, que estirada con suavizado
 /// es un degradado de sus colores para el fondo. Los guarda en luna_paleta_album.txt para los LED.
@@ -2698,7 +2698,7 @@ fn album(ui: &Ui) -> Album {
     valor
 }
 
-fn reducir_portada(art: &norbanner_shell::icons::IconImage) -> Album {
+fn reducir_portada(art: &moon_shell::icons::IconImage) -> Album {
     const N: usize = 12;
     let (w, h) = (art.width as usize, art.height as usize);
     if w < N || h < N || art.bgra.len() < w * h * 4 {
@@ -2737,7 +2737,7 @@ fn reducir_portada(art: &norbanner_shell::icons::IconImage) -> Album {
         let n = q[3].max(1.0) * 255.0;
         Color::rgba(q[0] / n, q[1] / n, q[2] / n, 1.0)
     });
-    Some((colores, Arc::new(norbanner_shell::icons::IconImage { width: N as u32, height: N as u32, bgra })))
+    Some((colores, Arc::new(moon_shell::icons::IconImage { width: N as u32, height: N as u32, bgra })))
 }
 
 /// Los 4 colores de las notas ahora: los del álbum mientras hay música, si no los del fondo de pantalla.
@@ -2968,7 +2968,7 @@ struct LineaCantada {
     edades: Vec<Option<f32>>,
 }
 
-fn pistas_letra(linea: &norbanner_core::lyrics::Line, posicion: Duration, indice: usize) -> LineaCantada {
+fn pistas_letra(linea: &moon_core::lyrics::Line, posicion: Duration, indice: usize) -> LineaCantada {
     let edad = |tiempo| posicion.checked_sub(tiempo).map(|edad| edad.as_secs_f32());
     let (palabras, edades) = if linea.words.is_empty() {
         linea.text.split_whitespace().map(|p| (p.to_string(), edad(linea.at))).unzip()
@@ -2987,7 +2987,7 @@ fn linea_cantada(ui: &Ui, track: &crate::media::Track) -> Option<LineaCantada> {
     let view = ui.state.lyrics.as_ref()?;
     exportar_letra(track, &view.lines);
     let posicion = posicion_de_letra(track, Instant::now(), view.offset_ms)?;
-    let indice = norbanner_core::lyrics::index_at(&view.lines, posicion)?;
+    let indice = moon_core::lyrics::index_at(&view.lines, posicion)?;
     Some(pistas_letra(&view.lines[indice], posicion, indice))
 }
 
@@ -3029,7 +3029,7 @@ mod pruebas_oido_letra {
 #[cfg(test)]
 mod pruebas_instante_letra {
     use super::*;
-    use norbanner_core::lyrics::{Line, Word};
+    use moon_core::lyrics::{Line, Word};
 
     #[test]
     fn palabras_en_su_marca_sin_animacion_de_entrada() {
@@ -3590,17 +3590,17 @@ fn ruta_en_catalogo(titulo: &str, artista: &str) -> String {
 }
 
 /// El vinilo: negro con surcos y brillos que giran, la portada redonda de etiqueta y el hoyo del centro.
-/// 2026-12-19 (prueba con video): Apple Music avisa el título nuevo ANTES de cambiar su imagen, y Norbanner se quedaba
+/// 2026-12-19 (prueba con video): Apple Music avisa el título nuevo ANTES de cambiar su imagen, y Moon se quedaba
 /// con la portada de la canción anterior toda la canción (ZZ Top en el disco mientras sonaba Banda MS). Primero va
 /// la portada del catálogo de Luna (es por título y artista: no se puede equivocar de canción); la de Windows solo
 /// si el catálogo no la tiene.
-fn portada_actual(track: &crate::media::Track) -> Option<Arc<norbanner_shell::icons::IconImage>> {
+fn portada_actual(track: &crate::media::Track) -> Option<Arc<moon_shell::icons::IconImage>> {
     portada_catalogo(track).or_else(|| portada_windows_fresca(track))
 }
 
 /// La de Windows, salvo que sea la MISMA imagen que tenía la canción anterior (Apple Music no la cambió todavía):
 /// entonces nada (el disco sin etiqueta) hasta que Luna baje la del catálogo.
-fn portada_windows_fresca(track: &crate::media::Track) -> Option<Arc<norbanner_shell::icons::IconImage>> {
+fn portada_windows_fresca(track: &crate::media::Track) -> Option<Arc<moon_shell::icons::IconImage>> {
     // (clave de la canción, huella de su imagen) de la actual y de la anterior
     static VISTAS: Mutex<(Option<(String, u64)>, Option<(String, u64)>)> = Mutex::new((None, None));
     let imagen = track.artwork.clone()?;
@@ -3623,7 +3623,7 @@ fn portada_windows_fresca(track: &crate::media::Track) -> Option<Arc<norbanner_s
     (!vieja).then_some(imagen)
 }
 
-fn portada_catalogo(track: &crate::media::Track) -> Option<Arc<norbanner_shell::icons::IconImage>> {
+fn portada_catalogo(track: &crate::media::Track) -> Option<Arc<moon_shell::icons::IconImage>> {
     static CACHE: Mutex<Option<(String, Instant, String)>> = Mutex::new(None);
     let mut cache_lock = CACHE.lock().ok()?;
 
@@ -3950,7 +3950,7 @@ pub fn letra_genero(ui: &mut Ui, widget: &Widget, r: Rect) {
     // Mismo reloj que los demás estilos (con lo aprendido de la voz).
     exportar_letra(&track, &view.lines);
     let Some(posicion) = posicion_de_letra(&track, Instant::now(), view.offset_ms) else { return };
-    let Some(i) = norbanner_core::lyrics::index_at(&view.lines, posicion) else { return };
+    let Some(i) = moon_core::lyrics::index_at(&view.lines, posicion) else { return };
     let linea = &view.lines[i];
     let texto = linea.text.trim();
     if texto.is_empty() {
@@ -3964,7 +3964,7 @@ pub fn letra_genero(ui: &mut Ui, widget: &Widget, r: Rect) {
     let cantadas = if linea.words.is_empty() {
         ((dentro / (largo * 0.85)) * palabras.len() as f32).ceil().clamp(1.0, palabras.len() as f32) as usize
     } else {
-        norbanner_core::lyrics::words_at(linea, posicion).clamp(1, palabras.len())
+        moon_core::lyrics::words_at(linea, posicion).clamp(1, palabras.len())
     };
     let entra = ease(dentro / 0.35); // cada renglón aparece en 0.35 s
     let c = blanco.with_alpha(0.96 * entra);

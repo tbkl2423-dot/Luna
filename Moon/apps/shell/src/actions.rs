@@ -1,7 +1,7 @@
 //! Everything the user can ask the shell to do, from a click, a key, a
 //! hotkey or an IPC command.
 
-use norbanner_shell::session;
+use moon_shell::session;
 
 use crate::media::Control;
 
@@ -36,14 +36,6 @@ pub enum Action {
     LauncherListScroll(i32),
     /// Shows categories, one category or the A–Z list in the launcher.
     LauncherView(crate::modules::launcher::View),
-    /// Opens a file (a recent document's shortcut) and closes the launcher.
-    OpenPath(std::path::PathBuf),
-    /// Windows' screen snip overlay.
-    Screenshot,
-    /// Windows' clipboard history, for the window that was in front.
-    ClipboardHistory,
-    /// Windows' emoji panel, for the window that was in front.
-    EmojiPanel,
     /// Opens a web search for this text.
     WebSearch(String),
     Session(session::Action),
@@ -57,8 +49,6 @@ pub enum Action {
     StepDesktop(i32),
     /// Parche Luna: el panel de escritorios de abajo.
     LunaEscritorio(usize),
-    LunaEscritorioNuevo,
-    LunaVistaTareas,
     /// Parche Luna: un clic en un widget de Luna del escritorio.
     LunaWidget(crate::modules::luna_widgets::Accion),
     Media(Control),
@@ -141,11 +131,6 @@ pub enum Action {
     TaskManager,
     /// Opens Settings, which installs the newer version, from its bubble.
     InstallUpdate,
-    /// PLAY on the Star Play start screen.
-    StarPlay,
-    /// Star Play's answer picked with the pointer: YES (`true`) enters
-    /// Norbanner, NO goes back to plain Windows.
-    StarChoose(bool),
     /// Puts the update bubble away until a newer version still.
     DismissUpdate,
     FocusWindow(isize),
@@ -167,7 +152,7 @@ pub enum Action {
     SetMode(bool),
     CopyText(String),
     Quit,
-    /// Back to Windows as it was: closes Norbanner, gives Windows' taskbar
+    /// Back to Windows as it was: closes Moon, gives Windows' taskbar
     /// back and restarts File Explorer (after asking).
     ReturnToWindows,
     /// Turns the neon frame around the windows on or off.

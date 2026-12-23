@@ -1,5 +1,5 @@
 // Luna System (2026-12-15): la página "Luna" del panel de Ajustes. La escribió Luna (E:\Luna\Sistema\luna\norbanner_panel)
-// y se copia al código de Norbanner cada vez que Luna lo compila con sus parches.
+// y se copia al código de Moon cada vez que Luna lo compila con sus parches.
 // Escribes lo que quieres, Luna arma su plan (validado y revisado por su verificador) y tú decides Aplicar o Cancelar.
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -114,9 +114,9 @@ export function TarjetaVentiladores() {
 
 const RAPIDOS: readonly [string, string][] = [
   ["Revisar errores", "revisa si algo del escritorio se ve mal y arreglalo"],
-  ["Novedades", "que tiene de nuevo norbanner"],
-  ["Actualizar", "actualiza norbanner"],
-  ["Deshacer", "deshaz el ultimo cambio de norbanner"],
+  ["Novedades", "que tiene de nuevo moon"],
+  ["Actualizar", "actualiza moon"],
+  ["Deshacer", "deshaz el ultimo cambio de moon"],
 ];
 
 export const ESTILO = `
