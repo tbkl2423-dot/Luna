@@ -18,7 +18,8 @@ if os.name == "nt":
 
         def _sin_ventana(self, *args, creationflags=0, **kwargs):
             if not creationflags & subprocess.CREATE_NEW_CONSOLE:
-                creationflags |= subprocess.CREATE_NO_WINDOW
+                # Con DETACHED_PROCESS Windows ignora CREATE_NO_WINDOW y los hijos del programa abren terminales (2026-12-22).
+                creationflags = creationflags & ~subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
             _popen_init(self, *args, creationflags=creationflags, **kwargs)
 
         subprocess.Popen.__init__ = _sin_ventana

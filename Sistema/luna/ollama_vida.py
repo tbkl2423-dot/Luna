@@ -41,8 +41,9 @@ def encender(cfg, esperar_s=40):
     if not exe or not _local(cfg):
         return False
     print("  [Luna] Ollama estaba descansando: lo enciendo...")
+    # 2026-12-22: nunca con DETACHED_PROCESS: Windows ignora «sin ventana» y Ollama abre ~9 terminales al cargar un modelo
     p = subprocess.Popen([str(exe), "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, creationflags=0x08000008 if os.name == "nt" else 0)
+                         stderr=subprocess.DEVNULL, creationflags=0x08000000 if os.name == "nt" else 0)
     _archivo().write_text(json.dumps({"pid": p.pid, "creado": psutil.Process(p.pid).create_time(),
                                       "fecha": f"{datetime.now():%Y-%m-%d %H:%M}"}), encoding="utf-8")
     fin = time.monotonic() + esperar_s

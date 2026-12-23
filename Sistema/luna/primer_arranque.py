@@ -260,7 +260,7 @@ def arrancar_ollama(cfg, exe=None):
     if exe is None:
         return False
     subprocess.Popen([str(exe), "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW | 0x00000008)
+                     stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)  # sin DETACHED_PROCESS: abría terminales
     for _ in range(30):
         if ollama_responde(cfg):
             return True
