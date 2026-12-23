@@ -276,7 +276,7 @@ def _accion_ollama(cfg, anomalias, esperar_s=20):
     exe = _ollama_exe(cfg)
     if not exe:
         return False, "Ollama: NO lo pude arrancar (no encontré ollama.exe; reinstala Luna o Ollama)"
-    subprocess.Popen([exe, "serve"], creationflags=sensores.SIN_VENTANA | 0x00000008,  # DETACHED_PROCESS
+    subprocess.Popen([exe, "serve"], creationflags=sensores.SIN_VENTANA,  # sin DETACHED_PROCESS: abría terminales
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(esperar_s):
         time.sleep(1)
