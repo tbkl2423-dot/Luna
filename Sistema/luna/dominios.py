@@ -38,7 +38,7 @@ PALABRAS = {
         r"\bbordes?\b", r"\bcristal\b", r"\bglass\b", r"\btransparen", r"\bacrylic\b", r"\bvidrio\b",
         r"\breloj\b", r"menu (de )?inicio", r"\brainmeter\b", r"\bwindhawk\b", r"\btranslucent", r"\breplica",
         r"\biconos?\b", r"\bdock\b", r"\bapariencia\b", r"\bse ve\b", r"\brecuadro\b",
-        r"\bnorbanner\b", r"\bbarra\b", r"menu de (apps|aplicaciones)", r"\blauncher\b", r"boton de(l)? usuario",
+        r"\bnorbanner\b", r"\bmoon\b", r"\bactualiza\w* (a )?moon\b", r"\bbarra\b", r"menu de (apps|aplicaciones)", r"\blauncher\b", r"boton de(l)? usuario",
         r"pantalla completa", r"maximiza", r"\bhueco\b",  # 2026-12-15: maximizadas que no llenan la pantalla
         r"luna\s*s[iy]st?em", r"panel de (control|ajustes)",  # 2026-12-15: el panel Luna System
         r"\bdesha(z|cer|ce|ga)\b", r"\brevierte\b", r"\breaplica",  # deshacer/reaplicar está en ambos tool sets

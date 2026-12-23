@@ -747,7 +747,9 @@ def bucle(cfg=None):
                               and not trabajando(log))
                     if limpio or ahorro_limpio.puesto():
                         _plan_visto["plan"] = None
-                        ahorro_limpio.seguir(cfg, limpio, log, suspender_s=INACTIVIDAD_S + 30)
+                        from . import semana_uso  # suspendida no se registra nada: en la semana no se adelanta (2026-12-22)
+                        ahorro_limpio.seguir(cfg, limpio, log,
+                                             suspender_s=None if semana_uso.activo(cfg) else INACTIVIDAD_S + 30)
                     elif not activo and not juego_en_curso:
                         cuidar_plan_msi(log)
                     else:

@@ -1,4 +1,4 @@
-//! Norbanner's desktop: one window per screen holding the widgets, kept
+//! Moon's desktop: one window per screen holding the widgets, kept
 //! just in front of Windows' own desktop (wallpaper and icons) and behind
 //! every application.
 //!
@@ -13,7 +13,7 @@ use std::{
 };
 
 use anyhow::Result;
-use norbanner_core::geom::Rect;
+use moon_core::geom::Rect;
 use windows::{
     Win32::{
         Foundation::{COLORREF, HWND, LPARAM, POINT, RECT},
@@ -113,7 +113,7 @@ impl DesktopLayer {
                     | WS_EX_LAYERED
                     | WS_EX_TRANSPARENT,
                 crate::screen::CLASS,
-                w!("Norbanner Desktop"),
+                w!("Moon Desktop"),
                 WS_POPUP,
                 rect.left,
                 rect.top,
@@ -236,7 +236,7 @@ impl DesktopLayer {
             if count > FIGHT_MOVES {
                 self.low_paused.set(Some(now + FIGHT_PAUSE));
                 self.low_moves.set((None, 0));
-                norbanner_shell::log::line(
+                moon_shell::log::line(
                     "desktop: another program keeps moving the desktop windows (a wallpaper program?); pausing for 10 s",
                 );
                 return;
@@ -329,18 +329,7 @@ impl DesktopLayer {
     /// Whether the desktop (this window or Windows' own) is what the
     /// pointer would hit at `point`, not an application.
     fn desktop_shows_at(&self, point: POINT) -> bool {
-        // SAFETY: Read-only window queries.
-        unsafe {
-            let window = WindowFromPoint(point);
-            if window.is_invalid() {
-                return true;
-            }
-            let root = GetAncestor(window, GA_ROOT);
-            if root == self.hwnd {
-                return true;
-            }
-            matches!(class_of(root).as_str(), "Progman" | "WorkerW")
-        }
+        desktop_or_ours_at(point, self.hwnd)
     }
 
     /// Whether application windows cover this whole screen (its work
@@ -374,7 +363,7 @@ impl DesktopLayer {
         if changed {
             // Widgets stop updating while covered: say by what, so a false
             // cover can be told from the log.
-            norbanner_shell::log::line(&if search.covered {
+            moon_shell::log::line(&if search.covered {
                 format!(
                     "desktop: covered by a `{}` window; widgets pause",
                     search.by
@@ -428,6 +417,37 @@ impl Drop for DesktopLayer {
             let _ = DestroyWindow(self.hwnd);
         }
     }
+}
+
+/// Whether `hwnd` or Windows' own desktop is what the pointer hits at `point`.
+fn desktop_or_ours_at(point: POINT, hwnd: HWND) -> bool {
+    // SAFETY: Read-only window queries.
+    unsafe {
+        let window = WindowFromPoint(point);
+        if window.is_invalid() {
+            return true;
+        }
+        let root = GetAncestor(window, GA_ROOT);
+        root == hwnd || matches!(class_of(root).as_str(), "Progman" | "WorkerW")
+    }
+}
+
+/// Moon: whether an application, not the shell or the desktop, is what the
+/// pointer hits at `point`.
+pub fn app_at(point: POINT) -> bool {
+    // SAFETY: Read-only window queries.
+    unsafe {
+        let window = WindowFromPoint(point);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(window, Some(&mut pid));
+        !window.is_invalid()
+            && pid != GetCurrentProcessId()
+            && !desktop_or_ours_at(point, window_none())
+    }
+}
+
+fn window_none() -> HWND {
+    HWND(std::ptr::null_mut())
 }
 
 struct Cover {
@@ -573,7 +593,7 @@ fn class_of(hwnd: HWND) -> String {
 
 /// The top-level window that shows Windows' desktop icons: Progman, or the
 /// WorkerW that holds them once a wallpaper program has split the desktop.
-fn desktop_host() -> Option<HWND> {
+pub(crate) fn desktop_host() -> Option<HWND> {
     // SAFETY: Read-only window searches.
     unsafe {
         let progman = FindWindowW(w!("Progman"), None).ok();

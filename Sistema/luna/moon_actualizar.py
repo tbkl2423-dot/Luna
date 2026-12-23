@@ -21,12 +21,15 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from . import codigo_moon, parchador, rutas, unir
+from . import codigo_moon, moon_nombre, parchador, rutas, unir
 
 INTENTOS, RONDAS = 4, 8
 CONTEXTO = 15
 _turno = ContextVar("moon_turno", default=nullcontext)  # el chat ya tiene el turno de Ollama; la vigía lo pide en cada pregunta
 IGNORA = {"target", "node_modules", "dist", ".git"}
+# Lo que Moon quitó del autor y no vuelve aunque lo publique con otro archivo (2026-12-22): sus fondos, capturas y páginas, y las
+# pantallas Start y Game Over. Sus DISEÑOS (widgets, relojes, temas, tarjetas) sí entran.
+NO_ENTRA = re.compile(r"(^|/)(wallpapers|screenshots|installer)/|^\.|^README|^CHANGELOG|^scripts/|/modules/overlay\.rs$")
 SISTEMA = ("Eres Luna y mantienes Moon, un escritorio para Windows (Rust, React) que partió del código de Norbanner y ya es distinto. "
            "Lees un cambio que hizo el autor y lo escribes en el código de Moon. 'desde' y 'hasta' = números de los renglones de MOON que se "
            "reemplazan (los menos posibles); 'nuevo' = cómo quedan, completos, con su sangría y sin números. Conserva TODO lo que es de Moon. "
@@ -61,10 +64,11 @@ def _texto(b):
 
 
 def del_autor(version):
-    """{ruta: bytes} del código del autor (solo se lee del zip; nunca se instala)."""
+    """{ruta: bytes} del código del autor con los nombres de Moon (solo se lee del zip; nunca se instala)."""
     from .herramientas import norbanner_luna
     with zipfile.ZipFile(norbanner_luna.zip_limpio(version)) as z:
-        return {n.split("/", 1)[1]: z.read(n) for n in z.namelist() if "/" in n and not n.endswith("/") and n.split("/", 1)[1]}
+        return dict(moon_nombre.archivo(n.split("/", 1)[1], z.read(n)) for n in z.namelist()
+                    if "/" in n and not n.endswith("/") and n.split("/", 1)[1])
 
 
 def de_moon(raiz):
@@ -107,7 +111,7 @@ def mezclar(viejo, nuevo, moon):
                 del salida[ruta]
                 cuenta["borrados"] += 1
         elif v is None:
-            if m is None:
+            if m is None and not NO_ENTRA.search(ruta):
                 salida[ruta] = n
                 cuenta["nuevos"] += 1
         elif igual:
@@ -216,7 +220,8 @@ def escribir(cfg, m, archivo, piezas, k, log=print):
     mensajes = [{"role": "system", "content":
                  "Eres Luna y mantienes Moon, un escritorio para Windows (Rust, React) que partió del código de Norbanner y ya es distinto. El autor "
                  "cambió un trozo que Moon también había cambiado. Escribe ese trozo de Moon con lo nuevo del autor: conserva todo lo que es de Moon, "
-                 "agrega lo que el autor agregó y no regreses lo que Moon había quitado. No inventes nombres ni comentes el código."},
+                 "agrega lo que el autor agregó, sobre todo sus diseños nuevos, y no regreses lo que Moon había quitado (nunca su actualizador: instalaría "
+                 "el original encima de Moon; ni sus pantallas Start y Game Over; ni sus fondos). No inventes nombres ni comentes el código."},
                 {"role": "user", "content":
                  f"Archivo {archivo}, dentro de «{parchador.dentro([*antes, ''], len(antes) + 1)}»\n\nARRIBA (no lo repitas):\n" + "\n".join(antes[-CONTEXTO:])
                  + f"\n\nCÓMO ERA:\n{p['base']}\n\nQUÉ CAMBIÓ EL AUTOR (- quitó, + agregó):\n{dif}\n\nCÓMO ESTÁ EN MOON:\n{p['moon'] or '(Moon lo quitó)'}"
@@ -241,7 +246,9 @@ def escribir(cfg, m, archivo, piezas, k, log=print):
 def compilar(copia):
     """[(archivo, renglón, error)] de la página del panel y de los dos programas; vacío si todo compila."""
     from .herramientas import norbanner_update as nu
-    web, errores = copia / "apps" / "settings", []
+    web = copia / "apps" / "settings"
+    errores = [(a, n, f"error: quita esto, es el actualizador del autor e instalaría Norbanner encima de Moon: {x}")
+               for a, n, x in nu.actualizador_del_autor(copia)]
     pnpm = [nu._npx(), "--yes", f"pnpm@{nu.version_pnpm(copia)}"]
     r = parchador._correr([*pnpm, "install", "--frozen-lockfile"], web)
     if r.returncode:
@@ -253,7 +260,7 @@ def compilar(copia):
         if not errores:
             errores = [("apps/settings", 0, salida[-1500:])]
         (web / "dist").mkdir(exist_ok=True)  # para que los programas también se revisen
-    r = parchador._correr([nu.CARGO, "check", "--message-format", "json", "-p", "norbanner", "-p", "norbanner-settings",
+    r = parchador._correr([nu.CARGO, "check", "--message-format", "json", "-p", "moon", "-p", "moon-settings",
                            "--target-dir", copia / "target"], copia)
     if r.returncode:
         antes = len(errores)

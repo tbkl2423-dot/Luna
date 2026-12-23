@@ -1,5 +1,5 @@
 // Moon · Construir: tu botón de la barra (2026-12-22, usuario: "estos dos botones deben ser uno solo y deben de poder modificar
-// su diseño"). Antes eran dos, «Logo o tu foto» y «Apagar»; ahora es `bar.userButton`, y norbanner-config une los de antes.
+// su diseño"). Antes eran dos, «Logo o tu foto» y «Apagar»; ahora es `bar.userButton`, y moon-config une los de antes.
 import type { ReactNode } from "react";
 import { pickImage, type Config, type Palette } from "./config";
 import { Color, Deslizador, Fichas, Llave } from "./ConstruirControles";

@@ -4,9 +4,9 @@
 
 use std::{sync::Arc, thread, time::Instant};
 
-use norbanner_config::{WIDGET_PARTS, WIDGET_STYLES, Widget, widget_min_size, widget_size};
-use norbanner_core::geom::Rect;
-use norbanner_shell::desktop_items::{self, DesktopItem};
+use moon_config::{WIDGET_PARTS, WIDGET_STYLES, Widget, widget_min_size, widget_size};
+use moon_core::geom::Rect;
+use moon_shell::desktop_items::{self, DesktopItem};
 use windows::Win32::{
     Foundation::POINT,
     UI::{
@@ -131,13 +131,13 @@ impl App {
                 if (desk.rect != rect || (desk.scale - scale).abs() > f32::EPSILON)
                     && let Err(error) = desk.relocate(&self.gpu, rect, scale)
                 {
-                    norbanner_shell::log::line(&format!("desktop: {error:#}"));
+                    moon_shell::log::line(&format!("desktop: {error:#}"));
                 }
             } else {
                 match DesktopLayer::new(&self.gpu, monitor, rect, scale) {
                     Ok(desk) => self.desks.push(desk),
                     Err(error) => {
-                        norbanner_shell::log::line(&format!("desktop: {error:#}"));
+                        moon_shell::log::line(&format!("desktop: {error:#}"));
                     }
                 }
             }
@@ -364,7 +364,7 @@ impl App {
                 let usage = tracker.lock().ok().map(|mut tracker| {
                     tracker.refresh(
                         std::time::SystemTime::now(),
-                        norbanner_shell::claude_usage::local_offset(),
+                        moon_shell::claude_usage::local_offset(),
                     )
                 });
                 busy.store(false, Ordering::Release);
@@ -481,10 +481,10 @@ impl App {
             .is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(5));
         if now || stale {
             self.live_checked = Some(Instant::now());
-            let blocked = norbanner_shell::wallpaper::engine_running();
+            let blocked = moon_shell::wallpaper::engine_running();
             if blocked != self.live_blocked {
                 self.live_blocked = blocked;
-                norbanner_shell::log::line(if blocked {
+                moon_shell::log::line(if blocked {
                     "live wallpaper: Wallpaper Engine runs; it comes first"
                 } else {
                     "live wallpaper: Wallpaper Engine is gone; playing again"
@@ -680,7 +680,12 @@ impl App {
     }
 
     fn desk_ids(&self) -> Vec<isize> {
-        self.desks.iter().map(DesktopLayer::id).collect()
+        // The bars sit among the layers when windows go over them.
+        self.desks
+            .iter()
+            .map(DesktopLayer::id)
+            .chain(self.screens.iter().map(|s| s.hwnd.0 as isize))
+            .collect()
     }
 
     /// Puts each layer back right in front of Windows' desktop.
@@ -936,7 +941,7 @@ impl App {
                 .map(|fence| (fence.key.to_string(), fence.rect))
                 .collect();
             if let Err(error) = drawn {
-                norbanner_shell::log::line(&format!("could not draw the desktop: {error:#}"));
+                moon_shell::log::line(&format!("could not draw the desktop: {error:#}"));
             }
             desk.hits = hits;
             desk.placed = placed;
@@ -1763,7 +1768,7 @@ impl App {
             Entry::Icon(4, word("open_desktop_folder").into(), crate::icons::FOLDER),
             Entry::Icon(6, word("wallpapers").into(), crate::icons::WALLPAPER),
             Entry::Icon(12, word("live_wallpaper").into(), crate::icons::WALLPAPER),
-            Entry::Icon(8, word("norbanner_settings").into(), crate::icons::SETTINGS),
+            Entry::Icon(8, word("moon_settings").into(), crate::icons::SETTINGS),
         ];
         // With more than one arrangement of screens saved: copy this one.
         let mut entries = entries;
@@ -1859,7 +1864,7 @@ impl App {
                     self.save_config(|c| c.desktop.live_wallpaper = path);
                     self.sync_live(true);
                     if self.live_blocked {
-                        norbanner_shell::log::line(
+                        moon_shell::log::line(
                             "live wallpaper: saved; it plays once Wallpaper Engine closes",
                         );
                     }
@@ -2330,7 +2335,7 @@ fn open_construir(arg: &str) {
     if let Some(path) = super::settings_exe()
         && let Err(error) = std::process::Command::new(path).arg(arg).spawn()
     {
-        norbanner_shell::log::line(&format!("could not open Construir: {error}"));
+        moon_shell::log::line(&format!("could not open Construir: {error}"));
     }
 }
 

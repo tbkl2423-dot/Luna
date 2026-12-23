@@ -33,7 +33,23 @@ def test_diseno_norbanner_por_equipo():
     assert "estado" in pa.diseno_norbanner(lap)["mostrar"]
     assert pa.diseno_norbanner(lap)["ajustes"]["appearance.performance"] == "max"
     esc = equipo.leer(_wmi([3]), bateria=False, vram_mb=8000)
-    assert pa.diseno_norbanner(esc) == {"ajustes": {"appearance.performance": "balanced"}}
+    assert pa.diseno_norbanner(esc)["ajustes"]["appearance.performance"] == "balanced"
+
+
+def test_moon_nuevo_lleva_la_barra_abajo_y_las_apps_encima():
+    """2026-12-22: en una PC nueva salía como el original, con la barra a un lado y las ventanas junto a ella."""
+    from luna.herramientas import norbanner
+    original = {"bar": {"side": "left", "centered": False, "persistent": True, "entries": []},
+                "border": {"thickness": 10.0, "rounding": 25.0}, "general": {"reserveSpace": True},
+                "launcher": {"side": "bottom"}, "appearance": {"performance": "balanced", "neonFrame": True}, "desktop": {}}
+    assert pa.es_diseno_del_autor(original)
+    esc = equipo.leer(_wmi([3]), bateria=False, vram_mb=8000)
+    d = norbanner.con_general(original, pa.diseno_norbanner(esc))
+    assert d["bar"]["side"] == "bottom" and d["bar"]["persistent"] and d["general"]["reserveSpace"] is False
+    assert d["border"]["thickness"] == 2.0 and d["appearance"]["neonFrame"] is False
+    assert not pa.es_diseno_del_autor(d)
+    mio = {**original, "bar": {**original["bar"], "persistent": False}}  # lo que el usuario cambió se respeta
+    assert not pa.es_diseno_del_autor(mio)
 
 
 def test_primer_arranque_descarga_las_bases_antes_de_crear_modelos(monkeypatch):

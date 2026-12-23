@@ -159,11 +159,28 @@ def _lhm_corriendo(carpeta, espera_s=60):
     return False
 
 
-def configurar(carpeta_lhm=None, espera_s=90):
+def pendiente():
+    """¿Faltan los perfiles de Luna en esta PC?"""
+    return not all(ruta(p).is_file() for p in PERFILES)
+
+
+def perfil_puesto():
+    """El perfil de Luna que FanControl dice tener cargado (su archivo CACHE), o None."""
+    try:
+        actual = json.loads((CONFIGS / "CACHE").read_text(encoding="utf-8-sig")).get("CurrentConfigFileName")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return next((p for p in PERFILES if ruta(p).name == actual), None)
+
+
+def configurar(carpeta_lhm=None, espera_s=90, abrir=True):
     """Deja los perfiles de Luna listos en ESTA PC. Si FanControl nunca se abrió aquí, lo abre minimizado para que
-    detecte el hardware y escriba su configuración. Devuelve un texto."""
+    detecte el hardware y escriba su configuración. Devuelve un texto.
+    abrir=False (la vigía): no abre nada ni espera; si todavía falta algo, lanza RuntimeError y se intenta luego."""
     if not EXE.is_file():
         raise FileNotFoundError(f"Falta {EXE}")
+    if not abrir and not BASE.is_file():
+        raise RuntimeError("FanControl todavía no guarda su configuración: termina su asistente de inicio")
     if not BASE.is_file():
         subprocess.Popen([str(EXE), "-m"], cwd=CARPETA, creationflags=0x08000000)
         fin = time.time() + espera_s
@@ -176,8 +193,9 @@ def configurar(carpeta_lhm=None, espera_s=90):
                 time.sleep(2)
         if not BASE.is_file():
             from .apps_luna import final_registro  # causa sin confirmar: que el error traiga lo que dijo FanControl
-            raise RuntimeError(f"FanControl no escribió su configuración ({BASE}). Su registro: "
-                               f"{final_registro(CARPETA / 'log.txt')}")
+            # 2026-12-22 (otra PC): la guarda hasta que alguien termina su asistente. La vigía lo completa entonces.
+            raise RuntimeError(f"FanControl no escribió su configuración ({BASE}): termina su asistente y Luna pone "
+                               f"sus perfiles sola. Su registro: {final_registro(CARPETA / 'log.txt')}")
     datos = json.loads(BASE.read_text(encoding="utf-8"))
     controles = {c["Identifier"] for c in datos["FanControl"]["Controls"]}
     if set(ASIGNACION) <= controles and not DETECCION.is_file():
@@ -186,7 +204,7 @@ def configurar(carpeta_lhm=None, espera_s=90):
     if carpeta_lhm is None:
         from . import nucleo
         carpeta_lhm = os.path.expandvars(nucleo.cargar_config()["windows"]["programas"]["librehardwaremonitor"]["carpeta"])
-    if not _lhm_corriendo(carpeta_lhm):
+    if not (_lhm_corriendo(carpeta_lhm) if abrir else leer_lhm(carpeta_lhm)):
         raise RuntimeError("LibreHardwareMonitor no da lecturas: sin eso no sé qué ventiladores giran")
     det = detectar(datos, leer_lhm(carpeta_lhm))
     DETECCION.write_text(json.dumps(det, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -220,9 +238,10 @@ def validar_curvas(curvas=CURVAS):
                 raise ValueError(f"Curva {perfil}/{nombre} no llega a 100 % antes de 90 °C.")
 
 
-def generar(base=BASE):
+def generar(base=None):
     """Escribe Luna_Silencio/Normal/Juego.json a partir de la configuración calibrada. Devuelve sus rutas."""
     validar_curvas()
+    base = base or BASE
     det = _deteccion()
     asignacion, s_cpu, s_gpu, piso = det["asignacion"], det["sensor_cpu"], det["sensor_gpu"], det.get("piso", 0)
     datos = json.loads(Path(base).read_text(encoding="utf-8"))
@@ -287,7 +306,7 @@ def cambiar(perfil):
     if perfil not in PERFILES:
         raise ValueError(f"Perfil de ventiladores desconocido: {perfil}")
     if not ruta(perfil).is_file():
-        generar()
+        configurar(abrir=False)  # generar() a secas usaba los ventiladores de la PC del autor (2026-12-22)
     r = subprocess.run(["schtasks", "/run", "/tn", CARPETA_TAREAS + TAREA.format(NOMBRES[perfil])],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:

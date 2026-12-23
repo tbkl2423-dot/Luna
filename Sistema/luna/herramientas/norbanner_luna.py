@@ -80,12 +80,13 @@ def zip_limpio(version):
 
 def _archivos(version):
     """{ruta: texto} del código limpio del autor (sin extraer: se lee del zip)."""
+    from .. import moon_nombre
     salida = {}
     with zipfile.ZipFile(zip_limpio(version)) as z:
         for n in z.namelist():
             ruta = n.split("/", 1)[1] if "/" in n else ""
             if ruta and not n.endswith("/") and ruta.endswith(TEXTO):
-                salida[ruta] = z.read(n).decode("utf-8", errors="replace").replace("\r\n", "\n")
+                salida[moon_nombre.ruta(ruta)] = moon_nombre.texto(z.read(n).decode("utf-8", errors="replace").replace("\r\n", "\n"))
     return salida
 
 
@@ -614,7 +615,7 @@ def mejoras_diseno(cfg, desde, hasta, preguntar=None, log=print):
     diseno = [p for i, (_, p) in enumerate(puntos) if clases.get(i) == "diseno"]
     if not diseno:
         return []
-    lib = "crates/norbanner-config/src/lib.rs"
+    lib = "crates/moon-config/src/lib.rs"
     try:
         viejo, nuevo = _archivos(desde).get(lib, ""), _archivos(hasta).get(lib, "")
         ajustes = norbanner.ajustes_nuevos("\n".join(difflib.unified_diff(viejo.splitlines(), nuevo.splitlines(),
@@ -723,7 +724,8 @@ def instalar(cfg, raiz, base, panel_tocado, respaldo_src, tocados):
     for n in nu.INSTALADOS:
         if (norbanner.EXE.parent / n).is_file():
             shutil.copy2(norbanner.EXE.parent / n, respaldo / n)
-    prev = {"respaldo": str(respaldo), "codigo": str(respaldo_src), "raiz": str(raiz),
+    parche = norbanner.parche_actual()
+    prev = {"respaldo": str(respaldo), "codigo": str(respaldo_src), "raiz": str(raiz), "parche": parche,
             "nuevos": [a for a, t in tocados.items() if t is None]}
     nu._cerrar_todo()
     nu._poner_exe(exe)
@@ -736,6 +738,9 @@ def instalar(cfg, raiz, base, panel_tocado, respaldo_src, tocados):
     if falla:
         deshacer(cfg, prev)
         raise RuntimeError(f"El Norbanner de Luna con los arreglos se cerró {falla}; regresé todo como estaba.")
+    # Este es ahora el Moon bueno: sin anotarlo, el centinela regresaría el de antes.
+    buenos = nu.guardar_compilacion(exe, panel if panel_tocado else norbanner.PANEL, base)
+    norbanner.guardar_parche(buenos[0], base, panel=buenos[1], vidrio=parche.get("vidrio", False))
     return prev
 
 
@@ -755,6 +760,8 @@ def deshacer(cfg, prev):
                 shutil.copy2(f, raiz / f.relative_to(codigo))
     for a in prev.get("nuevos", []):
         (raiz / a).unlink(missing_ok=True)
+    if p := prev.get("parche"):
+        norbanner.guardar_parche(p["exe"], p["version"], p.get("panel"), p.get("vidrio", False))
     norbanner.abrir()
     return "Regresé el Norbanner de Luna como estaba antes de tomar los arreglos."
 

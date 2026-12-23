@@ -807,12 +807,8 @@ PARCHES_PANEL = [
     (APP, '<span>Norbanner{version ? ` v${version}` : ""}</span>', f'<span>{NOMBRE}{{version ? ` v${{version}}` : ""}}</span>'),
     (APP, '<span className="header-eyebrow" data-tauri-drag-region>{t.title}</span>',
      f'<span className="header-eyebrow" data-tauri-drag-region>{NOMBRE}</span>'),
-    # Su aviso "Actualizar" instala la oficial y borra los parches: las actualizaciones las hace Luna.
-    # Con un `false` literal TypeScript deja de saber que update no es null y no compila: una bandera que nunca se
-    # pone (window.lunaAvisoActualizar) apaga el aviso sin romper los tipos.
-    (APP, "{update && !updateHidden ? (",
-     "{update && !updateHidden && (window as { lunaAvisoActualizar?: boolean }).lunaAvisoActualizar ? ("),
-    (APP, "<SubRow open={config.general.checkUpdates} label={t.autoUpdate}>", "<SubRow open={false} label={t.autoUpdate}>"),
+    # Su actualizador instalaba el Norbanner original encima de Moon: desde el 2026-12-22 no está en el código de Moon
+    # (ni el aviso, ni el botón, ni la descarga). Ver actualizador_del_autor().
     ("apps/settings/src-tauri/src/main.rs", "mod wallpapers;", "mod wallpapers;\nmod luna;"),
     # 0.1.94: la lista de comandos ya no termina en list_fonts sino en install_google_font.
     ("apps/settings/src-tauri/src/main.rs", "fonts::install_google_font\n        ])",
@@ -1034,7 +1030,8 @@ React), ya modificado; Luna lo compila desde aquí.
 
 Moon es una versión modificada y reescrita de [Norbanner](https://github.com/NobodyNot543/Norbanner) {version}, de sus
 colaboradores, que a su vez parte de Muelle. Se distribuye con la misma licencia MIT: el aviso original está en `LICENSE`.
-Por dentro algunos nombres (carpetas, `norbanner.exe`) siguen iguales para no romper la configuración de quien ya lo usa.
+Solo el nombre de los programas (`norbanner.exe`) y de la carpeta de ajustes sigue igual, para no borrar la configuración de
+quien ya lo usa.
 """
 
 
@@ -1074,6 +1071,9 @@ def norbanner_descargar(url, destino):
     return descargar(url, destino)
 
 
+PROGRAMA = {"moon": "norbanner.exe", "moon-settings": "norbanner-settings.exe"}  # el archivo se sigue llamando igual en cada PC
+
+
 def _cargo_release(raiz, paquete):
     target = Path(raiz).resolve() / "target"
     # Los .exe van a un repositorio público: sin esto llevan dentro rutas con el nombre de usuario de quien compila.
@@ -1082,13 +1082,13 @@ def _cargo_release(raiz, paquete):
     resultado = subprocess.run([str(CARGO), "build", "--release", "-p", paquete, "--target-dir", str(target)],
                                cwd=raiz, env=entorno, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                timeout=3600)
-    return resultado, target / "release" / f"{paquete}.exe"
+    return resultado, target / "release" / PROGRAMA[paquete]
 
 
 def compilar(raiz, version):
     """Paso 3. Tarda varios minutos la primera vez."""
     print(f"  [norbanner] compilando {version} con el parche (tarda unos minutos)...", flush=True)
-    r, exe = _cargo_release(raiz, "norbanner")
+    r, exe = _cargo_release(raiz, "moon")
     if r.returncode != 0 or not exe.is_file():
         error = "\n".join(l for l in r.stderr.splitlines() if l.startswith("error") or "-->" in l)[:1500]
         raise RuntimeError(f"No compiló la versión {version} con el parche. Nada se cambió.\n{error}")
@@ -1112,8 +1112,29 @@ def version_pnpm(raiz):
     return m.group(1) if m else "11"
 
 
+DEL_AUTOR = re.compile(r"tauri[-_]plugin[-_]updater|releases/latest/download|download_and_install|\"updater\"\s*:|"
+                       r"AUTHOR_UPDATES: bool = true")
+
+
+def actualizador_del_autor(raiz):
+    """[(archivo, renglón, texto)] donde el código volvería a bajar e instalar el Norbanner original encima de Moon."""
+    salida = []
+    for base in ("apps/settings/src", "apps/settings/src-tauri", "apps/shell"):
+        for f in sorted((Path(raiz) / base).rglob("*")):
+            partes = f.relative_to(raiz).parts
+            if f.suffix not in (".rs", ".ts", ".tsx", ".toml", ".json") or {"target", "gen", "node_modules"} & set(partes):
+                continue
+            for i, x in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if DEL_AUTOR.search(x):
+                    salida.append(("/".join(partes), i, x.strip()[:160]))
+    return salida
+
+
 def compilar_panel(raiz, version):
     """El panel Luna System: su página web (pnpm build: TypeScript + Vite) y luego el programa (cargo)."""
+    if malo := actualizador_del_autor(raiz):
+        raise RuntimeError("El código trae el actualizador del autor, que instalaría Norbanner encima de Moon: "
+                           + "; ".join(f"{a}:{i}" for a, i, _ in malo[:5]) + ". Nada se cambió.")
     print(f"  [norbanner] compilando el panel {NOMBRE} {version} (tarda unos minutos)...", flush=True)
     web = Path(raiz) / "apps" / "settings"
     npx = _npx()
@@ -1126,7 +1147,7 @@ def compilar_panel(raiz, version):
         if r.returncode != 0:
             fin = "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:])
             raise RuntimeError(f"No compiló la página del panel ({' '.join(paso[2:])}). Nada se cambió.\n{fin}")
-    r, exe = _cargo_release(raiz, "norbanner-settings")
+    r, exe = _cargo_release(raiz, "moon-settings")
     if r.returncode != 0 or not exe.is_file():
         error = "\n".join(l for l in r.stderr.splitlines() if l.startswith("error") or "-->" in l)[:1200]
         raise RuntimeError(f"No compiló el panel {NOMBRE}. Nada se cambió.\n{error}")
@@ -1292,9 +1313,16 @@ def guardar_compilacion(exe, panel, version):
                  for origen, nombre in zip((exe, panel), INSTALADOS))
 
 
+def _regresar_moon():
+    """Si el original se metió, primero vuelve Moon: así ni la versión ni el respaldo para deshacer son los del autor."""
+    if norbanner._ruta_parche().is_file() and norbanner.es_original():
+        print("  [Moon] " + norbanner.poner_parche(), flush=True)
+
+
 def actualizar(cfg, version="ultima"):
     """version: "ultima", "0.1.90" o "actual" (vuelve a compilar la que tienes con los parches de hoy: así se
     instala Luna System sin esperar una versión nueva). Devuelve (texto, prev) para el historial."""
+    _regresar_moon()
     vieja = instalada()
     nueva = vieja if version == "actual" else ultima() if version == "ultima" else version
     if version != "actual" and norbanner._v(nueva) <= norbanner._v(vieja):
@@ -1314,6 +1342,7 @@ def desde_github(cfg):
     ya compilado y pone solo eso (el instalador completo también revisa drivers y reinicia)."""
     import tempfile
     import zipfile
+    _regresar_moon()
     with tempfile.TemporaryDirectory() as t:
         archivo = Path(t) / "Luna.zip"
         norbanner_descargar(REPO, archivo)

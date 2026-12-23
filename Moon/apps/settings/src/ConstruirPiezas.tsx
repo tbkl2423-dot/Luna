@@ -1,5 +1,5 @@
 // Moon · Construir (2026-12-21): cómo se dibuja cada pieza en el plano. Son dibujos aproximados de los widgets reales
-// (los pinta apps/shell); aquí solo sirven para elegir. Las medidas son las de norbanner-config (widget_size, widget_min_size).
+// (los pinta apps/shell); aquí solo sirven para elegir. Las medidas son las de moon-config (widget_size, widget_min_size).
 import type { ReactNode } from "react";
 import type { DeskWidget, Palette } from "./config";
 
@@ -105,7 +105,7 @@ export const diseno = (w: DeskWidget): Diseno => {
     ?? d(w.style, w.style || "Actual", "", [w.width, w.height], [w.width, w.height]);
 };
 
-/** Lo que cada pieza puede mostrar u ocultar (WIDGET_PARTS de norbanner-config) y si sale de fábrica. */
+/** Lo que cada pieza puede mostrar u ocultar (WIDGET_PARTS de moon-config) y si sale de fábrica. */
 export const PARTES: Record<string, [string, string, boolean][]> = {
   clock: [["date", "Fecha", true], ["weather", "Clima", false], ["seconds", "Segundos", false]],
   luna_reloj: [["date", "Fecha", true], ["weather", "Clima", true], ["seconds", "Segundos", false]],
@@ -115,7 +115,7 @@ export const PARTES: Record<string, [string, string, boolean][]> = {
   music: [["cover", "Portada", true], ["title", "Título", true], ["artist", "Artista", true], ["progress", "Avance", true], ["time", "Tiempo", true], ["controls", "Botones", true]],
   lyrics: [["title", "Título", true]],
 };
-/** Lo que tiene cada pieza para ella sola (`Widget::options` en norbanner-config). "" = lo general. `solo`: en qué diseños aplica. */
+/** Lo que tiene cada pieza para ella sola (`Widget::options` en moon-config). "" = lo general. `solo`: en qué diseños aplica. */
 type Suya = { id: string; nombre: string; opciones: [string, string][]; solo?: string[] };
 const CON_HORA = ["", "digital", "neon", "gradient", "outline"];
 const RELOJ: Suya[] = [

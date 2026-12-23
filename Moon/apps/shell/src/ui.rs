@@ -4,9 +4,9 @@
 
 use std::time::Instant;
 
-use norbanner_config::Config;
-use norbanner_core::geom::Rect;
-use norbanner_theme::{Color, Palette};
+use moon_config::Config;
+use moon_core::geom::Rect;
+use moon_theme::{Color, Palette};
 
 use crate::{actions::Action, render::Painter, state::SystemState, tokens::Tokens};
 

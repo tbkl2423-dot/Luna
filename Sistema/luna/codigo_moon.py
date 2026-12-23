@@ -8,6 +8,8 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
+from . import moon_nombre
+
 VACIAS = {"norbanner", "moon", "parche", "parches", "codigo", "como", "funciona", "funcionan", "esta", "estan", "hecho",
           "hecha", "donde", "archivo", "para", "luna", "cual", "cuales", "sobre", "tiene", "hace", "dibuja", "parte"}
 IGNORA = {"target", "node_modules", "dist", ".git"}
@@ -93,12 +95,12 @@ def mapa():
 
 def _aplicado(raiz, archivo, nuevo):
     try:
-        texto = (raiz / archivo).read_text(encoding="utf-8").replace("\r\n", "\n")
+        texto = (raiz / moon_nombre.ruta(archivo)).read_text(encoding="utf-8").replace("\r\n", "\n")
     except OSError:
         return "no encuentro el archivo"
     if not nuevo.strip():
         return "quita código"
-    return "puesto" if nuevo in texto else "no está igual: lo cambió otro parche o falta"
+    return "puesto" if moon_nombre.texto(nuevo) in texto else "no está igual: lo cambió otro parche o falta"
 
 
 def _cambio(ancla, nuevo, largo=None):
@@ -134,7 +136,7 @@ def buscar(tema, maximo=None):
             salida.append(f"Grupo {g}: {motivo}")
         dichos.add(g)
         antes, ahora = _cambio(ancla, nuevo)
-        salida.append(f"- cambio en {archivo} ({_aplicado(raiz, archivo, nuevo)})\n    antes: {antes}\n    ahora: {ahora}")
+        salida.append(f"- cambio en {moon_nombre.ruta(archivo)} ({_aplicado(raiz, archivo, nuevo)})\n    antes: {antes}\n    ahora: {ahora}")
     archivos = []
     for f in _fuentes(raiz):
         texto = f.read_text(encoding="utf-8", errors="replace")

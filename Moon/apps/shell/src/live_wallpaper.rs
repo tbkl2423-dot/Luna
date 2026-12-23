@@ -13,8 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use norbanner_core::geom::Rect;
-use norbanner_shell::icons::IconImage;
+use moon_core::geom::Rect;
+use moon_shell::icons::IconImage;
 use windows::{
     Win32::{
         Foundation::RECT,
@@ -115,7 +115,7 @@ impl Live {
             return match Video::open(&path, gpu) {
                 Ok(video) => Some(Self::Video(video)),
                 Err(error) => {
-                    norbanner_shell::log::line(&format!(
+                    moon_shell::log::line(&format!(
                         "live wallpaper: could not play {}: {error}",
                         path.display()
                     ));
@@ -197,7 +197,7 @@ impl Live {
                     match rx.try_recv() {
                         Ok(decoded) => {
                             if decoded.is_none() {
-                                norbanner_shell::log::line(&format!(
+                                moon_shell::log::line(&format!(
                                     "live wallpaper: could not read {}",
                                     path.display()
                                 ));
@@ -648,11 +648,11 @@ mod tests {
 mod live_tests {
     use super::*;
 
-    /// `NORBANNER_LIVE_GIF=<file.gif> cargo test -- --ignored gif_decodes`
+    /// `MOON_LIVE_GIF=<file.gif> cargo test -- --ignored gif_decodes`
     #[test]
     #[ignore = "needs a GIF file"]
     fn gif_decodes() {
-        let Ok(path) = std::env::var("NORBANNER_LIVE_GIF") else {
+        let Ok(path) = std::env::var("MOON_LIVE_GIF") else {
             return;
         };
         // SAFETY: COM for this test thread.
@@ -662,11 +662,11 @@ mod live_tests {
         assert!(frames.len() > 1);
     }
 
-    /// `NORBANNER_LIVE_VIDEO=<file.mp4> cargo test -- --ignored video_plays`
+    /// `MOON_LIVE_VIDEO=<file.mp4> cargo test -- --ignored video_plays`
     #[test]
     #[ignore = "needs a video file and a GPU"]
     fn video_plays() {
-        let Ok(path) = std::env::var("NORBANNER_LIVE_VIDEO") else {
+        let Ok(path) = std::env::var("MOON_LIVE_VIDEO") else {
             return;
         };
         // SAFETY: COM for this test thread.

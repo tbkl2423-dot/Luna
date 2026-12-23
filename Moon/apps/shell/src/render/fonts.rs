@@ -13,9 +13,6 @@ use windows::{
 
 static RUBIK: &[u8] = include_bytes!("../../../../assets/fonts/Rubik.ttf");
 static SYMBOLS: &[u8] = include_bytes!("../../../../assets/fonts/MaterialSymbolsRounded.ttf");
-/// Faith Collapsing by nihilschiz: free, shared with its read-me
-/// (`assets/fonts/FaithCollapsing-READ-ME.txt`), never sold.
-static FAITH_COLLAPSING: &[u8] = include_bytes!("../../../../assets/fonts/FaithCollapsing.ttf");
 
 pub const ICON_FAMILY: &str = "Material Symbols Rounded";
 
@@ -41,7 +38,7 @@ impl Fonts {
                 _loader: Some(loader),
             },
             Err(error) => {
-                norbanner_shell::log::line(&format!("could not load the shell fonts: {error}"));
+                moon_shell::log::line(&format!("could not load the shell fonts: {error}"));
                 Self {
                     collection: None,
                     _loader: None,
@@ -59,7 +56,7 @@ impl Fonts {
             let loader = factory.CreateInMemoryFontFileLoader()?;
             factory.RegisterFontFileLoader(&loader)?;
             let builder: IDWriteFontSetBuilder1 = factory.CreateFontSetBuilder()?.cast()?;
-            for data in [RUBIK, SYMBOLS, FAITH_COLLAPSING] {
+            for data in [RUBIK, SYMBOLS] {
                 let file = loader.CreateInMemoryFontFileReference(
                     factory,
                     data.as_ptr().cast(),

@@ -228,12 +228,40 @@ def tick(cfg, lectura, avisar=print, ahora=None, *, al_cambiar_plan=None):
 
 
 _fan_candidato = {"perfil": None, "desde": 0.0}
+_fan_config = {"visto": float("-inf")}
 
 
 def _fanctrl_corriendo():
     import subprocess
     r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq FanControl.exe", "/NH"], capture_output=True)
     return r.returncode == 0 and b"fancontrol.exe" in r.stdout.lower()
+
+
+def _completar_ventiladores(est, ahora):
+    """2026-12-22, otra PC: FanControl guardó su configuración al terminar su asistente, después de instalar Luna, y los
+    ventiladores se quedaron sin perfiles para siempre. Se intenta cada minuto; cada motivo se dice una vez."""
+    from . import centinela, ventiladores
+    from .herramientas import sistema
+    if ahora - _fan_config["visto"] < 60:
+        return None
+    _fan_config["visto"] = ahora
+    if not ventiladores.BASE.is_file() and not _fanctrl_corriendo():
+        return None
+    try:
+        texto = f"Ventiladores: {ventiladores.configurar(abrir=False)}."
+    except (RuntimeError, OSError, ValueError, KeyError) as e:
+        motivo = str(e)
+        if motivo == est.get("ventiladores_espera"):
+            return None
+        est["ventiladores_espera"] = motivo
+        if not ventiladores.BASE.is_file():
+            centinela.notificar("Termina el asistente de FanControl y Luna configura tus ventiladores sola.",
+                                "Luna: ventiladores")
+        return f"Ventiladores sin configurar todavía: {motivo}"
+    for clave in ("ventiladores_espera", "ventiladores_falla", "ventiladores"):
+        est.pop(clave, None)
+    sistema.bitacora("ventiladores", "aplicado", {"configurar": True}, None, texto, "Luna System (automático)")
+    return texto
 
 
 def _ventiladores(est, lectura, perfil, plan, ahora, propio=None):
@@ -244,6 +272,8 @@ def _ventiladores(est, lectura, perfil, plan, ahora, propio=None):
     from .herramientas import sistema
     if not ventiladores.EXE.is_file() or est.get("ventiladores_fijo"):  # fijo: lo pediste tú (herramienta)
         return None
+    if ventiladores.pendiente():
+        return _completar_ventiladores(est, ahora)
     quiere = ventiladores.decidir(lectura, perfil, plan)
     if propio and not (lectura.get("juego") or lectura.get("stream")):  # todas las curvas suben si algo se calienta
         quiere = propio

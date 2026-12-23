@@ -18,7 +18,6 @@ pub mod mixer;
 pub mod motion;
 pub mod neon;
 pub mod osd;
-pub mod overlay;
 pub mod session;
 pub mod tray;
 pub mod update;
@@ -29,7 +28,7 @@ pub mod window_list;
 
 use std::time::Instant;
 
-use norbanner_core::{
+use moon_core::{
     anim::{Anim, Curve},
     geom::Rect,
     sdf::Blob,
@@ -44,13 +43,13 @@ pub enum Edge {
     Left,
 }
 
-impl From<norbanner_config::Side> for Edge {
-    fn from(side: norbanner_config::Side) -> Self {
+impl From<moon_config::Side> for Edge {
+    fn from(side: moon_config::Side) -> Self {
         match side {
-            norbanner_config::Side::Left => Edge::Left,
-            norbanner_config::Side::Right => Edge::Right,
-            norbanner_config::Side::Top => Edge::Top,
-            norbanner_config::Side::Bottom => Edge::Bottom,
+            moon_config::Side::Left => Edge::Left,
+            moon_config::Side::Right => Edge::Right,
+            moon_config::Side::Top => Edge::Top,
+            moon_config::Side::Bottom => Edge::Bottom,
         }
     }
 }

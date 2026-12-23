@@ -2,9 +2,9 @@
 //! signed in, then sign out, shut down, sleep and restart as a row of small
 //! coloured buttons with their names, navigable with the keyboard.
 
-use norbanner_core::geom::Rect;
-use norbanner_shell::session::Action as SessionAction;
-use norbanner_theme::{Color, Palette};
+use moon_core::geom::Rect;
+use moon_shell::session::Action as SessionAction;
+use moon_theme::{Color, Palette};
 
 use crate::{
     actions::Action,

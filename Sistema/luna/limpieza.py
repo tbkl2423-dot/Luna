@@ -46,9 +46,26 @@ def programas():
     return r
 
 
+# Lo que instala Luna (2026-12-22, N8: en una PC nueva la IA propuso quitar Node.js y Moon, recién instalados). Va en
+# código para que valga también con un config.json de antes.
+DE_LUNA = ("node.js", "qwen code", "pawnio", "librehardwaremonitor", "libre hardware monitor", "fancontrol", "fan control",
+           "openrgb", "presentmon", "norbanner", "ollama", "intel driver", "intel® driver", "dell command",
+           "lenovo system update", "hp support assistant")
+NOMBRES_DE_LUNA = {"moon", "luna"}  # exactos: "moon" también está en Moonlight
+
+
+def de_luna(nombre, texto="", cfg=None):
+    from . import rutas
+    nombre, texto = (nombre or "").strip().lower(), f"{nombre} {texto}".lower()
+    if nombre in NOMBRES_DE_LUNA or any(x in texto for x in DE_LUNA) or f"{rutas.BASE}\\".lower() in texto:
+        return True
+    usos = ((cfg or {}).get("uso_equipo") or {})
+    return "obs studio" in texto and isinstance(usos, dict) and "stream" in (usos.get("usos") or [])
+
+
 def protegido(p, cfg):
     texto = f"{p['nombre']} {p['editor']}".lower()
-    return any(x in texto for x in cfg["windows"]["programas_protegidos"]["contiene"])
+    return de_luna(p["nombre"], p.get("ubicacion") or "", cfg) or any(x in texto for x in cfg["windows"]["programas_protegidos"]["contiene"])
 
 
 def _norm(s):

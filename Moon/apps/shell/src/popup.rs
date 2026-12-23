@@ -1,4 +1,4 @@
-//! Norbanner's own right-click menu: rounded, in the theme's colours, with
+//! Moon's own right-click menu: rounded, in the theme's colours, with
 //! a soft shadow, icons, a hover highlight, a short fade-in, submenus and
 //! the keyboard. Windows' own commands (Open with, Send to, New…) are read
 //! from the menu Windows builds and shown the same way.
@@ -11,9 +11,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use norbanner_core::geom::Rect;
-use norbanner_shell::icons::IconImage;
-use norbanner_theme::Palette;
+use moon_core::geom::Rect;
+use moon_shell::icons::IconImage;
+use moon_theme::Palette;
 use windows::{
     Win32::{
         Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
@@ -118,7 +118,7 @@ impl Drop for Level {
     }
 }
 
-const CLASS: windows::core::PCWSTR = w!("NorbannerMenu");
+const CLASS: windows::core::PCWSTR = w!("MoonMenu");
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // Everything is handled by the menu's own loop; the rest is default.
@@ -260,7 +260,7 @@ impl Menu<'_> {
             let hwnd = CreateWindowExW(
                 WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED,
                 CLASS,
-                w!("Norbanner menu"),
+                w!("Moon menu"),
                 WS_POPUP,
                 left - margin,
                 top - margin,

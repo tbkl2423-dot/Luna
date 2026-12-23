@@ -8,8 +8,10 @@ Regla: primero winget (si existe); si no existe o falla, el instalador OFICIAL d
 ejecuta si la firma digital es válida y es de quien debe ser. Lo que no tiene firma (OpenRGB, un .zip) solo se baja
 de su página oficial por HTTPS.
 """
+import contextlib
 import html
 import ssl
+import time
 import urllib.error
 import urllib.parse
 import json
@@ -145,6 +147,41 @@ def ollama_exe(cfg=None):
     return next((Path(c) for c in candidatos if c and Path(c).is_file()), None)
 
 
+@contextlib.contextmanager
+def sin_ventana_ollama(despues_s=20):
+    """2026-12-22 (N5): al terminar, el instalador abre la app de Ollama encima de la instalación. Luna usa `ollama serve`,
+    así que se cierra solo esa app, mientras se instala y un poco después; la que ya estuviera abierta no se toca."""
+    import threading
+
+    import psutil
+
+    def abiertas():
+        r = []
+        for p in psutil.process_iter(["name", "pid"]):
+            if (p.info["name"] or "").lower() == "ollama app.exe":
+                r.append(p)
+        return r
+    antes, fin = {p.pid for p in abiertas()}, threading.Event()
+    limite = {"t": None}
+
+    def cuidar():
+        while not fin.is_set() or time.monotonic() < limite["t"]:
+            for p in abiertas():
+                if p.pid not in antes:
+                    try:
+                        p.terminate()
+                    except psutil.Error:
+                        pass
+            time.sleep(0.5)
+    hilo = threading.Thread(target=cuidar, name="sin_ventana_ollama", daemon=True)
+    hilo.start()
+    try:
+        yield hilo
+    finally:
+        limite["t"] = time.monotonic() + despues_s
+        fin.set()
+
+
 def ollama(avance=None):
     """El instalador oficial (firma "Ollama"). Con /VERYSILENT queda instalado pero NO arranca: Luna arranca
     `ollama serve` (la app de la bandeja falla en algunas PCs con "Acceso denegado")."""
@@ -160,7 +197,8 @@ def ollama(avance=None):
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
                 falla = f"{e}; {final_registro(registro)}"
         return f"{_ollama_portatil(avance)} (el instalador falló: {falla})"
-    return winget_o("Ollama.Ollama", directo)
+    with sin_ventana_ollama():
+        return winget_o("Ollama.Ollama", directo)
 
 
 def final_registro(registro, lineas=3):

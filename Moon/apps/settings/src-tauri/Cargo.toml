@@ -1,8 +1,12 @@
 [package]
-name = "norbanner-settings"
+name = "moon-settings"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[[bin]]
+name = "norbanner-settings"
+path = "src/main.rs"
 
 [lints]
 workspace = true
@@ -11,12 +15,11 @@ workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-norbanner-config.workspace = true
-norbanner-shell.workspace = true
-norbanner-theme.workspace = true
+moon-config.workspace = true
+moon-shell.workspace = true
+moon-theme.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
-tauri-plugin-updater = "2"
 # A second launch (dock menu, Start menu) focuses the open window instead of
 # opening another one that would save the same settings file.
 tauri-plugin-single-instance = "2"

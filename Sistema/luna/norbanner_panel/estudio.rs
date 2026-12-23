@@ -15,13 +15,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use norbanner_config::{Config, UserButton, Widget};
-use norbanner_core::{
+use moon_config::{Config, UserButton, Widget};
+use moon_core::{
     geom::Rect,
     lyrics::{Line, Word},
 };
-use norbanner_shell::icons::IconImage;
-use norbanner_theme::{Color, Palette};
+use moon_shell::icons::IconImage;
+use moon_theme::{Color, Palette};
 use serde::Deserialize;
 
 use super::App;
@@ -142,8 +142,8 @@ fn letra_de_muestra(track: &Track, ahora: Instant) -> Option<LyricsView> {
     })
 }
 
-fn sonido_de_muestra() -> norbanner_shell::spectrum::Frame {
-    let mut f = norbanner_shell::spectrum::Frame { level: 0.6, beat: 0.5, ..Default::default() };
+fn sonido_de_muestra() -> moon_shell::spectrum::Frame {
+    let mut f = moon_shell::spectrum::Frame { level: 0.6, beat: 0.5, ..Default::default() };
     for (i, b) in f.bands.iter_mut().enumerate() {
         let i = i as f32;
         *b = 0.2 + 0.7 * ((i * 0.9).sin() * (i * 0.37).cos()).abs();
@@ -253,7 +253,7 @@ impl App {
         let pedido: Pedido = match serde_json::from_str(&texto) {
             Ok(p) => p,
             Err(error) => {
-                norbanner_shell::log::line(&format!("Construir: disenos.json: {error}"));
+                moon_shell::log::line(&format!("Construir: disenos.json: {error}"));
                 return;
             }
         };
@@ -294,7 +294,7 @@ impl App {
                     salida.extend(pixeles);
                 }
                 Err(error) => {
-                    norbanner_shell::log::line(&format!("Construir: vista previa: {error:#}"));
+                    moon_shell::log::line(&format!("Construir: vista previa: {error:#}"));
                     salida.extend([0; 8]);
                 }
             }
@@ -309,7 +309,7 @@ impl App {
         // Entero o nada: la tira no lee uno a medias.
         let (nuevo, listo) = (carpeta().join("disenos.tmp"), carpeta().join("disenos.bin"));
         if let Err(error) = std::fs::write(&nuevo, salida).and_then(|()| std::fs::rename(&nuevo, &listo)) {
-            norbanner_shell::log::line(&format!("Construir: disenos.bin: {error}"));
+            moon_shell::log::line(&format!("Construir: disenos.bin: {error}"));
         }
     }
 
@@ -329,7 +329,7 @@ impl App {
         if screen.escritorios.wanted && screen.placements.escritorios_open.contains(x, y) {
             return Some("cambiador");
         }
-        let a_la_vista = self.config.bar.persistent || screen.bar_hovered;
+        let a_la_vista = (self.config.bar.persistent && !screen.bar_covered) || screen.bar_hovered;
         (a_la_vista && screen.over_bar(x, y, self.config.bar.side)).then_some("barra")
     }
 
@@ -355,7 +355,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use norbanner_theme::{Theme, Variant};
+    use moon_theme::{Theme, Variant};
 
     fn dibuja(state: &SystemState, gpu: &Gpu, foto: &Foto) -> (u32, u32, Vec<u8>) {
         let tema = |dark| Theme::from_source(0x6a_2cf5, dark, Variant::Vibrant).palette;
@@ -388,9 +388,9 @@ mod tests {
         let Ok(gpu) = Gpu::new() else { return };
         let state = estado();
         let vacia = dibuja(&state, &gpu, &Foto { ancho: 280, ..Foto::default() }).2;
-        for (kind, styles) in norbanner_config::WIDGET_STYLES {
+        for (kind, styles) in moon_config::WIDGET_STYLES {
             for style in *styles {
-                let (w, h) = norbanner_config::widget_size(kind, style);
+                let (w, h) = moon_config::widget_size(kind, style);
                 let widget = Widget { kind: (*kind).into(), style: (*style).into(), width: w, height: h, ..Widget::default() };
                 if !se_puede(&widget) {
                     continue;

@@ -12,11 +12,11 @@
 
 use std::{f32::consts::PI, time::Duration};
 
-use norbanner_core::{
+use moon_core::{
     geom::Rect,
     lyrics::{Line, index_at},
 };
-use norbanner_theme::Color;
+use moon_theme::Color;
 
 use crate::{render::paint::TextStyle, state, ui::Ui};
 

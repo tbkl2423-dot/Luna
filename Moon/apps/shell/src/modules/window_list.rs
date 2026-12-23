@@ -5,7 +5,7 @@
 //! the window pictures give way to a small player (the cover, the song, its
 //! bars and the buttons), with the ✕ beside the app's name.
 
-use norbanner_core::geom::Rect;
+use moon_core::geom::Rect;
 
 use crate::{
     actions::Action,
@@ -21,7 +21,7 @@ use crate::{
 // no tiene actividad. Clic en una tarjeta pone ese diseño de Luna.
 
 /// Los escritorios que se pueden elegir, en su orden (2026-12-21: los que el usuario puso en Construir) y como se leen.
-pub fn luna_elegibles(config: &norbanner_config::Config) -> Vec<(String, String)> {
+pub fn luna_elegibles(config: &moon_config::Config) -> Vec<(String, String)> {
     let desk = &config.desktop;
     desk.switcher
         .iter()
@@ -47,7 +47,7 @@ fn luna_esc_tarjeta(t: &crate::tokens::Tokens) -> (f32, f32) {
 }
 
 /// El diseño de Luna que está puesto: el que se eligió, uno con los mismos widgets, o los mismos tipos si se movieron.
-pub fn luna_diseno_puesto(desk: &norbanner_config::Desktop) -> Option<String> {
+pub fn luna_diseno_puesto(desk: &moon_config::Desktop) -> Option<String> {
     let actual = desk.themes.iter().find(|tema| tema.name == desk.current);
     actual
         .filter(|tema| tema.widgets == desk.widgets)
@@ -64,7 +64,7 @@ pub fn luna_diseno_puesto(desk: &norbanner_config::Desktop) -> Option<String> {
 
 /// Cómo se ven los botones de los escritorios (2026-12-22, usuario: "esta barra no la pude editar ni agregar ni quitar").
 pub struct LunaEscEstilo {
-    pub color: norbanner_theme::Color,
+    pub color: moon_theme::Color,
     pub letra: String,
     pub esquinas: f32,
     pub tamano: f32,
@@ -80,7 +80,7 @@ pub fn luna_escritorios_size(ui: &Ctx) -> (f32, f32) {
     let (tw, th) = luna_esc_tarjeta(t);
     let (tw, th) = (tw * barra.size, th * barra.size);
     // En un lado de la pantalla van uno sobre otro.
-    let por_renglon = if matches!(barra.side, norbanner_config::Side::Left | norbanner_config::Side::Right) {
+    let por_renglon = if matches!(barra.side, moon_config::Side::Left | moon_config::Side::Right) {
         1
     } else {
         LUNA_ESC_POR_RENGLON
@@ -99,7 +99,7 @@ pub fn luna_escritorios_draw(ui: &mut Ui, rect: Rect) {
     let color = match barra.color.as_str() {
         "secondary" => ui.pal.secondary,
         "tertiary" => ui.pal.tertiary,
-        otro => norbanner_config::parse_hex(otro).map_or(ui.pal.primary, norbanner_theme::Color::from_u32),
+        otro => moon_config::parse_hex(otro).map_or(ui.pal.primary, moon_theme::Color::from_u32),
     };
     let estilo = LunaEscEstilo { color, letra: barra.font.clone(), esquinas: barra.rounding, tamano: barra.size };
     ui.p.rect(rect, t.rounding.extra_large, ui.pal.surface.with_alpha(barra.opacity));
@@ -168,7 +168,7 @@ pub fn luna_escritorios_tarjetas(ui: &mut Ui, area: Rect, estilo: &LunaEscEstilo
 
 #[cfg(test)]
 mod luna_escritorios_tests {
-    use norbanner_config::{Config, DesktopTheme, Widget};
+    use moon_config::{Config, DesktopTheme, Widget};
 
     use super::*;
 
@@ -198,8 +198,6 @@ mod luna_escritorios_tests {
     }
 }
 
-/// Se deja por si una acción vieja todavía lo llama. El panel ya no crea escritorios de Windows.
-pub fn luna_escritorio_nuevo() {}
 // ---- fin del parche Luna (escritorios) ----
 /// At most this many rows; more windows than that is unusual.
 const MAX_ROWS: usize = 6;
@@ -236,7 +234,7 @@ pub fn size(ui: &Ctx, app: Option<&DesktopApp>) -> (f32, f32) {
     // a wide panel there reads as a strip across the screen.
     let horizontal = matches!(
         ui.config.bar.side,
-        norbanner_config::Side::Top | norbanner_config::Side::Bottom
+        moon_config::Side::Top | moon_config::Side::Bottom
     );
     let base = if horizontal { 310.0 } else { 380.0 };
     let w = base * (t.bar_inner / 44.0) + t.padding.medium * 2.0;
@@ -387,7 +385,7 @@ pub fn draw(ui: &mut Ui, rect: Rect, app: Option<&DesktopApp>) {
                 }
             }
         }
-        let mut title = norbanner_shell::tracker::title(hwnd);
+        let mut title = moon_shell::tracker::title(hwnd);
         if title.trim().is_empty() {
             title.clone_from(&name);
         }

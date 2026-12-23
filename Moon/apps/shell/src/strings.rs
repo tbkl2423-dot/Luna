@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use norbanner_config::Language;
+use moon_config::Language;
 
 pub struct Strings {
     pub launcher_placeholder: &'static str,
@@ -135,7 +135,7 @@ const EN: Strings = Strings {
     action_shutdown_desc: "Turn the computer off",
     action_reboot_desc: "Restart the computer",
     action_settings_desc: "Configure the shell",
-    action_quit_desc: "Close Norbanner and bring back the taskbar",
+    action_quit_desc: "Close Moon and bring back the taskbar",
     no_wallpapers: "No wallpapers yet: upload them in Construir",
     nothing_playing: "Nothing playing",
     os_build: "Build",
@@ -215,7 +215,7 @@ const ES: Strings = Strings {
     action_shutdown_desc: "Apaga el equipo",
     action_reboot_desc: "Reinicia el equipo",
     action_settings_desc: "Configura la shell",
-    action_quit_desc: "Cierra Norbanner y devuelve la barra de tareas",
+    action_quit_desc: "Cierra Moon y devuelve la barra de tareas",
     no_wallpapers: "Aún no subes fondos: hazlo en Construir",
     nothing_playing: "No se reproduce nada",
     os_build: "Compilación",
@@ -295,7 +295,7 @@ const FR: Strings = Strings {
     action_shutdown_desc: "Éteindre l'ordinateur",
     action_reboot_desc: "Redémarrer l'ordinateur",
     action_settings_desc: "Configurer le shell",
-    action_quit_desc: "Fermer Norbanner et rendre la barre des tâches",
+    action_quit_desc: "Fermer Moon et rendre la barre des tâches",
     no_wallpapers: "Aucun fond : ajoutez-en dans Construir",
     nothing_playing: "Aucune lecture",
     os_build: "Build",
@@ -375,7 +375,7 @@ const PT: Strings = Strings {
     action_shutdown_desc: "Desligue o computador",
     action_reboot_desc: "Reinicie o computador",
     action_settings_desc: "Configure a shell",
-    action_quit_desc: "Feche o Norbanner e devolva a barra de tarefas",
+    action_quit_desc: "Feche o Moon e devolva a barra de tarefas",
     no_wallpapers: "Nenhum papel de parede: envie em Construir",
     nothing_playing: "Nada tocando",
     os_build: "Build",
@@ -415,7 +415,7 @@ const PT: Strings = Strings {
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 pub fn set_language(language: Language) {
-    use norbanner_shell::system::{UiLanguage, ui_language};
+    use moon_shell::system::{UiLanguage, ui_language};
     let resolved = match language {
         Language::System => match ui_language() {
             UiLanguage::Spanish => 1,
@@ -651,10 +651,6 @@ const WORDS: &[(&str, [&str; 4])] = &[
         ],
     ),
     (
-        "star_press",
-        ["PRESS PLAY", "PULSA PLAY", "APPUIE SUR PLAY", "APERTE PLAY"],
-    ),
-    (
         "return_windows",
         [
             "Back to Windows",
@@ -666,10 +662,10 @@ const WORDS: &[(&str, [&str; 4])] = &[
     (
         "return_windows_desc",
         [
-            "Close Norbanner and bring Windows' taskbar back",
-            "Cierra Norbanner y devuelve la barra de tareas de Windows",
-            "Ferme Norbanner et rend la barre des tâches de Windows",
-            "Fecha o Norbanner e devolve a barra de tarefas do Windows",
+            "Close Moon and bring Windows' taskbar back",
+            "Cierra Moon y devuelve la barra de tareas de Windows",
+            "Ferme Moon et rend la barre des tâches de Windows",
+            "Fecha o Moon e devolve a barra de tarefas do Windows",
         ],
     ),
     (
@@ -684,10 +680,10 @@ const WORDS: &[(&str, [&str; 4])] = &[
     (
         "return_windows_body",
         [
-            "Norbanner will close, Windows' taskbar will come back and File Explorer will restart.\n\nYou can open Norbanner again from the Start menu whenever you like. Continue?",
-            "Norbanner se cerrará, volverá la barra de tareas de Windows y se reiniciará el Explorador de archivos.\n\nPuedes volver a abrir Norbanner desde el menú Inicio cuando quieras. ¿Continuar?",
-            "Norbanner va se fermer, la barre des tâches de Windows va revenir et l'Explorateur de fichiers va redémarrer.\n\nVous pourrez rouvrir Norbanner depuis le menu Démarrer quand vous voudrez. Continuer ?",
-            "O Norbanner vai fechar, a barra de tarefas do Windows vai voltar e o Explorador de Arquivos vai reiniciar.\n\nVocê pode abrir o Norbanner de novo pelo menu Iniciar quando quiser. Continuar?",
+            "Moon will close, Windows' taskbar will come back and File Explorer will restart.\n\nYou can open Moon again from the Start menu whenever you like. Continue?",
+            "Moon se cerrará, volverá la barra de tareas de Windows y se reiniciará el Explorador de archivos.\n\nPuedes volver a abrir Moon desde el menú Inicio cuando quieras. ¿Continuar?",
+            "Moon va se fermer, la barre des tâches de Windows va revenir et l'Explorateur de fichiers va redémarrer.\n\nVous pourrez rouvrir Moon depuis le menu Démarrer quand vous voudrez. Continuer ?",
+            "O Moon vai fechar, a barra de tarefas do Windows vai voltar e o Explorador de Arquivos vai reiniciar.\n\nVocê pode abrir o Moon de novo pelo menu Iniciar quando quiser. Continuar?",
         ],
     ),
     (
@@ -717,11 +713,6 @@ const WORDS: &[(&str, [&str; 4])] = &[
             "Escolha um programa ou atalho para fixar na barra",
         ],
     ),
-    (
-        "star_continue",
-        ["CONTINUE?", "CONTINUAR?", "CONTINUER ?", "CONTINUAR?"],
-    ),
-    ("star_yes", ["YES", "SI", "OUI", "SIM"]),
     (
         "live_wallpaper",
         [
@@ -810,11 +801,6 @@ const WORDS: &[(&str, [&str; 4])] = &[
             "Supprimer le dossier",
             "Excluir a pasta",
         ],
-    ),
-    ("star_no", ["NO", "NO", "NON", "NAO"]),
-    (
-        "star_auto",
-        ["STARTING IN", "EMPIEZA EN", "DEBUT DANS", "COMECA EM"],
     ),
     (
         "going_to_sleep",
@@ -1795,12 +1781,12 @@ const WORDS: &[(&str, [&str; 4])] = &[
         ],
     ),
     (
-        "norbanner_settings",
+        "moon_settings",
         [
-            "Norbanner settings",
-            "Ajustes de Norbanner",
-            "Paramètres de Norbanner",
-            "Configurações do Norbanner",
+            "Moon settings",
+            "Ajustes de Moon",
+            "Paramètres de Moon",
+            "Configurações do Moon",
         ],
     ),
     (

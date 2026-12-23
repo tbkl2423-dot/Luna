@@ -1,17 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  checkUpdate, defaultConfig, forgetWallpaperPreview, getAutostart, installUpdate, loadConfig, loadWallpaperPreview, listFonts, logoPreview, merge,
-  editDesktop, openReleaseNotes, openRepository, pickLogo, saveConfig, schemePreview, setAutostart,
-  DESKTOP_ICON_SIZES, HOVER_EFFECTS, LYRICS_ANIMATIONS, VARIANTS, type Config, type DesktopIconSize, type HoverEffect, type LyricsAnimation, type Palette, type Patch, type UpdateInfo,
+  defaultConfig, forgetWallpaperPreview, getAutostart, loadConfig, loadWallpaperPreview, listFonts, logoPreview, merge,
+  editDesktop, openRepository, pickLogo, saveConfig, schemePreview, setAutostart,
+  DESKTOP_ICON_SIZES, HOVER_EFFECTS, LYRICS_ANIMATIONS, VARIANTS, type Config, type DesktopIconSize, type HoverEffect, type LyricsAnimation, type Palette, type Patch,
 } from "./config";
 import type { Boton } from "./ConstruirBoton";
 import { Card, ColourInput, ListEditor, Row, Segmented, Select, Slider, Stepper, SubRow, Toggle, VisualChoices } from "./controls";
 import { LANGUAGE_OPTIONS, resolveLanguage, textsFor, type Texts } from "./i18n";
-import { UpdateBanner } from "./UpdateBanner";
 import { WallpaperGallery } from "./WallpaperGallery";
 import { DesktopThemes } from "./DesktopThemes";
 import { LunaPage } from "./LunaPage";
@@ -187,12 +185,6 @@ export function App() {
   const [section, setSection] = useState<Section>("chat");
   const [error, setError] = useState<string | null>(null);
   const [wallpaper, setWallpaper] = useState<string | null>(null);
-  const [update, setUpdate] = useState<UpdateInfo | null>(null);
-  const [updateHidden, setUpdateHidden] = useState(false);
-  const [checking, setChecking] = useState<"idle" | "checking" | "current" | "failed">("idle");
-  const [installing, setInstalling] = useState(false);
-  const [installFailed, setInstallFailed] = useState(false);
-  const [progress, setProgress] = useState<number | null>(null);
   const [version, setVersion] = useState("");
   const [customLogo, setCustomLogo] = useState<string | null>(null);
   const pending = useRef<Patch<Config>>({});
@@ -246,28 +238,6 @@ export function App() {
     schemePreview(theme).then((p) => { if (alive) setPalette(p); }).catch(() => {});
     return () => { alive = false; };
   }, [theme?.source, theme?.sourceColor, theme?.mode, theme?.variant, wallpaper]);
-
-  const checkForUpdate = useCallback(() => {
-    setChecking("checking");
-    checkUpdate()
-      .then((info) => { setUpdate(info); setChecking(info ? "idle" : "current"); })
-      .catch(() => setChecking("failed"));
-  }, []);
-
-  useEffect(() => {
-    if (config?.general.checkUpdates) checkForUpdate();
-    // Only once, when the configuration first arrives.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config === null]);
-
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    listen<{ downloaded: number; total: number | null }>("update-progress", (event) => {
-      const { downloaded, total } = event.payload;
-      setProgress(total ? downloaded / total : null);
-    }).then((stop) => { unlisten = stop; }).catch(() => {});
-    return () => unlisten?.();
-  }, []);
 
   // Ctrl+K opens the settings search from anywhere.
   useEffect(() => {
@@ -444,8 +414,6 @@ export function App() {
     { section: "performance", label: t.neonFrame, target: "performance-neon", keywords: "neon frame neon rendimiento" },
     { section: "performance", label: t.transparency, target: "performance-transparency", keywords: "transparency transparencia rendimiento" },
     { section: "performance", label: t.animations, target: "performance-animations", keywords: "animations animaciones animacion" },
-    { section: "performance", label: t.startupAnimation, target: "performance-animations", keywords: "startup inicio animacion" },
-    { section: "performance", label: t.shutdownAnimation, target: "performance-animations", keywords: "shutdown apagado animacion" },
     { section: "performance", label: t.galleryAnimation, target: "performance-gallery", keywords: "gallery galeria animacion" },
     { section: "performance", label: t.desktop, target: "performance-desktop", keywords: "desktop escritorio rendimiento" },
     { section: "performance", label: t.performanceDisableEffects, target: "performance-quick", keywords: "heavy effects pesados desactivar" },
@@ -458,9 +426,6 @@ export function App() {
     { section: "general", label: t.audioStep, target: "audio", keywords: "audio step paso volumen" },
     { section: "general", label: t.brightnessStep, target: "audio", keywords: "brightness step paso brillo" },
     { section: "general", label: t.wallpaperDir, target: "wallpaper-dir", keywords: "wallpaper folder carpeta fondos" },
-    { section: "general", label: t.updates, target: "updates", keywords: "updates update actualizaciones actualizar" },
-    { section: "general", label: t.checkUpdates, target: "updates", keywords: "check updates buscar actualizaciones" },
-    { section: "general", label: t.autoUpdate, target: "updates", keywords: "auto update actualizar automatico" },
     { section: "general", label: t.reset, target: "reset", keywords: "reset restore restablecer restaurar" },
     { section: "about", label: t.navAbout, target: "about", keywords: "about version github repository" },
     { section: "about", label: t.checkNow, target: "about", keywords: "check now buscar actualizacion" },
@@ -967,14 +932,6 @@ export function App() {
             format={(v) => (v === 0 ? "—" : `${(v / 100).toFixed(1)}×`)}
             onChange={(v) => change({ appearance: { animScale: v / 100 } })} />
         </Row>
-        <Row label={t.startupAnimation} hint={t.startupAnimationHint}>
-          <Toggle label={t.startupAnimation} checked={config.appearance.startupAnimation ?? true}
-            onChange={(startupAnimation) => change({ appearance: { startupAnimation } })} />
-        </Row>
-        <Row label={t.shutdownAnimation} hint={t.shutdownAnimationHint}>
-          <Toggle label={t.shutdownAnimation} checked={config.appearance.shutdownAnimation ?? true}
-            onChange={(shutdownAnimation) => change({ appearance: { shutdownAnimation } })} />
-        </Row>
       </Card>
       <Card id="performance-effects" title={t.performanceEffects} hint={t.performanceEffectsHint}>
         <Row id="performance-neon" label={t.neonFrame} hint={t.neonFrameHint}>
@@ -1008,8 +965,6 @@ export function App() {
             appearance: {
               neonFrame: false,
               transparency: { enabled: false },
-              startupAnimation: false,
-              shutdownAnimation: false,
             },
             launcher: { galleryAnimation: false },
           })}>{t.performanceDisableEffects}</button>
@@ -1060,16 +1015,6 @@ export function App() {
             onChange={(e) => change({ paths: { wallpaperDir: e.target.value } })} />
         </Row>
       </Card>
-      <Card id="updates" title={t.updates}>
-        <Row label={t.checkUpdates}>
-          <Toggle label={t.checkUpdates} checked={config.general.checkUpdates}
-            onChange={(checkUpdates) => change({ general: { checkUpdates } })} />
-        </Row>
-        <SubRow open={false} label={t.autoUpdate}>
-          <Toggle label={t.autoUpdate} checked={config.general.autoUpdate}
-            onChange={(autoUpdate) => change({ general: { autoUpdate } })} />
-        </SubRow>
-      </Card>
       <div id="reset" className="danger-zone">
         <button type="button" className="text-button" onClick={reset}>{t.reset}</button>
       </div>
@@ -1090,9 +1035,7 @@ export function App() {
             <p className="about-version">{t.version} {version}</p>
           </div>
         </div>
-        <Row label={t.updates} hint={checking === "checking" ? t.checking : checking === "current" ? t.upToDate : checking === "failed" ? t.checkFailed : undefined}>
-          <button type="button" className="tonal-button" disabled={checking === "checking"} onClick={checkForUpdate}>{t.checkNow}</button>
-        </Row>
+        <Row label={t.updates} hint="Las pone Luna: pídele «actualiza Moon» en el chat."><span /></Row>
         <Row label={t.repository}>
           <button type="button" className="tonal-button" onClick={() => void openRepository()}>GitHub</button>
         </Row>
@@ -1204,16 +1147,6 @@ export function App() {
             <button type="button" aria-label="✕" onClick={() => void getCurrentWindow().close()}>✕</button>
           </span>
         </header>
-        {update && !updateHidden && (window as { lunaAvisoActualizar?: boolean }).lunaAvisoActualizar ? (
-          <UpdateBanner t={t} info={update} progress={progress} installing={installing} failed={installFailed}
-            onInstall={() => {
-              setInstalling(true);
-              setInstallFailed(false);
-              installUpdate().catch(() => { setInstalling(false); setInstallFailed(true); });
-            }}
-            onLater={() => setUpdateHidden(true)}
-            onNotes={() => { if (update.notes) void openReleaseNotes(update.notes); }} />
-        ) : null}
         {error ? <p className="error" role="alert">{error}</p> : null}
         <div className="page" key={section}>{pages[section]}</div>
       </main>

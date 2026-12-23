@@ -230,6 +230,9 @@ def protegido(e, cfg):
     texto = f"{e['nombre']} {e['comando']}".lower()
     if any(x in texto for x in ("rainmeter", "windhawk", "translucenttb", "widget", "platformexperienceshelper", "softlanding")):
         return True
+    from . import limpieza
+    if limpieza.de_luna(e["nombre"], e["comando"], cfg):  # Moon, FanControl, sensores...: Luna los necesita al entrar
+        return True
     if e["tipo"] in ("winsistema", "winservicio") and e["nombre"].lower() in {
         "lanmanserver", "cdpsvc", "dps", "wdisystemhost", "pcasvc", "wsearch",
     }:

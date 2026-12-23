@@ -11,9 +11,9 @@
 //! row, so a frame with the mixer open stays cheap. Shading comes from the
 //! theme's surfaces, with the accent kept for state and controls.
 
-use norbanner_core::geom::Rect;
-use norbanner_shell::audio_devices::Device;
-use norbanner_theme::Color;
+use moon_core::geom::Rect;
+use moon_shell::audio_devices::Device;
+use moon_theme::Color;
 
 use crate::{
     actions::Action,

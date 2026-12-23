@@ -104,7 +104,7 @@ def test_luna_system_sobre_el_codigo_real(tmp_path):
     assert '["chat", "botones", "construir", "equipo", "about"]' in app and 'src={moonLogo}' in app
     assert 'className="nav-logo brand-logo"' not in app and 'className="about-logo brand-logo"' not in app
     assert "Basado en Norbanner (licencia MIT)" in app  # la licencia pide conservar el aviso
-    assert "lunaAvisoActualizar ? (" in app
+    assert "installUpdate" not in app and "checkUpdate(" not in app  # nada en el panel baja el original
     main = (tmp_path / "apps/settings/src-tauri/src/main.rs").read_text(encoding="utf-8")
     assert "mod luna;" in main and "luna::luna_plan" in main
     tauri = json.loads((tmp_path / nu.TAURI).read_text(encoding="utf-8"))
@@ -170,9 +170,9 @@ def test_cargo_usa_el_target_del_proyecto_aunque_el_entorno_indique_otro(monkeyp
 
     monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path / "cache"))
     monkeypatch.setattr(nu.subprocess, "run", compilar)
-    for paquete in ("norbanner", "norbanner-settings"):
+    for paquete, archivo in nu.PROGRAMA.items():
         _, exe = nu._cargo_release(tmp_path, paquete)
-        assert exe == tmp_path / "target" / "release" / f"{paquete}.exe"
+        assert exe == tmp_path / "target" / "release" / archivo
 
 
 def test_validar(monkeypatch, tmp_path):
@@ -427,6 +427,46 @@ def test_registrar_moon_deja_como_quitarlo(tmp_path, monkeypatch):
         assert (tmp_path / "quitar-moon.ps1").is_file() and corridas[0][1:] == ["--autostart", "on"]
     finally:
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, clave)
+
+
+def test_moon_no_trae_el_actualizador_del_autor(tmp_path):
+    """2026-12-22: su «Actualizar ahora» bajaba el Norbanner original y quitaba Moon. Ya no está, y no puede volver."""
+    vistos = [r for r in (nu.carpeta("0.1.94"), nu.rutas.MOON) if (r / "apps").is_dir()]
+    if not vistos:
+        pytest.skip("sin el código de Moon")
+    for raiz in vistos:
+        assert nu.actualizador_del_autor(raiz) == []
+    conf = tmp_path / nu.TAURI
+    conf.parent.mkdir(parents=True)
+    conf.write_text('{\n  "plugins": {\n    "updater": {}\n  }\n}\n', encoding="utf-8")
+    assert nu.actualizador_del_autor(tmp_path)[0][:2] == (nu.TAURI, 3)
+    with pytest.raises(RuntimeError, match="encima de Moon"):
+        nu.compilar_panel(tmp_path, "0.1.95")
+
+
+def test_si_el_original_se_metio_primero_vuelve_moon(pc, tmp_path, monkeypatch):
+    bueno = tmp_path / "bueno.exe"
+    bueno.write_bytes(b"barra 088 parchada")
+    norbanner.guardar_parche(bueno, "0.1.88")
+    (pc / "norbanner.exe").write_bytes(b"original del autor 0.1.95")
+    _, prev = nu.actualizar({}, "ultima")
+    assert (Path(prev["respaldo"]) / "norbanner.exe").read_bytes() == b"barra 088 parchada"  # deshacer no trae el original
+    assert (pc / "norbanner.exe").read_bytes() == b"barra 090 parchada"
+
+
+def test_actualizar_pasa_primero_por_ollama(monkeypatch):
+    """2026-12-22, usuario: "la actualización debe pasar por ollama primero para transcribir el código a moon"."""
+    from luna import dominios, moon_actualizar
+    from luna.agentes import windows
+    pasos = []
+    monkeypatch.setattr(moon_actualizar, "actualizar", lambda cfg, v: pasos.append(v) or ("ok", {}))
+    monkeypatch.setattr(nu, "actualizar", lambda *a: pytest.fail("no se instala sin que Ollama lo escriba en Moon"))
+    for v in ("ultima", "0.1.95"):
+        herramientas.HERRAMIENTAS["actualizar_norbanner"]["ejecutar"]({}, {}, version=v)
+    assert pasos == [None, "0.1.95"]
+    for frase in ("actualiza moon", "Actualiza a Moon", "actualiza norbanner"):
+        assert windows.pide_actualizar(frase) and dominios.clasificar(frase) == "diseno", frase
+        assert windows.actualizar_plan(frase)["acciones"][0]["args"] == {"version": "ultima"}
 
 
 def test_nada_instala_norbanner_del_autor():

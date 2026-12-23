@@ -4,9 +4,9 @@
 
 use std::time::Instant;
 
-use norbanner_config::FenceSetting;
-use norbanner_core::geom::Rect;
-use norbanner_shell::desktop_items;
+use moon_config::FenceSetting;
+use moon_core::geom::Rect;
+use moon_shell::desktop_items;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, GetKeyState, VK_CONTROL};
 
 use super::App;

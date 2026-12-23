@@ -495,10 +495,21 @@ def diseno_norbanner(e):
     perfil = "max" if (e["ram_gb"] < 8 or not e.get("gpu_vendedores")) else "balanced"
     if e["tipo"] == "laptop":
         perfil = "max" if not potente else "balanced"  # la batería dura más con menos animación
-    args = {"ajustes": {"appearance.performance": perfil}}
+    # 2026-12-22, usuario: "moon debe dejar la barra abajo y la pantalla completa de las apps encima de la barra".
+    # border.thickness 2 = el mínimo de Moon (con fondo False no se ve).
+    args = {"lado": "abajo", "centrada": True, "ocultar": False, "menu": "abajo", "fondo": False,
+            "ajustes": {"appearance.performance": perfil, "general.reserveSpace": False, "border.thickness": 2.0,
+                        "border.rounding": 0.0, "appearance.neonFrame": False}}
     if e["tipo"] == "laptop":
         args["mostrar"] = ["logo", "apps", "bandeja", "reloj", "estado", "usuario"]
     return args
+
+
+def es_diseno_del_autor(d):
+    """¿Sigue como lo trae el Norbanner original (barra a la izquierda, siempre fija, y marco)? Entonces nadie lo eligió."""
+    bar, borde = d.get("bar", {}), d.get("border", {})
+    return (bar.get("side", "left") == "left" and bar.get("persistent", True) and not bar.get("centered", False)
+            and borde.get("thickness", 10) == 10 and borde.get("rounding", 25) == 25)
 
 
 def _norbanner(cfg, e, avance):
@@ -536,8 +547,12 @@ def _norbanner(cfg, e, avance):
             time.sleep(1)
     if not norbanner.leer():
         raise RuntimeError("Norbanner no ha iniciado con una configuración válida.")
+    norbanner.apagar_original()  # 2026-12-22: su «Actualizar ahora» bajaba el Norbanner del autor y quitaba Moon
     escritorios = _escritorios_luna()
     if (CARPETA / "norbanner_fijos.json").is_file():
+        if es_diseno_del_autor(norbanner.leer()):  # lo dejó así un instalador de Luna de antes
+            texto, _ = norbanner.general(cfg, **diseno_norbanner(e))
+            return "Moon instalado; cambié el diseño original por el de Moon. " + texto + escritorios
         return "Norbanner de Luna instalado; ya tenía tu diseño y no lo cambié." + escritorios
     avance(0.85, "Poniendo el fondo de pantalla de Moon")
     fondo = poner_fondo_defecto()
@@ -1076,6 +1091,7 @@ PASOS_VERIFICAR = [("esperar", "Esperando a que Windows termine de arrancar", 45
                    ("tareas", "Revisando las tareas de Luna", 30),
                    ("drivers", "Revisando que todos los dispositivos tengan driver", 60),
                    ("programas", "Revisando Norbanner, ventiladores y luces", 60),
+                   ("calor", "Revisando qué tanto se calentó el procesador", 5),
                    ("anomalias", "Buscando y arreglando anomalías", 120)]
 
 
@@ -1113,6 +1129,25 @@ def reiniciar(avance, segundos=120):
 def _proceso(nombre):
     import psutil
     return any((p.info["name"] or "").lower() == nombre for p in psutil.process_iter(["name"]))
+
+
+def calor_procesador(cfg, horas=24):
+    """2026-12-22: una PC llegó a 92 °C mientras se instalaba y la verificación dijo que todo estaba bien, porque la
+    revisa ya en reposo. Aquí cuenta lo más alto que se midió."""
+    from datetime import timedelta
+    from . import panel_luna, registro, vigia
+    desde = datetime.now() - timedelta(hours=horas)
+    medidas = [(vigia.estadisticas(cfg, desde.isoformat()) or {}).get("cpu_temp_max")]
+    with registro._db(cfg) as con:
+        medidas += con.execute("SELECT MAX(cpu_temp_max) FROM registro WHERE fecha >= ?",
+                               (f"{desde:%Y-%m-%dT%H:%M}",)).fetchone()
+    maxima = max((m for m in medidas if m is not None), default=None)
+    if maxima is None:
+        return "No hay lecturas de temperatura del procesador: no lo puedo asegurar."
+    if maxima >= panel_luna.CPU_CALIENTE:
+        raise RuntimeError(f"El procesador llegó a {maxima:.0f} °C. Revisa el disipador, la pasta térmica y el polvo: "
+                           "eso no lo arregla un programa.")
+    return f"Lo más alto que se midió: {maxima:.0f} °C."
 
 
 def verificar(cfg, avance):
@@ -1155,14 +1190,28 @@ def verificar(cfg, avance):
             if not _proceso("fancontrol.exe"):
                 subprocess.run(["schtasks", "/run", "/tn", "\\FanControl"], capture_output=True, creationflags=0x08000000)
                 time.sleep(10)
-            (partes if _proceso("fancontrol.exe") else mal).append("FanControl")
+            if not _proceso("fancontrol.exe"):
+                mal.append("FanControl no está abierto")
+            else:  # abierto no basta: tiene que llevar los perfiles de Luna (2026-12-22)
+                try:
+                    if ventiladores.pendiente():
+                        ventiladores.configurar(abrir=False)
+                    ventiladores.cambiar("normal")
+                    for _ in range(10):
+                        if ventiladores.perfil_puesto():
+                            break
+                        time.sleep(1)
+                    partes.append("FanControl con los perfiles de Luna" + (
+                        "" if ventiladores.perfil_puesto() else " (no pude confirmar cuál tiene puesto)"))
+                except (RuntimeError, OSError, ValueError, KeyError) as ex:
+                    mal.append(f"ventiladores sin los perfiles de Luna ({ex})")
         if luces.leer_estado().get("modo"):
             if not luces.corriendo():
                 luces.restaurar()
                 time.sleep(5)
             (partes if luces.corriendo() else mal).append("luces (OpenRGB)")
         if mal:
-            raise RuntimeError("No están corriendo: " + ", ".join(mal))
+            raise RuntimeError("Falta: " + ", ".join(mal))
         return "Corriendo: " + ", ".join(partes)
 
     def anomalias():
@@ -1176,7 +1225,8 @@ def verificar(cfg, avance):
         return f"{len(encontradas)} anomalía(s) revisadas" + (f"; arreglé: {'; '.join(arreglos[:5])}" if arreglos else "")
 
     funciones = {"esperar": lambda: time.sleep(45) or "Listo.", "ollama": ollama, "tareas": tareas,
-                 "drivers": drivers_, "programas": programas, "anomalias": anomalias}
+                 "drivers": drivers_, "programas": programas, "calor": lambda: calor_procesador(cfg),
+                 "anomalias": anomalias}
     for i, (clave, texto, _) in enumerate(lista):
         avance.empezar(i, texto)
         try:

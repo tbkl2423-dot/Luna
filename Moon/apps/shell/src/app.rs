@@ -18,8 +18,8 @@ use std::{
 use std::net::{SocketAddr, TcpStream};
 
 use anyhow::{Context, Result};
-use norbanner_config::{Config, Mode, SchemeSource, Side};
-use norbanner_shell::{
+use moon_config::{Config, Mode, SchemeSource, Side};
+use moon_shell::{
     desktops::{self, WindowDesktops},
     icons::IconImage,
     launcher as shell_launcher, session as shell_session, shell_link,
@@ -30,7 +30,7 @@ use norbanner_shell::{
     watch::{FileWatch, RegistryWatch},
     workarea::{self, Reserve},
 };
-use norbanner_theme::{Theme, Variant};
+use moon_theme::{Theme, Variant};
 use windows::{
     Win32::{
         Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
@@ -94,10 +94,6 @@ pub const WM_MEDIA: u32 = WM_APP + 13;
 pub const WM_DESKTOPS: u32 = WM_APP + 14;
 pub const WM_WORKER: u32 = WM_APP + 15;
 pub const WM_LOCK_KEYS: u32 = WM_APP + 17;
-/// Enter or Space while Star Play waits: PLAY.
-pub const WM_STAR_PLAY: u32 = WM_APP + 41;
-/// An arrow key on Star Play: YES ↔ NO.
-pub const WM_STAR_TOGGLE: u32 = WM_APP + 42;
 pub const WM_CONFIG: u32 = WM_APP + 18;
 /// The wallpaper's registry key changed.
 pub const WM_WALLPAPER: u32 = WM_APP + 19;
@@ -170,8 +166,8 @@ enum Work {
     /// Every app, the ids of those pinned to Windows' taskbar, and how
     /// much Windows has seen each used.
     Apps(
-        Vec<norbanner_shell::apps::App>,
-        Vec<norbanner_shell::pins::Pin>,
+        Vec<moon_shell::apps::App>,
+        Vec<moon_shell::pins::Pin>,
         std::collections::HashMap<String, u32>,
     ),
     Avatar(IconImage),
@@ -180,35 +176,35 @@ enum Work {
     /// Pictures of windows for the windows panel.
     Previews(Vec<(isize, Option<IconImage>)>),
     /// The apps running in the background, for the tray bubble.
-    Tray(Vec<norbanner_shell::tray_apps::TrayApp>),
+    Tray(Vec<moon_shell::tray_apps::TrayApp>),
     /// The apps with sound, for the volume mixer.
-    Mixer(Vec<norbanner_shell::mixer::AppVolume>),
+    Mixer(Vec<moon_shell::mixer::AppVolume>),
     /// The speakers and the microphones, for the volume mixer.
     AudioDevices(
-        Vec<norbanner_shell::audio_devices::Device>,
-        Vec<norbanner_shell::audio_devices::Device>,
+        Vec<moon_shell::audio_devices::Device>,
+        Vec<moon_shell::audio_devices::Device>,
     ),
     /// A Wi-Fi scan.
-    Wifi(norbanner_shell::wifi::Report),
+    Wifi(moon_shell::wifi::Report),
     /// How joining a network went.
-    WifiJoined(String, norbanner_shell::wifi::Outcome),
+    WifiJoined(String, moon_shell::wifi::Outcome),
     /// A Bluetooth look; `true` when it included a search nearby.
-    Bluetooth(norbanner_shell::bluetooth::Report, bool),
+    Bluetooth(moon_shell::bluetooth::Report, bool),
     /// How a change to a device went: its id, whether it worked, and the
     /// words' key for when it did not.
     BluetoothDone(String, bool, &'static str),
     Brightness(isize, f32),
     Weather(Result<crate::weather::Report, String>),
     /// The bar's pins, rebuilt after `bar.pins` changed.
-    Pins(Vec<norbanner_shell::pins::Pin>),
+    Pins(Vec<moon_shell::pins::Pin>),
     /// An app to add to the bar's pins (asked for from its menu).
-    Pinned(norbanner_shell::pins::Pin),
+    Pinned(moon_shell::pins::Pin),
     /// The wallpaper at the screens' size, for the desktop.
-    Wallpaper(u64, norbanner_shell::icons::IconImage),
+    Wallpaper(u64, moon_shell::icons::IconImage),
     /// A decoded wallpaper preview for the launcher gallery.
-    WallpaperPreview(PathBuf, Option<norbanner_shell::icons::IconImage>),
+    WallpaperPreview(PathBuf, Option<moon_shell::icons::IconImage>),
     /// Claude Code's tokens, for the Claude widget.
-    Claude(norbanner_shell::claude_usage::Usage),
+    Claude(moon_shell::claude_usage::Usage),
     /// A wallpaper's picture for the launcher's slider.
     WallThumb(PathBuf, Option<IconImage>),
     /// A wallpaper was set (or not).
@@ -216,7 +212,7 @@ enum Work {
     /// What the Desktop folder holds, and (the first time) where Windows'
     /// desktop showed it.
     DeskItems(
-        Vec<norbanner_shell::desktop_items::DesktopItem>,
+        Vec<moon_shell::desktop_items::DesktopItem>,
         Vec<(String, i32, i32)>,
     ),
 }
@@ -323,7 +319,7 @@ unsafe extern "system" fn win_event(
     }
     match event {
         // Windows' volume or brightness indicator: hidden at once, and
-        // Norbanner's sliders show the level instead.
+        // Moon's sliders show the level instead.
         EVENT_OBJECT_SHOW if crate::flyouts::hide_if_indicator(hwnd) => {
             events::push(Event::Service(WM_SYSTEM_OSD));
         }
@@ -452,7 +448,7 @@ fn take_focus(hwnd: HWND) {
 /// The wallpaper file and when it was written, to notice a new wallpaper
 /// even when Windows reuses the same path.
 fn wallpaper_stamp() -> Option<(PathBuf, Option<std::time::SystemTime>)> {
-    let path = norbanner_shell::wallpaper::current()?;
+    let path = moon_shell::wallpaper::current()?;
     let written = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
     Some((path, written))
 }
@@ -487,7 +483,7 @@ fn start_menu_open() -> bool {
 }
 
 fn battery_click_outside(
-    content: norbanner_core::geom::Rect,
+    content: moon_core::geom::Rect,
     point: (f32, f32),
     action: Option<&Action>,
 ) -> bool {
@@ -550,7 +546,7 @@ fn full_screen_app() -> bool {
         let class = String::from_utf16_lossy(&class[..len]);
         if matches!(
             class.as_str(),
-            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Norbanner"
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Moon"
         ) {
             return false;
         }
@@ -614,17 +610,17 @@ fn first_decodable<T>(
 }
 
 /// The bar's logo: the image at `path` (any format Windows decodes, PNG
-/// with transparency included), or Norbanner's own when empty or unreadable.
+/// with transparency included), or Moon's own when empty or unreadable.
 /// Requires COM on the calling thread.
 pub(crate) fn load_logo(path: &str) -> Option<IconImage> {
-    static BUNDLED: &[u8] = include_bytes!("../../../assets/brand/norbanner-1024.png");
+    static BUNDLED: &[u8] = include_bytes!("../../../assets/brand/moon-1024.png");
     let path = path.trim();
     if !path.is_empty()
-        && let Some(image) = norbanner_shell::wallpaper::thumbnail(std::path::Path::new(path), 256)
+        && let Some(image) = moon_shell::wallpaper::thumbnail(std::path::Path::new(path), 256)
     {
         return Some(trim_transparent(image));
     }
-    norbanner_shell::imagery::decode(BUNDLED, 128, 4_000_000)
+    moon_shell::imagery::decode(BUNDLED, 128, 4_000_000)
 }
 
 /// Crops transparent margins (logos often come with a wide empty border),
@@ -670,7 +666,7 @@ fn trim_transparent(image: IconImage) -> IconImage {
     }
 }
 
-/// Norbanner's Settings app, installed beside the shell.
+/// Moon's Settings app, installed beside the shell.
 fn settings_exe() -> Option<PathBuf> {
     std::env::current_exe()
         .ok()
@@ -691,6 +687,10 @@ fn settings_dev_server_available() -> bool {
         true
     }
 }
+
+/// Moon never looks for, offers or installs the author's updates: their
+/// installer puts the original Moon over Moon. Luna updates Moon.
+const AUTHOR_UPDATES: bool = false;
 
 /// How long between background looks for a newer version.
 const UPDATE_EVERY: Duration = Duration::from_secs(20 * 60 * 60);
@@ -759,7 +759,7 @@ impl UpdateCheck {
 
     fn save(&self, path: &Path) {
         if let Err(error) = std::fs::write(path, self.text()) {
-            norbanner_shell::log::line(&format!("could not save the update check: {error}"));
+            moon_shell::log::line(&format!("could not save the update check: {error}"));
         }
     }
 
@@ -772,7 +772,7 @@ impl UpdateCheck {
     }
 }
 
-/// How often Norbanner looks whether Wallpaper Engine started or closed.
+/// How often Moon looks whether Wallpaper Engine started or closed.
 const ENGINE_CHECK: Duration = Duration::from_secs(3);
 /// How often the screen sample behind the glass is taken again.
 const CAPTURE_REFRESH: Duration = Duration::from_secs(10);
@@ -795,6 +795,22 @@ fn newer(a: &str, b: &str) -> bool {
 
 fn update_check_path(config_path: &Path) -> PathBuf {
     config_path.with_file_name("update-check.txt")
+}
+
+/// Whether window `w` hides the whole bar (`depth` physical pixels along
+/// `side` of `screen`), give or take a couple of pixels.
+fn hides_the_bar(w: RECT, screen: RECT, side: Side, depth: i32) -> bool {
+    let mut strip = screen;
+    match side {
+        Side::Left => strip.right = screen.left + depth,
+        Side::Right => strip.left = screen.right - depth,
+        Side::Top => strip.bottom = screen.top + depth,
+        Side::Bottom => strip.top = screen.bottom - depth,
+    }
+    w.left <= strip.left + 2
+        && w.top <= strip.top + 2
+        && w.right >= strip.right - 2
+        && w.bottom >= strip.bottom - 2
 }
 
 /// How long since the user last touched the keyboard or mouse.
@@ -831,8 +847,8 @@ fn open_uri(uri: &str) {
 /// there from `button`, the bar icon it grows out of.
 fn bubble_reached(
     pointer: Option<(f32, f32)>,
-    bubble: norbanner_core::geom::Rect,
-    button: Option<norbanner_core::geom::Rect>,
+    bubble: moon_core::geom::Rect,
+    button: Option<moon_core::geom::Rect>,
     edge: Edge,
 ) -> bool {
     let Some((x, y)) = pointer else {
@@ -963,7 +979,7 @@ pub struct App {
     gpu: Gpu,
     control: HWND,
     screens: Vec<Screen>,
-    /// Norbanner's desktop, one layer per screen (see `desk`).
+    /// Moon's desktop, one layer per screen (see `desk`).
     desks: Vec<crate::desktop::DesktopLayer>,
     /// The desktop is being edited.
     desk_editing: bool,
@@ -981,7 +997,7 @@ pub struct App {
     /// reverse), for widgets whose text sits right on the wallpaper.
     theme_other: Theme,
     /// What the Desktop folder holds, and when its folders last changed.
-    desk_items: Vec<norbanner_shell::desktop_items::DesktopItem>,
+    desk_items: Vec<moon_shell::desktop_items::DesktopItem>,
     desk_items_stamp: Vec<Option<SystemTime>>,
     /// The selected desktop item, the last click on one (for double
     /// clicks) and an item being dragged.
@@ -1005,7 +1021,7 @@ pub struct App {
     drip_last: Option<Instant>,
     drip_saved: Instant,
     /// Follows Claude Code's logs between refreshes, on a worker.
-    claude: Arc<std::sync::Mutex<norbanner_shell::claude_usage::Tracker>>,
+    claude: Arc<std::sync::Mutex<moon_shell::claude_usage::Tracker>>,
     claude_busy: Arc<std::sync::atomic::AtomicBool>,
     config: Config,
     config_path: PathBuf,
@@ -1043,7 +1059,7 @@ pub struct App {
     engine_checked: Instant,
     captured_at: Instant,
     /// The sound's analysis, while a song plays and something shows it.
-    spectrum: Option<norbanner_shell::spectrum::Spectrum>,
+    spectrum: Option<moon_shell::spectrum::Spectrum>,
     /// Sigue analizando un momento al cambiar de canción, para no cortar ondas y LED.
     spectrum_hasta: Option<Instant>,
     /// When the open dashboard was last redrawn for what moves in it.
@@ -1092,7 +1108,7 @@ pub struct App {
     /// Windows to bring forward once the switch to their desktop lands.
     pending_activation: Option<(usize, Vec<isize>)>,
     /// Apps pinned to Windows' taskbar: always in the bar, first.
-    pins: Vec<norbanner_shell::pins::Pin>,
+    pins: Vec<moon_shell::pins::Pin>,
     /// The window in front before the launcher took the keyboard, for
     /// tools (clipboard history, emoji) that act on it.
     previous_front: isize,
@@ -1103,7 +1119,7 @@ pub struct App {
     /// When the launcher took the place of Start (see `START_GRACE`).
     start_replaced: Option<Instant>,
     /// The keyboard language just asked for, and the window it was asked of.
-    language_asked: Option<(norbanner_shell::keyboard::Context, isize)>,
+    language_asked: Option<(moon_shell::keyboard::Context, isize)>,
     /// When each app and window was first seen, so the bar keeps them in
     /// opening order instead of Windows' most-recently-used order.
     first_seen: std::collections::HashMap<String, u64>,
@@ -1116,9 +1132,7 @@ pub struct App {
     /// Asks the mixer's worker to look again, or to change an app's level.
     mixer_tx: Option<Sender<MixerJob>>,
     /// The mixer's microphone test, while it runs.
-    mic_test: Option<norbanner_shell::audio_devices::MicTest>,
-    /// The session action waiting for the Game Over to end.
-    after_overlay: Option<shell_session::Action>,
+    mic_test: Option<moon_shell::audio_devices::MicTest>,
     /// When the Wi-Fi panel last asked for a scan.
     wifi_scanned: Option<Instant>,
     /// The weather error most recently written to the shell log.
@@ -1147,10 +1161,10 @@ pub struct App {
 
 impl App {
     pub fn new() -> Result<Self> {
-        let config_path = norbanner_config::default_path();
-        let (config, error) = norbanner_config::load_or_default(&config_path);
+        let config_path = moon_config::default_path();
+        let (config, error) = moon_config::load_or_default(&config_path);
         if let Some(error) = error {
-            norbanner_shell::log::line(&format!("{error}; using defaults"));
+            moon_shell::log::line(&format!("{error}; using defaults"));
         }
         strings::set_language(config.general.language);
         paint::with_cache(|cache| {
@@ -1180,7 +1194,7 @@ impl App {
             CreateWindowExW(
                 WS_EX_TOOLWINDOW,
                 shell_link::WINDOW_CLASS,
-                w!("Norbanner"),
+                w!("Moon"),
                 WS_POPUP,
                 0,
                 0,
@@ -1294,7 +1308,6 @@ impl App {
             mixer_pending: false,
             mixer_tx: None,
             mic_test: None,
-            after_overlay: None,
             wifi_scanned: None,
             weather_error_logged: None,
             bluetooth_looked: None,
@@ -1314,7 +1327,7 @@ impl App {
             config,
         };
         app.state.started = Some(Instant::now());
-        app.state.user_name = norbanner_shell::user::display_name();
+        app.state.user_name = moon_shell::user::display_name();
         app.state.icons.start(control);
         app.install_win_events();
         app.hooks
@@ -1345,14 +1358,9 @@ impl App {
         app.adopt_notes();
         app.resume_update();
         // Wallpaper Engine, if it already runs, has the desktop's wallpaper.
-        let engine = norbanner_shell::wallpaper::engine_folder();
+        let engine = moon_shell::wallpaper::engine_folder();
         if engine.is_some() {
             app.engine_changed(engine);
-        }
-        // The intro covers the screens while everything else settles.
-        if app.config.appearance.startup_animation {
-            app.state.overlay = Some(crate::modules::overlay::Overlay::star_play());
-            crate::hotkeys::set_star_play(true);
         }
         Ok(app)
     }
@@ -1411,19 +1419,19 @@ impl App {
                 if let Some(logo) = load_logo(&logo_path) {
                     let _ = tx.send(Work::Logo(logo));
                 }
-                if let Some(avatar) = norbanner_shell::user::picture()
-                    .and_then(|p| norbanner_shell::wallpaper::thumbnail(&p, 160))
+                if let Some(avatar) = moon_shell::user::picture()
+                    .and_then(|p| moon_shell::wallpaper::thumbnail(&p, 160))
                 {
                     let _ = tx.send(Work::Avatar(avatar));
                 }
                 notify();
-                let apps = norbanner_shell::apps::list();
+                let apps = moon_shell::apps::list();
                 // The bar's own pins once it has them, else the taskbar's.
                 let pins = match &own_pins {
-                    Some(ids) => norbanner_shell::pins::configured(ids),
-                    None => norbanner_shell::pins::taskbar(&apps),
+                    Some(ids) => moon_shell::pins::configured(ids),
+                    None => moon_shell::pins::taskbar(&apps),
                 };
-                let used = norbanner_shell::userassist::scores(&apps);
+                let used = moon_shell::userassist::scores(&apps);
                 let _ = tx.send(Work::Apps(apps, pins, used));
                 notify();
             });
@@ -1435,7 +1443,7 @@ impl App {
             .name("brightness".into())
             .spawn(move || {
                 for monitor in monitors {
-                    if let Some(value) = norbanner_shell::brightness::get(monitor) {
+                    if let Some(value) = moon_shell::brightness::get(monitor) {
                         let _ = tx.send(Work::Brightness(monitor, value));
                         notify();
                     }
@@ -1454,10 +1462,10 @@ impl App {
                     for (monitor, request) in burst {
                         match request {
                             Some(value) => {
-                                norbanner_shell::brightness::set(monitor, value);
+                                moon_shell::brightness::set(monitor, value);
                             }
                             None => {
-                                if let Some(value) = norbanner_shell::brightness::get(monitor) {
+                                if let Some(value) = moon_shell::brightness::get(monitor) {
                                     let _ = tx.send(Work::Brightness(monitor, value));
                                     notify();
                                 }
@@ -1477,7 +1485,7 @@ impl App {
         let spawned = thread::Builder::new().name("mixer".into()).spawn(move || {
             // SAFETY: COM for this worker thread only.
             let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-            let mut mixer = norbanner_shell::mixer::MixerControl::new();
+            let mut mixer = moon_shell::mixer::MixerControl::new();
             while let Ok(first) = mrx.recv() {
                 // Everything already waiting goes in the same batch. A drag
                 // can send many levels; only the last one matters.
@@ -1508,7 +1516,7 @@ impl App {
                     mixer.set_mute(path, *muted);
                 }
                 if refresh {
-                    use norbanner_shell::audio_devices::{Flow, list};
+                    use moon_shell::audio_devices::{Flow, list};
                     let _ = tx.send(Work::Mixer(mixer.apps()));
                     let _ = tx.send(Work::AudioDevices(list(Flow::Output), list(Flow::Input)));
                     // SAFETY: Posting to a possibly destroyed window is harmless.
@@ -1536,7 +1544,7 @@ impl App {
         // Wallpaper Engine's choice too: it rewrites its settings file for
         // many reasons, and only a new wallpaper there counts.
         let engine = if self.state.engine {
-            norbanner_shell::wallpaper::engine()
+            moon_shell::wallpaper::engine()
         } else {
             None
         };
@@ -1589,7 +1597,7 @@ impl App {
             .spawn(move || {
                 // SAFETY: COM for this worker thread only.
                 let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-                use norbanner_shell::wallpaper;
+                use moon_shell::wallpaper;
                 let engine = wallpaper::engine();
                 let current = wallpaper::current();
                 // From the screen there is a sharp capture for the lens, so
@@ -1625,7 +1633,7 @@ impl App {
                         // The theme's colours come from this same capture,
                         // taken with our own layers out of the way.
                         let pixels = wallpaper::pixels_of(captured);
-                        if let Some(source) = norbanner_theme::source_from_pixels(&pixels) {
+                        if let Some(source) = moon_theme::source_from_pixels(&pixels) {
                             let _ = tx.send(Work::Theme(generation, source));
                         }
                         wake(control);
@@ -1664,7 +1672,7 @@ impl App {
             .spawn(move || {
                 // SAFETY: COM for this worker thread only.
                 let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-                use norbanner_shell::wallpaper;
+                use moon_shell::wallpaper;
                 if from_screen {
                     // The colours come from the capture load_backdrop takes,
                     // with our layers hidden - not from a second one.
@@ -1673,7 +1681,7 @@ impl App {
                 let source = wallpaper::engine()
                     .and_then(|path| wallpaper::pixels(&path))
                     .or_else(|| wallpaper::current().and_then(|path| wallpaper::pixels(&path)))
-                    .and_then(|pixels| norbanner_theme::source_from_pixels(&pixels));
+                    .and_then(|pixels| moon_theme::source_from_pixels(&pixels));
                 if let Some(source) = source {
                     let _ = tx.send(Work::Theme(generation, source));
                     // SAFETY: As in `start_workers`.
@@ -1705,9 +1713,9 @@ impl App {
             }
             SchemeSource::Accent => system::accent_color()
                 .map(|[r, g, b]| (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)),
-            SchemeSource::Custom => norbanner_config::parse_hex(&self.config.theme.source_color),
+            SchemeSource::Custom => moon_config::parse_hex(&self.config.theme.source_color),
         }
-        .unwrap_or(norbanner_theme::DEFAULT_SOURCE);
+        .unwrap_or(moon_theme::DEFAULT_SOURCE);
         self.theme = Theme::from_source(source, dark, variant);
         self.theme_other = Theme::from_source(source, !dark, variant);
         self.mark_all_dirty();
@@ -1748,6 +1756,54 @@ impl App {
             screen.top_shared = rects.iter().any(|o| o.bottom == r.top && overlaps_h(o));
         }
         Ok(())
+    }
+
+    /// Moon: with the bar's place not reserved, the bar stays put under the
+    /// applications. Notes which screens have one hiding the whole bar.
+    fn refresh_covered(&mut self) {
+        let over = self.config.windows_over_bar();
+        let windows: Vec<RECT> = if over {
+            self.tracker
+                .list()
+                .iter()
+                .filter(|w| !w.minimized)
+                .filter_map(|w| tracker::visible_rect(w.hwnd))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let (side, border) = (self.config.bar.side, self.config.border.thickness);
+        for screen in &mut self.screens {
+            let t = Tokens::for_scale(&self.config, screen.scale);
+            let depth = (bar::width(t.bar_inner, border, t.padding.small) * screen.scale) as i32;
+            let covered = windows
+                .iter()
+                .any(|w| hides_the_bar(*w, screen.rect, side, depth));
+            if covered != screen.bar_covered {
+                screen.bar_covered = covered;
+                screen.dirty = true;
+            }
+        }
+        self.keep_levels();
+    }
+
+    /// Puts every bar at its place among the windows (`Screen::keep_level`).
+    fn keep_levels(&mut self) {
+        // While the desktop is being edited it is in front, and the bar too.
+        let under = self.config.windows_over_bar() && !self.desks.iter().any(|d| d.raised());
+        let now = Instant::now();
+        for screen in &mut self.screens {
+            let desk = under
+                .then(|| {
+                    self.desks
+                        .iter()
+                        .find(|d| d.monitor == screen.monitor)
+                        .map(|d| d.hwnd)
+                        .or_else(crate::desktop::desktop_host)
+                })
+                .flatten();
+            screen.keep_level(under, desk, now);
+        }
     }
 
     /// Keeps maximized windows inside the frame.
@@ -1812,7 +1868,7 @@ impl App {
         if lost.is_empty() {
             return;
         }
-        norbanner_shell::log::line(&format!(
+        moon_shell::log::line(&format!(
             "Windows dropped the space reserved for the bar on {} screen(s); reserving it again",
             lost.len()
         ));
@@ -1821,7 +1877,7 @@ impl App {
             .retain(|at| now.duration_since(*at) < Duration::from_secs(30));
         self.reservation_repairs.push(now);
         if self.reservation_repairs.len() > 6 {
-            norbanner_shell::log::line(
+            moon_shell::log::line(
                 "another program keeps resetting the work area; leaving it for a minute",
             );
             self.reservation_repairs.clear();
@@ -1837,7 +1893,7 @@ impl App {
     fn refresh_all(&mut self) {
         self.state.clock = Clock::now();
         self.state.battery = system::battery();
-        self.state.network = Some(norbanner_shell::status::network());
+        self.state.network = Some(moon_shell::status::network());
         self.state.bluetooth = self.bluetooth.as_ref().map(bluetooth::Monitor::is_on);
         self.state.volume = self.audio.as_mut().and_then(AudioWatch::volume);
         self.state.media = self.media.as_ref().and_then(media::Watch::snapshot);
@@ -1998,7 +2054,7 @@ impl App {
         let _ = thread::Builder::new().name("tray".into()).spawn(move || {
             // SAFETY: COM for this worker thread only (icons decode with WIC).
             let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-            let _ = tx.send(Work::Tray(norbanner_shell::tray_apps::running()));
+            let _ = tx.send(Work::Tray(moon_shell::tray_apps::running()));
             // SAFETY: As in `start_workers`.
             unsafe {
                 let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
@@ -2128,6 +2184,7 @@ impl App {
             let fullscreen = tracker::foreground_is_fullscreen(screen.rect);
             screen.set_fullscreen(fullscreen, self.config.appearance.anim(), Instant::now());
         }
+        self.refresh_covered();
         self.mark_all_dirty();
     }
 
@@ -2152,9 +2209,9 @@ impl App {
     }
 
     fn reload_config(&mut self) {
-        let (config, error) = norbanner_config::load_or_default(&self.config_path);
+        let (config, error) = moon_config::load_or_default(&self.config_path);
         if let Some(error) = error {
-            norbanner_shell::log::line(&format!("{error}; keeping the previous configuration"));
+            moon_shell::log::line(&format!("{error}; keeping the previous configuration"));
             return;
         }
         let theme_changed = config.theme != self.config.theme;
@@ -2226,7 +2283,7 @@ impl App {
     fn save_config(&mut self, edit: impl FnOnce(&mut Config)) {
         let mut config = self.config.clone();
         edit(&mut config);
-        match norbanner_config::update(&self.config_path, |mut saved| {
+        match moon_config::update(&self.config_path, |mut saved| {
             saved.theme = config.theme.clone();
             saved.dashboard.lyrics = config.dashboard.lyrics;
             saved.bar.pins.clone_from(&config.bar.pins);
@@ -2291,7 +2348,7 @@ impl App {
                 self.config.appearance.neon_frame = saved.appearance.neon_frame;
             }
             Err(error) => {
-                norbanner_shell::log::line(&format!("could not save the configuration: {error}"));
+                moon_shell::log::line(&format!("could not save the configuration: {error}"));
                 self.config.theme = config.theme;
                 self.config.dashboard.lyrics = config.dashboard.lyrics;
                 self.config.bar.pins = config.bar.pins;
@@ -2313,7 +2370,7 @@ impl App {
     }
 
     /// Uses `pins` as the bar's pins: they lead the bar and the launcher.
-    fn set_pins(&mut self, pins: Vec<norbanner_shell::pins::Pin>) {
+    fn set_pins(&mut self, pins: Vec<moon_shell::pins::Pin>) {
         self.launcher.taskbar = pins.iter().map(|p| p.id.clone()).collect();
         self.pins = pins;
         self.refresh_desktops();
@@ -2370,7 +2427,7 @@ impl App {
     }
 
     /// Saves `pins` as the bar's own list.
-    fn store_pins(&mut self, pins: &[norbanner_shell::pins::Pin]) {
+    fn store_pins(&mut self, pins: &[moon_shell::pins::Pin]) {
         let ids: Vec<String> = pins.iter().map(|p| p.id.clone()).collect();
         self.save_config(|c| c.bar.pins = Some(ids));
     }
@@ -2385,8 +2442,8 @@ impl App {
             // SAFETY: COM for this worker thread only.
             let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
             let pins = match &ids {
-                Some(ids) => norbanner_shell::pins::configured(ids),
-                None => norbanner_shell::pins::taskbar(&apps),
+                Some(ids) => moon_shell::pins::configured(ids),
+                None => moon_shell::pins::taskbar(&apps),
             };
             let _ = tx.send(Work::Pins(pins));
             wake(control);
@@ -2415,8 +2472,8 @@ impl App {
         let _ = thread::Builder::new().name("pin".into()).spawn(move || {
             // SAFETY: COM for this worker thread only.
             let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-            let id = norbanner_shell::pins::app_for_window(&apps, &app_id);
-            let _ = tx.send(Work::Pinned(norbanner_shell::pins::Pin::new(&id)));
+            let id = moon_shell::pins::app_for_window(&apps, &app_id);
+            let _ = tx.send(Work::Pinned(moon_shell::pins::Pin::new(&id)));
             wake(control);
         });
     }
@@ -2603,7 +2660,7 @@ impl App {
         let _ = thread::Builder::new().name("pin".into()).spawn(move || {
             // SAFETY: COM for this worker thread only.
             let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-            let _ = tx.send(Work::Pinned(norbanner_shell::pins::Pin::new(&path)));
+            let _ = tx.send(Work::Pinned(moon_shell::pins::Pin::new(&path)));
             wake(control);
         });
     }
@@ -2689,7 +2746,7 @@ impl App {
                             // along the bar, on any edge.
                             Some(SWAP) => {
                                 self.save_config(|c| {
-                                    norbanner_config::swap_apps_and_name(&mut c.bar.entries);
+                                    moon_config::swap_apps_and_name(&mut c.bar.entries);
                                 });
                             }
                             // Any program or shortcut (a game's launcher):
@@ -2824,7 +2881,7 @@ impl App {
         let chosen = crate::menu::show_entries(self.menu_ctx(), owner, left + x, top + y, &entries);
         match chosen {
             Some(1) => self.perform(Action::OpenTrayApp(path.to_string())),
-            Some(2) => norbanner_shell::desktop_items::reveal(std::path::Path::new(path)),
+            Some(2) => moon_shell::desktop_items::reveal(std::path::Path::new(path)),
             Some(3) => self.perform(Action::CloseTrayApp(path.to_string())),
             Some(4) => {
                 crate::tray_host::click(path, crate::tray_host::Click::Menu);
@@ -2911,7 +2968,7 @@ impl App {
         let offset_ms = self.lyrics_offsets.get(&clave).copied().unwrap_or(0);
         let position = track.and_then(|track| crate::modules::luna_widgets::posicion_de_letra(track, now, offset_ms));
         let current =
-            position.and_then(|position| norbanner_core::lyrics::index_at(&lines, position));
+            position.and_then(|position| moon_core::lyrics::index_at(&lines, position));
         // Whole-line animations need no word steps (and no wake-ups for them).
         let by_word =
             crate::modules::lyrics::Mode::from(&self.config.dashboard.lyrics_animation).by_word();
@@ -2919,7 +2976,7 @@ impl App {
             .zip(position)
             .filter(|_| by_word)
             .map_or(0, |(i, position)| {
-                norbanner_core::lyrics::words_at(&lines[i], position)
+                moon_core::lyrics::words_at(&lines[i], position)
             });
         let mut dirty = false;
         match &mut self.state.lyrics {
@@ -2967,7 +3024,7 @@ impl App {
             .zip(position)
             .and_then(|(_, position)| {
                 let next = if by_word {
-                    norbanner_core::lyrics::next_change(&lines, position)
+                    moon_core::lyrics::next_change(&lines, position)
                 } else {
                     lines
                         .get(lines.partition_point(|line| line.at <= position))
@@ -3159,7 +3216,7 @@ impl App {
 
     /// The layouts installed and the one the window in front uses.
     fn refresh_keyboard(&mut self) {
-        use norbanner_shell::keyboard;
+        use moon_shell::keyboard;
         let installed = keyboard::installed();
         let known = self.state.keyboard.layouts.iter().map(|l| l.handle);
         let mut changed = !known.eq(installed);
@@ -3242,7 +3299,7 @@ impl App {
 
     /// Asks the window in front to type with the installed layout `layout`.
     fn set_keyboard(&mut self, layout: isize) {
-        let Some(context) = norbanner_shell::keyboard::Context::current() else {
+        let Some(context) = moon_shell::keyboard::Context::current() else {
             return;
         };
         // Programs running as administrator refuse: the timer sees it.
@@ -3271,8 +3328,8 @@ impl App {
         {
             self.screens[i].set_activatable(true);
             take_focus(self.screens[i].hwnd);
-            if let Err(error) = norbanner_shell::keyboard::activate_session(layout) {
-                norbanner_shell::log::line(&format!("keyboard language: {error}"));
+            if let Err(error) = moon_shell::keyboard::activate_session(layout) {
+                moon_shell::log::line(&format!("keyboard language: {error}"));
             }
             shell_launcher::activate(&[front]);
             self.screens[i].set_activatable(false);
@@ -3432,12 +3489,12 @@ impl App {
                     post();
                 }
                 let _ = tx.send(Work::Bluetooth(
-                    norbanner_shell::bluetooth::look(None),
+                    moon_shell::bluetooth::look(None),
                     false,
                 ));
                 post();
                 if search {
-                    let found = norbanner_shell::bluetooth::look(Some(Duration::from_secs(8)));
+                    let found = moon_shell::bluetooth::look(Some(Duration::from_secs(8)));
                     let _ = tx.send(Work::Bluetooth(found, true));
                     post();
                 }
@@ -3469,7 +3526,7 @@ impl App {
                 let _ = tx.send(work);
                 post();
             }
-            let _ = tx.send(Work::Wifi(norbanner_shell::wifi::scan()));
+            let _ = tx.send(Work::Wifi(moon_shell::wifi::scan()));
             post();
         });
     }
@@ -3519,7 +3576,7 @@ impl App {
         view.reveal = false;
         self.mark_all_dirty();
         self.wifi_work(move || {
-            let outcome = norbanner_shell::wifi::connect(&ssid, password.as_deref());
+            let outcome = moon_shell::wifi::connect(&ssid, password.as_deref());
             Some(Work::WifiJoined(ssid, outcome))
         });
     }
@@ -3694,7 +3751,10 @@ impl App {
     /// put it off a moment ago.
     fn update_available(&mut self, version: &str) {
         let version = version.trim_start_matches('v');
-        if !self.config.general.check_updates || !newer(version, env!("CARGO_PKG_VERSION")) {
+        if !AUTHOR_UPDATES
+            || !self.config.general.check_updates
+            || !newer(version, env!("CARGO_PKG_VERSION"))
+        {
             return;
         }
         if self.update_check.pending.as_deref() != Some(version) {
@@ -3707,10 +3767,10 @@ impl App {
     }
 
     /// Wallpaper Engine started (`folder`: its folder) or closed. While it
-    /// runs its wallpaper has priority: Norbanner's desktop stops drawing
+    /// runs its wallpaper has priority: Moon's desktop stops drawing
     /// its own over it, so the moving wallpaper shows, and the shell's
     /// colours follow it (its config file is watched). Once it closes,
-    /// Norbanner's wallpaper comes back.
+    /// Moon's wallpaper comes back.
     fn engine_changed(&mut self, folder: Option<PathBuf>) {
         self.state.engine = folder.is_some();
         self.engine_wallpaper = None;
@@ -3749,7 +3809,7 @@ impl App {
 
     /// Brings the bubble of the pending update back once "Later" is over.
     fn remind_update(&mut self) {
-        if self.state.update.is_some() || !self.config.general.check_updates {
+        if !AUTHOR_UPDATES || self.state.update.is_some() || !self.config.general.check_updates {
             return;
         }
         let Some(pending) = self.update_check.pending.clone() else {
@@ -3773,7 +3833,8 @@ impl App {
     /// the shell (Settings → automatic updates). The shell itself never
     /// touches the network.
     fn maybe_check_for_update(&mut self) {
-        if !self.config.general.check_updates
+        if !AUTHOR_UPDATES
+            || !self.config.general.check_updates
             || self.state.update.is_some()
             || !self.update_check.due(SystemTime::now())
             || idle_for() < UPDATE_IDLE
@@ -3791,7 +3852,7 @@ impl App {
             .arg("--update")
             .spawn()
         {
-            norbanner_shell::log::line(&format!("could not look for updates: {error}"));
+            moon_shell::log::line(&format!("could not look for updates: {error}"));
         }
     }
 
@@ -3864,14 +3925,14 @@ impl App {
                 self.launcher.record(&id);
                 self.close_keyboard_drawers();
                 if let Err(error) = shell_launcher::open(&id) {
-                    norbanner_shell::log::line(&format!("{error}"));
+                    moon_shell::log::line(&format!("{error}"));
                 }
             }
             Action::LaunchAsAdmin(id) => {
                 self.launcher.record(&id);
                 self.close_keyboard_drawers();
                 if let Err(error) = shell_launcher::open_as_admin(&id) {
-                    norbanner_shell::log::line(&format!("{error}"));
+                    moon_shell::log::line(&format!("{error}"));
                 }
             }
             Action::LauncherRun(index) => match self.launcher.run(index, &self.config) {
@@ -3902,33 +3963,6 @@ impl App {
                 self.launcher.show(view);
                 self.request_visible_icons();
                 self.mark_all_dirty();
-            }
-            Action::Screenshot => {
-                self.close_keyboard_drawers();
-                // After the launcher has slid away, or it would be in the
-                // picture.
-                let _ = thread::Builder::new().name("screenshot".into()).spawn(|| {
-                    thread::sleep(Duration::from_millis(320));
-                    open_uri("ms-screenclip:");
-                });
-            }
-            Action::ClipboardHistory | Action::EmojiPanel => {
-                self.close_keyboard_drawers();
-                // Give the keyboard back to the app in front, then open the
-                // panel for it.
-                let front = self.previous_front;
-                if front != 0 {
-                    shell_launcher::activate(&[front]);
-                }
-                let clipboard = action == Action::ClipboardHistory;
-                let _ = thread::Builder::new().name("panel".into()).spawn(move || {
-                    thread::sleep(Duration::from_millis(180));
-                    if clipboard {
-                        shell_launcher::open_clipboard_history();
-                    } else {
-                        shell_launcher::open_emoji_panel();
-                    }
-                });
             }
             Action::WebSearch(query) => {
                 self.close_keyboard_drawers();
@@ -3965,48 +3999,19 @@ impl App {
                 crate::modules::dashboard::luna_marcar(n);
                 self.mark_all_dirty();
             }
-            Action::OpenPath(path) => {
-                self.close_keyboard_drawers();
-                if let Err(error) = shell_launcher::open(&path.display().to_string()) {
-                    norbanner_shell::log::line(&format!("{error}"));
-                }
-            }
             Action::LauncherSelect(index) => {
                 self.launcher.selected = index.min(self.launcher.items.len().saturating_sub(1));
                 self.mark_all_dirty();
             }
             Action::Session(action) => {
                 self.perform(Action::CloseDrawers);
-                // Ending the session: its Game Over screen first, then the
-                // action.
-                use crate::modules::overlay::{Farewell, Overlay};
-                let farewell = match action {
-                    shell_session::Action::Shutdown => Some(Farewell::Shutdown),
-                    shell_session::Action::Reboot => Some(Farewell::Restart),
-                    shell_session::Action::Logout => Some(Farewell::Logout),
-                    shell_session::Action::Sleep | shell_session::Action::Hibernate => {
-                        Some(Farewell::Sleep)
-                    }
-                    shell_session::Action::Lock => None,
-                };
-                if let Some(farewell) = farewell
-                    && self.config.appearance.shutdown_animation
-                    && self.after_overlay.is_none()
-                {
-                    self.after_overlay = Some(action);
-                    self.state.overlay = Some(Overlay::Bye(Instant::now(), farewell));
-                    self.mark_all_dirty();
-                    return;
-                }
                 if let Err(error) = shell_session::run_with_window(action, self.control) {
-                    norbanner_shell::log::line(&format!("session action failed: {error}"));
+                    moon_shell::log::line(&format!("session action failed: {error}"));
                 }
             }
             Action::ActivateApp { desktop, windows } => self.activate_app(desktop, &windows),
             Action::StepDesktop(delta) => desktops::step(delta),
             Action::LunaEscritorio(n) => self.luna_poner_escritorio(n),
-            Action::LunaEscritorioNuevo => crate::modules::window_list::luna_escritorio_nuevo(),
-            Action::LunaVistaTareas => norbanner_shell::launcher::open_task_view(),
             Action::LunaWidget(a) => {
                 crate::modules::luna_widgets::hacer(a);
                 self.mark_desks_dirty();
@@ -4092,7 +4097,7 @@ impl App {
                     Some(hwnd) => self.perform(Action::FocusWindow(hwnd)),
                     None => {
                         if let Err(error) = shell_launcher::open(&path) {
-                            norbanner_shell::log::line(&format!("could not open {path}: {error}"));
+                            moon_shell::log::line(&format!("could not open {path}: {error}"));
                         }
                     }
                 }
@@ -4113,10 +4118,10 @@ impl App {
                 let _ = thread::Builder::new()
                     .name("tray-quit".into())
                     .spawn(move || {
-                        norbanner_shell::tray_apps::quit(&path);
+                        moon_shell::tray_apps::quit(&path);
                         // SAFETY: COM for this worker thread only (icons decode with WIC).
                         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-                        let _ = tx.send(Work::Tray(norbanner_shell::tray_apps::running()));
+                        let _ = tx.send(Work::Tray(moon_shell::tray_apps::running()));
                         // SAFETY: As in `start_workers`.
                         unsafe {
                             let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
@@ -4157,7 +4162,7 @@ impl App {
             Action::OpenDateSettings => open_uri("ms-settings:dateandtime"),
             Action::TaskManager => {
                 if let Err(error) = shell_launcher::open("taskmgr.exe") {
-                    norbanner_shell::log::line(&format!("{error}"));
+                    moon_shell::log::line(&format!("{error}"));
                 }
             }
             Action::AppVolumeStep(id, delta) => {
@@ -4176,7 +4181,7 @@ impl App {
                 self.mark_mixer_dirty();
             }
             Action::SetAudioDevice(id) => {
-                if norbanner_shell::audio_devices::set_default(&id) {
+                if moon_shell::audio_devices::set_default(&id) {
                     for device in self.state.outputs.iter_mut().chain(&mut self.state.inputs) {
                         if device.id == id {
                             device.default = true;
@@ -4194,7 +4199,7 @@ impl App {
                     }
                     // A new microphone: the test listens to it instead.
                     if !is_output && self.mic_test.is_some() {
-                        self.mic_test = Some(norbanner_shell::audio_devices::MicTest::start());
+                        self.mic_test = Some(moon_shell::audio_devices::MicTest::start());
                     }
                 }
                 // Fresh lists and levels for the new device.
@@ -4206,7 +4211,7 @@ impl App {
             Action::ToggleMicTest => {
                 self.mic_test = match self.mic_test.take() {
                     Some(_) => None,
-                    None => Some(norbanner_shell::audio_devices::MicTest::start()),
+                    None => Some(moon_shell::audio_devices::MicTest::start()),
                 };
                 self.state.mic_level = self.mic_test.as_ref().map(|_| 0.0);
                 self.show_osd();
@@ -4245,7 +4250,7 @@ impl App {
                 self.state.wifi.selected = None;
                 self.mark_all_dirty();
                 self.wifi_work(move || {
-                    norbanner_shell::wifi::set_radio(on);
+                    moon_shell::wifi::set_radio(on);
                     None
                 });
             }
@@ -4271,7 +4276,7 @@ impl App {
                 self.state.wifi.selected = None;
                 self.mark_all_dirty();
                 self.wifi_work(|| {
-                    norbanner_shell::wifi::disconnect();
+                    moon_shell::wifi::disconnect();
                     None
                 });
             }
@@ -4279,7 +4284,7 @@ impl App {
                 self.state.wifi.selected = None;
                 self.mark_all_dirty();
                 self.wifi_work(move || {
-                    norbanner_shell::wifi::forget(&ssid);
+                    moon_shell::wifi::forget(&ssid);
                     None
                 });
             }
@@ -4331,7 +4336,7 @@ impl App {
                 self.mark_all_dirty();
                 self.bluetooth_work(
                     move || {
-                        norbanner_shell::bluetooth::set_radio(on);
+                        moon_shell::bluetooth::set_radio(on);
                         None
                     },
                     on,
@@ -4353,7 +4358,7 @@ impl App {
                 self.mark_all_dirty();
                 self.bluetooth_work(
                     move || {
-                        let ok = norbanner_shell::bluetooth::pair(&id);
+                        let ok = moon_shell::bluetooth::pair(&id);
                         Some(Work::BluetoothDone(id, ok, "bt_pair_failed"))
                     },
                     false,
@@ -4365,7 +4370,7 @@ impl App {
                 self.mark_all_dirty();
                 self.bluetooth_work(
                     move || {
-                        let ok = norbanner_shell::bluetooth::unpair(&id);
+                        let ok = moon_shell::bluetooth::unpair(&id);
                         Some(Work::BluetoothDone(id, ok, "bt_unpair_failed"))
                     },
                     false,
@@ -4384,7 +4389,7 @@ impl App {
                     self.mark_all_dirty();
                     self.bluetooth_work(
                         move || {
-                            let ok = norbanner_shell::bluetooth::switch_audio(container, connect);
+                            let ok = moon_shell::bluetooth::switch_audio(container, connect);
                             // The link takes a moment to come up or go down.
                             thread::sleep(Duration::from_secs(4));
                             Some(Work::BluetoothDone(id, ok, "bt_switch_failed"))
@@ -4417,7 +4422,7 @@ impl App {
                     self.save_config(|c| c.launcher.settings_seen = true);
                 }
                 if !settings_dev_server_available() {
-                    norbanner_shell::log::line(
+                    moon_shell::log::line(
                         "Settings dev server is unavailable; opening shell configuration",
                     );
                     open_uri(&self.config_path.display().to_string());
@@ -4425,7 +4430,7 @@ impl App {
                     match settings_exe() {
                         Some(path) => {
                             if let Err(error) = std::process::Command::new(path).spawn() {
-                                norbanner_shell::log::line(&format!(
+                                moon_shell::log::line(&format!(
                                     "could not open Settings: {error}"
                                 ));
                                 open_uri(&self.config_path.display().to_string());
@@ -4435,66 +4440,9 @@ impl App {
                     }
                 }
             }
-            Action::StarChoose(yes) => {
-                if let Some(overlay) = self.state.overlay
-                    && overlay.waiting(Instant::now())
-                    && overlay.says_no() == yes
-                {
-                    self.state.overlay = Some(overlay.toggled(Instant::now()));
-                }
-                self.perform(Action::StarPlay);
-            }
-            // NO at the start: plain Windows, its taskbar back, and the
-            // shell leaves.
-            Action::StarPlay
-                if self
-                    .state
-                    .overlay
-                    .is_some_and(|o| o.says_no() && o.waiting(Instant::now())) =>
-            {
-                crate::hotkeys::set_star_play(false);
-                self.state.overlay = None;
-                self.return_to_windows = true;
-                self.quit = true;
-            }
-            Action::StarPlay => {
-                // YES: going in starts now (once).
-                if let Some(crate::modules::overlay::Overlay::StarPlay {
-                    start,
-                    pressed: None,
-                    ..
-                }) = self.state.overlay
-                    && self
-                        .state
-                        .overlay
-                        .is_some_and(|o| o.waiting(Instant::now()))
-                {
-                    self.state.overlay = Some(crate::modules::overlay::Overlay::StarPlay {
-                        start,
-                        pressed: Some(Instant::now()),
-                        no: false,
-                    });
-                    crate::hotkeys::set_star_play(false);
-                    self.mark_all_dirty();
-                }
-            }
             Action::InstallUpdate => {
-                // Settings downloads and installs it in the background and
-                // tells the bubble how far it got ("update progress …").
-                let started = settings_exe().is_some_and(|settings| {
-                    std::process::Command::new(settings)
-                        .arg("--install-update")
-                        .spawn()
-                        .is_ok()
-                });
-                if started {
-                    self.state.update_status =
-                        crate::modules::update::UpdateStatus::Downloading(0.0);
-                } else {
-                    // Settings shows the update and installs it there.
-                    self.state.update = None;
-                    self.perform(Action::OpenSettings);
-                }
+                // Moon: nothing to install from the author (AUTHOR_UPDATES).
+                self.state.update = None;
                 self.mark_all_dirty();
             }
             Action::DismissUpdate => {
@@ -4526,7 +4474,7 @@ impl App {
                 let renaming = self.renaming_folder.take();
                 self.save_config(|c| match renaming.and_then(|k| c.bar.folders.get_mut(k)) {
                     Some(folder) => folder.name = name,
-                    None => c.bar.folders.push(norbanner_config::BarFolder {
+                    None => c.bar.folders.push(moon_config::BarFolder {
                         name,
                         apps: Vec::new(),
                     }),
@@ -4547,7 +4495,7 @@ impl App {
                 use crate::modules::launcher::Status;
                 if self.state.engine {
                     // Wallpaper Engine owns the visible wallpaper.
-                    norbanner_shell::log::line("wallpaper: Wallpaper Engine is managing it");
+                    moon_shell::log::line("wallpaper: Wallpaper Engine is managing it");
                     self.launcher
                         .set_status(Status::Failed(strings::word("wall_engine").into()));
                 } else {
@@ -4562,10 +4510,10 @@ impl App {
                         .spawn(move || {
                             // SAFETY: COM for this worker thread only.
                             let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-                            let ok = match norbanner_shell::wallpaper::set(&path) {
+                            let ok = match moon_shell::wallpaper::set(&path) {
                                 Ok(()) => true,
                                 Err(error) => {
-                                    norbanner_shell::log::line(&format!(
+                                    moon_shell::log::line(&format!(
                                         "could not set the wallpaper: {error}"
                                     ));
                                     false
@@ -5105,7 +5053,7 @@ impl App {
                 let synced = self.sync_screens();
                 self.sync_desks();
                 if let Err(error) = synced {
-                    norbanner_shell::log::line(&format!(
+                    moon_shell::log::line(&format!(
                         "could not follow the displays: {error:#}"
                     ));
                 }
@@ -5195,9 +5143,9 @@ impl App {
                     // rate than the pointer poll: each redraw covers whole
                     // screens, and 30 a second kept a core busy.
                     let every = Duration::from_millis(match self.config.appearance.performance() {
-                        norbanner_config::Performance::Max => 125,
-                        norbanner_config::Performance::Balanced => 66,
-                        norbanner_config::Performance::Visual => 33,
+                        moon_config::Performance::Max => 125,
+                        moon_config::Performance::Balanced => 66,
+                        moon_config::Performance::Visual => 33,
                     });
                     let due = dashboard_music || now.duration_since(self.music_tick) >= every;
                     if due && (neon || bar_music || dashboard_music) {
@@ -5254,11 +5202,11 @@ impl App {
             }
             Event::Timer(TIMER_SECOND) => {
                 self.second();
-                // Wallpaper Engine starting or closing, while Norbanner runs:
+                // Wallpaper Engine starting or closing, while Moon runs:
                 // a look at the process list every few seconds (cheap).
                 if self.engine_checked.elapsed() >= ENGINE_CHECK {
                     self.engine_checked = Instant::now();
-                    let folder = norbanner_shell::wallpaper::engine_folder();
+                    let folder = moon_shell::wallpaper::engine_folder();
                     if folder.is_some() != self.state.engine {
                         self.engine_changed(folder);
                     }
@@ -5423,7 +5371,7 @@ impl App {
                 // SAFETY: COM for this worker thread only.
                 let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
                 for path in paths {
-                    let image = norbanner_shell::wallpaper::thumbnail(&path, 320);
+                    let image = moon_shell::wallpaper::thumbnail(&path, 320);
                     let _ = tx.send(Work::WallpaperPreview(path, image));
                     wake(control);
                 }
@@ -5512,7 +5460,7 @@ impl App {
                     self.show_osd();
                 }
             }
-            WM_NETWORK => self.state.network = Some(norbanner_shell::status::network()),
+            WM_NETWORK => self.state.network = Some(moon_shell::status::network()),
             WM_BLUETOOTH => {
                 self.state.bluetooth = self.bluetooth.as_ref().map(bluetooth::Monitor::is_on)
             }
@@ -5562,16 +5510,6 @@ impl App {
             WM_LANGUAGE => {
                 self.refresh_keyboard();
                 self.show_keyboard_languages(KEYBOARD_SHOWN);
-            }
-            WM_STAR_PLAY => self.perform(Action::StarPlay),
-            // An arrow on Star Play: the other answer.
-            WM_STAR_TOGGLE => {
-                if let Some(overlay) = self.state.overlay
-                    && overlay.waiting(Instant::now())
-                {
-                    self.state.overlay = Some(overlay.toggled(Instant::now()));
-                    self.mark_all_dirty();
-                }
             }
             WM_SYSTEM_OSD => {
                 // The brightness keys change it behind the shell's back:
@@ -5754,7 +5692,7 @@ impl App {
                     self.mark_all_dirty();
                 }
                 Work::WifiJoined(ssid, outcome) => {
-                    use norbanner_shell::wifi::Outcome;
+                    use moon_shell::wifi::Outcome;
                     let view = &mut self.state.wifi;
                     view.joining = None;
                     match outcome {
@@ -5847,7 +5785,7 @@ impl App {
                         }
                         Err(error) => {
                             if self.weather_error_logged.as_deref() != Some(error.as_str()) {
-                                norbanner_shell::log::line(&format!(
+                                moon_shell::log::line(&format!(
                                     "weather lookup failed: {error}"
                                 ));
                                 self.weather_error_logged = Some(error.clone());
@@ -5877,7 +5815,7 @@ impl App {
                 // SAFETY: COM for this worker thread only.
                 let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
                 for path in wanted {
-                    let image = norbanner_shell::wallpaper::thumbnail(&path, 560);
+                    let image = moon_shell::wallpaper::thumbnail(&path, 560);
                     let _ = tx.send(Work::WallThumb(path, image));
                     wake(control);
                 }
@@ -5922,9 +5860,9 @@ impl App {
         if wanted == self.spectrum.is_some() {
             return;
         }
-        self.spectrum = wanted.then(norbanner_shell::spectrum::Spectrum::start);
+        self.spectrum = wanted.then(moon_shell::spectrum::Spectrum::start);
         if !wanted {
-            self.state.spectrum = norbanner_shell::spectrum::Frame::default();
+            self.state.spectrum = moon_shell::spectrum::Frame::default();
             for screen in &mut self.screens {
                 screen.dirty = true;
             }
@@ -6077,6 +6015,7 @@ impl App {
             let fullscreen = tracker::foreground_is_fullscreen(screen.rect);
             screen.set_fullscreen(fullscreen, self.config.appearance.anim(), now);
         }
+        self.refresh_covered();
     }
 
     fn poll_pointer(&mut self) {
@@ -6098,6 +6037,18 @@ impl App {
 
     fn pointer_moved(&mut self, index: usize, pointer: Option<(f32, f32)>) {
         let screen = &mut self.screens[index];
+        // Moon: over the part of the bar an application hides, it is the
+        // application's pointer.
+        let side = self.config.bar.side;
+        let pointer = pointer.filter(|&(x, y)| {
+            !(screen.low && screen.over_bar(x, y, side)) || {
+                let s = screen.scale;
+                !crate::desktop::app_at(POINT {
+                    x: screen.rect.left + (x * s) as i32,
+                    y: screen.rect.top + (y * s) as i32,
+                })
+            }
+        });
         let previous_hit = screen
             .pointer
             .and_then(|(x, y)| screen.hit_at(x, y, |_| true).map(|h| h.rect));
@@ -6272,7 +6223,7 @@ impl App {
             // something else there means that thing's bubble instead.
             let spot = pointer.and_then(|(x, y)| {
                 let on =
-                    |r: Option<norbanner_core::geom::Rect>| r.is_some_and(|r| r.contains(x, y));
+                    |r: Option<moon_core::geom::Rect>| r.is_some_and(|r| r.contains(x, y));
                 let bar = &screen.bar_state;
                 if on(bar.tray) {
                     Some(BarSpot::Tray)
@@ -6558,6 +6509,8 @@ impl App {
         self.drip_tick(now);
         self.draw_desks(now);
         self.keep_desk_animating(now);
+        // A drawer opened or closed: in front of the apps, or under them again.
+        self.keep_levels();
         let mut animating = false;
         for screen in &mut self.screens {
             let moving = screen.animating(now);
@@ -6575,7 +6528,7 @@ impl App {
                 &self.session,
                 now,
             ) {
-                norbanner_shell::log::line(&format!("could not draw: {error:#}"));
+                moon_shell::log::line(&format!("could not draw: {error:#}"));
                 if self.gpu.is_lost() {
                     // The guard restarts the shell with a fresh device.
                     self.quit = true;
@@ -6599,7 +6552,7 @@ impl App {
                         crate::modules::lyrics::frame(&self.config.dashboard.lyrics_animation)
                             .max(
                                 if self.config.appearance.performance()
-                                    == norbanner_config::Performance::Max
+                                    == moon_config::Performance::Max
                                 {
                                     Duration::from_millis(100)
                                 } else {
@@ -6611,40 +6564,6 @@ impl App {
                     );
                 } else {
                     let _ = KillTimer(Some(self.control), TIMER_WAVE);
-                }
-            }
-        }
-        // The intro or the Game Over: every screen, every frame, until it
-        // ends; then the session action it was waiting for.
-        if let Some(overlay) = self.state.overlay {
-            if overlay.done(now) {
-                match self.after_overlay.take() {
-                    Some(action) => {
-                        if let Err(error) = shell_session::run_with_window(action, self.control) {
-                            norbanner_shell::log::line(&format!("session action failed: {error}"));
-                            self.state.overlay = None;
-                        }
-                    }
-                    // A shutdown stays black briefly while Windows acts, or
-                    // restores the screens if Windows refuses it.
-                    None if matches!(
-                        overlay,
-                        crate::modules::overlay::Overlay::Bye(_, farewell)
-                            if farewell != crate::modules::overlay::Farewell::Sleep
-                    ) && overlay.elapsed(now) < overlay.length() + 20.0 => {}
-                    None => self.state.overlay = None,
-                }
-            }
-            for screen in &mut self.screens {
-                screen.covered = self.state.overlay.is_some();
-                screen.dirty = true;
-            }
-            // Enter and Space press PLAY only while Star Play waits.
-            crate::hotkeys::set_star_play(self.state.overlay.is_some_and(|o| o.waiting(now)));
-            animating |= self.state.overlay.is_some();
-            if self.state.overlay.is_none() {
-                for screen in &mut self.screens {
-                    screen.covered = false;
                 }
             }
         }
@@ -6787,7 +6706,7 @@ fn restart_explorer() {
         .creation_flags(CREATE_NO_WINDOW)
         .status();
     if let Err(error) = std::process::Command::new("explorer.exe").spawn() {
-        norbanner_shell::log::line(&format!("could not start File Explorer again: {error}"));
+        moon_shell::log::line(&format!("could not start File Explorer again: {error}"));
     }
 }
 
@@ -6808,7 +6727,7 @@ fn listen_to_mouse(control: HWND) {
         unsafe { RegisterRawInputDevices(&[device], size_of::<RAWINPUTDEVICE>() as u32) };
     if let Err(error) = registered {
         // Without it the pointer poll would never run: keep it always on.
-        norbanner_shell::log::line(&format!("raw mouse input: {error}"));
+        moon_shell::log::line(&format!("raw mouse input: {error}"));
         NO_RAW_MOUSE.store(true, Ordering::Relaxed);
     }
 }
@@ -6914,7 +6833,7 @@ mod tests {
 
     #[test]
     fn battery_clicks_only_close_outside_the_popout() {
-        let content = norbanner_core::geom::Rect::new(100.0, 100.0, 200.0, 200.0);
+        let content = moon_core::geom::Rect::new(100.0, 100.0, 200.0, 200.0);
         assert!(!battery_click_outside(content, (150.0, 150.0), None));
         assert!(battery_click_outside(content, (50.0, 50.0), None));
         assert!(!battery_click_outside(
@@ -6938,6 +6857,18 @@ mod tests {
             (path == current).then_some(42)
         });
         assert_eq!(decoded, Some(42));
+    }
+
+    #[test]
+    fn only_an_app_over_the_whole_bar_hides_it() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let screen = r(0, 0, 1920, 1080);
+        let hides = |w| hides_the_bar(w, screen, Side::Bottom, 50);
+        assert!(hides(screen)); // maximized
+        assert!(!hides(r(0, 0, 960, 1080))); // half the screen: the rest shows
+        assert!(!hides(r(200, 100, 900, 700))); // a loose window above it
+        assert!(!hides(r(0, 0, 1920, 1030))); // it ends where the bar starts
+        assert!(!hides(r(1920, 0, 3840, 1080))); // another monitor's
     }
 
     #[test]

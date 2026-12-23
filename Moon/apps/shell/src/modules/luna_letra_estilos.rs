@@ -1,8 +1,8 @@
 //! Composiciones de letra para el vinilo. Solo dibuja palabras cuyo tiempo ya llegó.
 use super::{brillante, ease, LineaCantada, PerfilMusical};
 use crate::{render::paint::{Painter, TextStyle}, ui::Ui};
-use norbanner_core::geom::Rect;
-use norbanner_theme::Color;
+use moon_core::geom::Rect;
+use moon_theme::Color;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Disposicion { Renglones, Bloque, Escalera, Arco, Orbita, PrimerPlano, Cinta, Columnas }

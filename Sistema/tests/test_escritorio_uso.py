@@ -82,6 +82,7 @@ def test_ventiladores_del_escritorio_salvo_jugando(monkeypatch):
     puestos = []
     monkeypatch.setattr(panel_luna, "_fanctrl_corriendo", lambda: True)
     monkeypatch.setattr(ventiladores, "EXE", Path(__file__))
+    monkeypatch.setattr(ventiladores, "pendiente", lambda: False)
     monkeypatch.setattr(ventiladores, "cambiar", lambda p: puestos.append(p) or p)
     monkeypatch.setattr("luna.herramientas.sistema.bitacora", lambda *a, **k: None)
     for lectura in ({}, {"juego": "x"}):

@@ -11,9 +11,9 @@ use std::{
     time::Instant,
 };
 
-use norbanner_config::Widget;
-use norbanner_core::geom::Rect;
-use norbanner_theme::Color;
+use moon_config::Widget;
+use moon_core::geom::Rect;
+use moon_theme::Color;
 
 use crate::{actions::Action, icons, render::paint::TextStyle, strings::word, ui::Ui};
 
@@ -67,7 +67,7 @@ fn period(rate: &str) -> f32 {
 }
 
 fn file() -> std::path::PathBuf {
-    norbanner_config::data_dir().join("drip.txt")
+    moon_config::data_dir().join("drip.txt")
 }
 
 /// The levels left last time: one `screen level` per line.
@@ -89,7 +89,7 @@ pub fn save(levels: &HashMap<u32, f32>) {
         .filter(|(_, level)| **level > 0.0)
         .map(|(screen, level)| format!("{screen} {level}\n"))
         .collect();
-    let _ = fs::create_dir_all(norbanner_config::data_dir());
+    let _ = fs::create_dir_all(moon_config::data_dir());
     let _ = fs::write(file(), text);
 }
 

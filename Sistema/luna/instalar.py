@@ -57,11 +57,13 @@ def _ventiladores():
         "$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries\n"
         "Register-ScheduledTask -TaskPath '\\' -TaskName 'FanControl' -Action $a -Trigger $t -Principal $p "
         "-Settings $s -Force | Out-Null")
+    # Las tareas van ANTES de detectar (2026-12-22): si FanControl espera a que terminen su asistente, la vigía completa
+    # los perfiles después, y ella no tiene permisos de administrador para registrar tareas.
+    script = ventiladores.script_tareas(rutas.PROGRAMAS / "FanControl" / "luna_tareas.ps1")
+    como_admin(f"& '{script}'")
     # 2026-12-20: en otra PC Luna detecta sola los ventiladores (antes había que configurarlo a mano). Si no puede,
     # es un FALLO del paso, no una nota.
     detectado = ventiladores.configurar()
-    script = ventiladores.script_tareas(rutas.PROGRAMAS / "FanControl" / "luna_tareas.ps1")
-    como_admin(f"& '{script}'")
     subprocess.run(["schtasks", "/run", "/tn", "\\FanControl"], capture_output=True, creationflags=0x08000000)
     time.sleep(8)  # que FanControl termine de abrir antes de pasarle el perfil
     ventiladores.cambiar("normal")

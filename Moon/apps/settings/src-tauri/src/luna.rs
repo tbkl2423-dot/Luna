@@ -1,6 +1,6 @@
 //! Luna System (2026-12-15): la página "Luna" del panel habla con Luna por su línea de comandos
 //! (`python -m luna panel-luna ...`). Lo escribió Luna (E:\Luna\Sistema\luna\norbanner_panel) y se copia al
-//! código de Norbanner cada vez que Luna lo compila con sus parches.
+//! código de Moon cada vez que Luna lo compila con sus parches.
 //!
 //! Dónde está Luna lo dice `%LOCALAPPDATA%\Norbanner\luna.json` (lo escribe Luna al instalar). El texto
 //! del usuario va como UN argumento al proceso (sin cmd.exe): no se interpreta como comando.
@@ -96,12 +96,12 @@ pub async fn luna_ventiladores(args: Vec<String>) -> Result<serde_json::Value, S
 // ---------------------------------------------------------------- Moon (2026-12-20)
 // Usuario: "moon es una IA, así que el panel debe ser solo un chat, estadísticas del equipo, etc.".
 
-fn carpeta_norbanner() -> PathBuf {
+fn carpeta_moon() -> PathBuf {
     PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Norbanner")
 }
 
 fn leer_json(nombre: &str) -> serde_json::Value {
-    fs::read_to_string(carpeta_norbanner().join(nombre))
+    fs::read_to_string(carpeta_moon().join(nombre))
         .ok()
         .and_then(|texto| serde_json::from_str(&texto).ok())
         .unwrap_or(serde_json::Value::Null)
@@ -139,7 +139,7 @@ pub fn luna_chat_leer() -> serde_json::Value {
 /// `luna_panel_abierto` le dice a la vigía que las mida aunque no haya widget de sistema en el escritorio.
 #[tauri::command]
 pub fn luna_sistema() -> serde_json::Value {
-    let carpeta = carpeta_norbanner();
+    let carpeta = carpeta_moon();
     let _ = fs::create_dir_all(&carpeta);
     let _ = fs::write(carpeta.join("luna_panel_abierto"), b"1");
     let ruta = carpeta.join("luna_sistema.json");
@@ -160,7 +160,7 @@ pub async fn luna_construir(args: Vec<String>) -> Result<serde_json::Value, Stri
     en_segundo_plano(todo).await
 }
 
-/// Perfil de rendimiento de Norbanner y plan de energía de Windows.
+/// Perfil de rendimiento de Moon y plan de energía de Windows.
 #[tauri::command]
 pub async fn luna_estado() -> Result<serde_json::Value, String> {
     en_segundo_plano(vec!["estado".into()]).await

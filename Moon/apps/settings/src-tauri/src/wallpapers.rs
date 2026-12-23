@@ -1,18 +1,15 @@
-//! Optional offline gallery. Only an explicit apply command changes Windows.
+//! The wallpaper the user picks. Only an explicit command changes Windows.
 
 use std::{
-    env, fs,
-    io::{Read, Write},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use windows::{
     Win32::{
         Foundation::RPC_E_CHANGED_MODE,
         System::Com::{
-            CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
-            CoUninitialize,
+            CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
         },
         UI::{
             Shell::{DesktopWallpaper, IDesktopWallpaper},
@@ -21,36 +18,12 @@ use windows::{
             },
         },
     },
-    core::{HSTRING, PCWSTR, PWSTR},
+    core::{HSTRING, PCWSTR},
 };
 
-struct Wallpaper {
-    name: &'static str,
-    bytes: &'static [u8],
-}
-
-macro_rules! wallpaper {
-    ($name:literal) => {
-        Wallpaper {
-            name: $name,
-            bytes: include_bytes!(concat!("../../wallpapers/", $name)),
-        }
-    };
-}
-
-// Originals are embedded once in Settings, not downloaded or decoded at startup.
-static CATALOG: [Wallpaper; 6] = [
-    wallpaper!("desktop-01.jpg"),
-    wallpaper!("desktop-02.jpg"),
-    wallpaper!("desktop-03.jpg"),
-    wallpaper!("desktop-04.jpg"),
-    wallpaper!("desktop-05.jpg"),
-    wallpaper!("desktop-06.jpg"),
-];
 /// Image files Windows can show as a wallpaper, for one picked from disk.
 const IMAGE_EXTENSIONS: [&str; 6] = ["jpg", "jpeg", "png", "bmp", "gif", "jfif"];
 static APPLYING: AtomicBool = AtomicBool::new(false);
-static TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
 struct ApplyGuard;
 impl ApplyGuard {
@@ -85,13 +58,6 @@ impl Drop for Apartment {
     }
 }
 
-struct Text(PWSTR);
-impl Drop for Text {
-    fn drop(&mut self) {
-        unsafe { CoTaskMemFree(Some(self.0.0.cast())) };
-    }
-}
-
 fn with_desktop<T>(
     action: impl FnOnce(&IDesktopWallpaper) -> Result<T, String>,
 ) -> Result<T, String> {
@@ -101,122 +67,6 @@ fn with_desktop<T>(
         unsafe { CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL) }
             .map_err(|error| error.to_string())?;
     action(&desktop)
-}
-
-fn cache_dir() -> Result<PathBuf, String> {
-    env::var_os("LOCALAPPDATA")
-        .map(|root| PathBuf::from(root).join("Norbanner").join("Wallpapers"))
-        .ok_or_else(|| "The local application data folder is unavailable".into())
-}
-
-fn entry(id: u8) -> Result<&'static Wallpaper, String> {
-    id.checked_sub(1)
-        .and_then(|index| CATALOG.get(usize::from(index)))
-        .ok_or_else(|| "Unknown wallpaper".into())
-}
-
-fn selected_path(root: &Path, current: &Path) -> Option<u8> {
-    CATALOG
-        .iter()
-        .position(|asset| {
-            root.join(asset.name)
-                .to_string_lossy()
-                .eq_ignore_ascii_case(&current.to_string_lossy())
-        })
-        .map(|index| index as u8 + 1)
-}
-
-/// Read-only snapshot; an empty/multi-monitor/slideshow result is not a gallery selection.
-#[tauri::command]
-pub async fn wallpaper_selection() -> Result<Option<u8>, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let root = cache_dir()?;
-        with_desktop(|desktop| {
-            let text = Text(
-                unsafe { desktop.GetWallpaper(PCWSTR::null()) }
-                    .map_err(|error| error.to_string())?,
-            );
-            if text.0.is_null() {
-                return Ok(None);
-            }
-            let path = unsafe { text.0.to_string() }.map_err(|error| error.to_string())?;
-            Ok(selected_path(&root, Path::new(&path)))
-        })
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-fn materialize(asset: &Wallpaper, root: &Path) -> Result<PathBuf, String> {
-    fs::create_dir_all(root).map_err(|error| error.to_string())?;
-    let destination = root.join(asset.name);
-    // Bound reads even if someone replaced our cached file with a larger one.
-    if let Ok(file) = fs::File::open(&destination)
-        && file
-            .metadata()
-            .is_ok_and(|metadata| metadata.len() == asset.bytes.len() as u64)
-    {
-        let mut bytes = Vec::with_capacity(asset.bytes.len());
-        if file
-            .take(asset.bytes.len() as u64 + 1)
-            .read_to_end(&mut bytes)
-            .is_ok()
-            && bytes == asset.bytes
-        {
-            return Ok(destination);
-        }
-    }
-    let temporary = root.join(format!(
-        ".{}-{}-{}.tmp",
-        asset.name,
-        std::process::id(),
-        TEMPORARY.fetch_add(1, Ordering::Relaxed)
-    ));
-    let result = (|| -> std::io::Result<()> {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)?;
-        file.write_all(asset.bytes)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&temporary, &destination)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    result.map_err(|error| error.to_string())?;
-    Ok(destination)
-}
-
-fn apply_at(
-    id: u8,
-    root: &Path,
-    set: impl FnOnce(&Path) -> Result<(), String>,
-) -> Result<(), String> {
-    let asset = entry(id)?;
-    let path = materialize(asset, root)?;
-    set(&path)
-}
-
-/// Only accepts a catalog ID, never a URL, caller-supplied path or executable.
-#[tauri::command]
-pub async fn apply_wallpaper(id: u8) -> Result<(), String> {
-    entry(id)?;
-    let guard = ApplyGuard::acquire()?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let _guard = guard;
-        apply_at(id, &cache_dir()?, |path| {
-            with_desktop(|desktop| {
-                let path = HSTRING::from(path.as_os_str());
-                // NULL selects all monitors. Windows persists and broadcasts the change.
-                unsafe { desktop.SetWallpaper(PCWSTR::null(), &path) }
-                    .map_err(|error| error.to_string())
-            })
-        })
-    })
-    .await
-    .map_err(|error| error.to_string())?
 }
 
 /// Sets an image the user picked (with Windows' open dialog) as the
@@ -246,7 +96,7 @@ pub async fn apply_wallpaper_file(path: String) -> Result<(), String> {
 /// desktop to it then.
 #[tauri::command]
 pub fn wallpaper_engine_running() -> bool {
-    norbanner_shell::wallpaper::engine_running()
+    moon_shell::wallpaper::engine_running()
 }
 
 /// Puts Windows' own desktop back (a solid colour): the gallery's "off".
@@ -285,77 +135,11 @@ fn is_image_file(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn catalog_is_complete_and_every_original_decodes_with_bounded_memory() -> Result<(), String> {
-        let _apartment = Apartment::new()?;
-        for id in 1..=6 {
-            let asset = entry(id)?;
-            assert_eq!(asset.name, format!("desktop-{id:02}.jpg"));
-            let image = norbanner_shell::imagery::decode(asset.bytes, 128, 40_000_000)
-                .ok_or("invalid packaged wallpaper")?;
-            assert!(image.width <= 128 && image.height <= 128);
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn arbitrary_ids_are_rejected_before_writes_or_system_changes() {
-        let root = env::temp_dir().join(format!(
-            "norbanner-wallpaper-rejected-{}",
-            std::process::id()
-        ));
-        for id in [0, 7, 255] {
-            let result = apply_at(id, &root, |_| panic!("invalid ID must never reach Windows"));
-            assert!(result.is_err());
-        }
-        assert!(!root.exists());
-    }
-
-    #[test]
-    fn cache_is_durable_reused_and_repaired_and_failed_apply_is_reported() -> Result<(), String> {
-        let root = env::temp_dir().join(format!(
-            "norbanner-wallpaper-cache-{}-{}",
-            std::process::id(),
-            TEMPORARY.fetch_add(1, Ordering::Relaxed)
-        ));
-        let asset = entry(1)?;
-        let path = materialize(asset, &root)?;
-        let modified = fs::metadata(&path)
-            .and_then(|metadata| metadata.modified())
-            .map_err(|error| error.to_string())?;
-        materialize(asset, &root)?;
-        assert_eq!(
-            fs::metadata(&path)
-                .and_then(|metadata| metadata.modified())
-                .map_err(|error| error.to_string())?,
-            modified
-        );
-        fs::write(&path, b"damaged cache").map_err(|error| error.to_string())?;
-        materialize(asset, &root)?;
-        assert_eq!(
-            fs::read(&path).map_err(|error| error.to_string())?,
-            asset.bytes
-        );
-        let result = apply_at(1, &root, |actual| {
-            assert_eq!(actual, path);
-            Err("Windows refused the change".into())
-        });
-        assert_eq!(result, Err("Windows refused the change".into()));
-        assert_eq!(selected_path(&root, &path), Some(1));
-        assert_eq!(
-            selected_path(&root, &root.join("elsewhere/desktop-01.jpg")),
-            None
-        );
-        fs::remove_file(path)
-            .and_then(|()| fs::remove_dir(root))
-            .map_err(|error| error.to_string())?;
-        Ok(())
-    }
+    use std::{env, fs};
 
     #[test]
     fn only_existing_image_files_can_become_the_wallpaper() {
-        let dir = env::temp_dir().join(format!("norbanner-wallpaper-file-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("moon-wallpaper-file-{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         let image = dir.join("photo.JPG");
         let program = dir.join("tool.exe");
@@ -375,20 +159,5 @@ mod tests {
         drop(guard);
         drop(ApplyGuard::acquire()?);
         Ok(())
-    }
-
-    #[test]
-    #[ignore = "Read-only Windows wallpaper service probe; never changes the user's background"]
-    fn native_wallpaper_service_can_read_the_current_background() -> Result<(), String> {
-        with_desktop(|desktop| {
-            let value = Text(
-                unsafe { desktop.GetWallpaper(PCWSTR::null()) }
-                    .map_err(|error| error.to_string())?,
-            );
-            if !value.0.is_null() {
-                let _ = unsafe { value.0.to_string() }.map_err(|error| error.to_string())?;
-            }
-            Ok(())
-        })
     }
 }

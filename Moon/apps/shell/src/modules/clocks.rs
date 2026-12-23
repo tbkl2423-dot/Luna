@@ -4,9 +4,9 @@
 
 use std::f32::consts::{PI, TAU};
 
-use norbanner_config::Widget;
-use norbanner_core::geom::Rect;
-use norbanner_theme::Color;
+use moon_config::Widget;
+use moon_core::geom::Rect;
+use moon_theme::Color;
 
 use crate::{
     render::paint::TextStyle,
