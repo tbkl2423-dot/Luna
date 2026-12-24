@@ -24,6 +24,14 @@ use serde_json::Value;
 mod luna_letra_estilos;
 #[path = "luna_letra_motion.rs"]
 mod luna_letra_motion;
+#[path = "luna_vitrina.rs"]
+pub mod luna_vitrina;
+#[path = "luna_sona_video.rs"]
+pub mod luna_sona_video;
+#[path = "luna_explorar.rs"]
+pub mod luna_explorar;
+#[path = "luna_motor.rs"]
+pub mod luna_motor;
 
 use super::widgets::DeskView;
 use crate::{
@@ -53,12 +61,22 @@ pub enum Accion {
     OpcionesVinilo,
     /// Salta a una canción por su distancia respecto a la actual.
     Saltar(i32),
-    /// Salta DIRECTO a esa canción (distancia, título, artista): Luna la reproduce desde la lista de Apple Music
+    /// Salta DIRECTO a esa canción (distancia, título, artista): Luna la reproduce desde la fila de Sona
     /// (2026-12-17: "al cambiar canción pasa por todas las canciones en lugar de saltarla"); si no está, teclas.
     SaltarA(i32, String, String, bool),
     GirarVinilo(i32),
+    /// Recorre las canciones de Música con la rueda: (0 = la lista, 1 = los álbumes; +1 = las que siguen).
+    GirarLista(usize, i32),
     /// Gira el disco de la lista (+1 = las que siguen).
     Girar(i32),
+    /// Buscar, playlists, plataforma y la barra musical (luna_explorar.rs): (qué, dato).
+    Explorar(String, String),
+    /// Abre o cierra los ajustes de Música (el engrane).
+    PanelMusica,
+    /// Lleva la canción al renglón de la letra que empieza en ese milisegundo (lo hace app.rs, que tiene el reproductor).
+    IrALetra(u64),
+    /// Cambia un ajuste de Música: (cuál, valor o paso).
+    AjusteMusica(String, String),
 }
 
 fn carpeta() -> PathBuf {
@@ -151,8 +169,27 @@ struct Salto {
 
 static SALTO: Mutex<Option<Salto>> = Mutex::new(None);
 
-fn es_apple(track: &crate::media::Track) -> bool {
-    track.app.to_ascii_lowercase().contains("applemusic")
+/// 2026-12-23, usuario: "desconecta Apple, todas las conexiones deben venir de Sona". ¿Es Sona la app `fuente`?
+pub fn es_sona(fuente: &str) -> bool {
+    let f = fuente.to_ascii_lowercase();
+    f == "sona" || f == "sona.exe" || f.ends_with("\\sona.exe") || luna_motor::es_propia(fuente)
+}
+
+/// ¿Es `fuente` la Sona que hace la música aquí? La nuestra, si esta PC la tiene.
+pub fn es_motor(fuente: &str) -> bool {
+    if luna_motor::propio() { luna_motor::es_propia(fuente) } else { es_sona(fuente) }
+}
+
+/// Se está en el escritorio Música: ahí solo cuenta lo que suena en Sona.
+static EN_MUSICA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Anota si se está en Música; true si acaba de cambiar.
+pub fn poner_en_musica(si: bool) -> bool {
+    EN_MUSICA.swap(si, std::sync::atomic::Ordering::Relaxed) != si
+}
+
+pub fn en_musica() -> bool {
+    EN_MUSICA.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 fn coincide(track: &crate::media::Track, titulo: &str, artista: &str) -> bool {
@@ -170,71 +207,15 @@ fn saltando() -> bool {
     Instant::now() <= activo.limite
 }
 
-#[derive(serde::Deserialize)]
-struct PosicionApple {
-    escrita: u128,
-    ancla: u128,
-    segundos: f64,
-    duracion: f64,
-    suena: bool,
-    pista: [String; 3],
-}
-
-fn position_from_apple(muestra: &PosicionApple, track: &crate::media::Track, ahora: u128) -> Option<Duration> {
-    let [titulo, artista, album] = &muestra.pista;
-    if !coincide(track, titulo, artista)
-        || track.album.trim() != album.trim()
-        || ahora.checked_sub(muestra.escrita)? >= 850
-        || muestra.suena != track.playing
-        || !muestra.duracion.is_finite() || muestra.duracion <= 0.0
-        || !muestra.segundos.is_finite() || muestra.segundos < 0.0
-        || muestra.segundos > muestra.duracion
-        || track.timeline.is_some_and(|tl| (tl.duration.as_secs_f64() - muestra.duracion).abs() > 2.5)
-    {
-        return None;
-    }
-    let extra = if track.playing { ahora.checked_sub(muestra.ancla)? } else { 0 };
-    if extra >= 1500 {
-        return None;
-    }
-    Duration::try_from_secs_f64((muestra.segundos + extra as f64 / 1000.0).min(muestra.duracion)).ok()
-}
-
-fn posicion_apple(track: &crate::media::Track) -> Option<Duration> {
-    static LEIDO: Mutex<Option<(Instant, Option<PosicionApple>)>> = Mutex::new(None);
-    static ARRANQUE: Mutex<Option<Instant>> = Mutex::new(None);
-    if !es_apple(track) {
-        return None;
-    }
-    let ahora = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).ok()?.as_millis();
-    let mut leido = LEIDO.lock().ok()?;
-    if leido.as_ref().is_none_or(|(cuando, _)| cuando.elapsed() >= Duration::from_millis(25)) {
-        let datos = std::fs::read(carpeta().join("luna_posicion_apple.json")).ok()
-            .and_then(|bytes| serde_json::from_slice::<PosicionApple>(&bytes).ok());
-        *leido = Some((Instant::now(), datos));
-    }
-    let datos = leido.as_ref().and_then(|(_, datos)| datos.as_ref());
-    if datos.is_none_or(|datos| ahora.saturating_sub(datos.escrita) >= 1500)
-        && let Ok(mut arranque) = ARRANQUE.lock()
-        && arranque.is_none_or(|cuando| cuando.elapsed() >= Duration::from_secs(3))
-    {
-        *arranque = Some(Instant::now());
-        correr(&["posicion_apple".to_string()]);
-    }
-    datos.and_then(|muestra| position_from_apple(muestra, track, ahora))
-}
-
 pub fn posicion_reproduccion(track: &crate::media::Track, ahora: Instant) -> Option<Duration> {
-    posicion_apple(track).or_else(|| track.timeline.map(|tl| tl.position_at(ahora)))
+    track.timeline.map(|tl| tl.position_at(ahora))
 }
 
-/// Compensa el retraso de presentación reportado con Apple Music. El ajuste
-/// por grabación se aplica sobre la misma posición que usa la barra.
+/// La posición de la canción con el ajuste guardado para su letra.
 pub fn posicion_de_letra(track: &crate::media::Track, ahora: Instant, ajuste_ms: i32) -> Option<Duration> {
     let posicion = posicion_reproduccion(track, ahora)?;
-    let ajuste = ajuste_ms + if es_apple(track) { 160 } else { 0 };
-    let delta = Duration::from_millis(u64::from(ajuste.unsigned_abs()));
-    let posicion = if ajuste >= 0 { posicion.saturating_add(delta) } else { posicion.saturating_sub(delta) };
+    let delta = Duration::from_millis(u64::from(ajuste_ms.unsigned_abs()));
+    let posicion = if ajuste_ms >= 0 { posicion.saturating_add(delta) } else { posicion.saturating_sub(delta) };
     Some(match aprendida(track) {
         Some(a) => Duration::from_millis(corregir_ms(posicion.as_millis() as i64, &a).max(0) as u64),
         None => posicion,
@@ -344,8 +325,26 @@ pub fn guardar_ajustes_letra(ajustes: &std::collections::HashMap<String, i32>) {
     }
 }
 
-pub fn seek_apple(track: &crate::media::Track, fraccion: f32) {
-    correr(&["seek_apple".to_string(), track.title.clone(), fraccion.to_string()]);
+/// Qué parte de la canción (0 a 1) es ese milisegundo de su letra: lo contrario de `posicion_de_letra`.
+pub fn fraccion_de_letra(track: &crate::media::Track, ms: u64, ajuste_ms: i32) -> Option<f32> {
+    let largo = track.timeline?.duration.as_millis() as f32;
+    (largo > 0.0).then(|| ((ms as f32 - ajuste_ms as f32) / largo).clamp(0.0, 1.0))
+}
+
+/// Lleva la canción de Sona a esa parte (0 a 1): Sona no deja que Windows la adelante (luna/sona_panel.py).
+pub fn ir_sona(fraccion: f32) {
+    if luna_motor::propio() {
+        return luna_motor::pedir("ir", &[("f", &fraccion.to_string())]);
+    }
+    correr(&["sona_ir".to_string(), fraccion.to_string()]);
+}
+
+/// Abre Sona si está cerrada y la deja fuera de la vista (luna/plataforma_musica.py y sona_video.py).
+pub fn abrir_musica() {
+    if luna_motor::propio() {
+        luna_motor::asegurar();
+    }
+    correr(&["abrir_musica".to_string()]);
 }
 
 /// Lo que hace un clic (lo llama app.rs).
@@ -387,15 +386,29 @@ pub fn hacer(a: Accion) {
                 VOLUMEN_ABIERTO.store(false, std::sync::atomic::Ordering::Relaxed);
             }
         }
+        Accion::PanelMusica => luna_vitrina::alternar_panel(),
+        Accion::Explorar(orden, dato) => luna_explorar::hacer(&orden, &dato),
+        Accion::IrALetra(_) => {}
+        Accion::AjusteMusica(clave, valor) => {
+            if !clave.is_empty() {
+                luna_vitrina::cambiar(&clave, &valor);
+            }
+        }
         Accion::Saltar(n) => saltar(n),
-        Accion::SaltarA(n, titulo, artista, silenciado) => {
+        Accion::SaltarA(n, titulo, artista, _) if luna_motor::propio() => {
+            luna_motor::pedir("poner", &[("titulo", &titulo), ("artista", &artista), ("n", &n.to_string())]);
+            if let Ok(mut giro) = GIRO_VINILO.lock() {
+                *giro = 0;
+            }
+            FILA_ABIERTA.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        Accion::SaltarA(n, titulo, artista, _) => {
             let Ok(mut salto) = SALTO.lock() else { return };
             if salto.as_mut().is_some_and(|s| !s.proceso.try_wait().is_ok_and(|r| r.is_some())) {
                 return;
             }
             let limite = Instant::now() + Duration::from_secs(u64::from(n.unsigned_abs().min(30)) * 2 + 6);
-            let args = ["saltar_apple".to_string(), titulo.clone(), artista.clone(), n.to_string(),
-                        if silenciado { "1" } else { "0" }.to_string()];
+            let args = ["sona_poner".to_string(), titulo.clone(), artista.clone(), n.to_string()];
             *salto = lanzar(&args).map(|proceso| Salto { titulo, artista, limite, proceso });
             if let Ok(mut g) = fila_giro().lock() {
                 *g = 0;
@@ -405,6 +418,7 @@ pub fn hacer(a: Accion) {
             }
             FILA_ABIERTA.store(false, std::sync::atomic::Ordering::Relaxed);
         }
+        Accion::GirarLista(cual, d) => luna_vitrina::girar(cual, d),
         Accion::GirarVinilo(d) => {
             if let Ok(mut giro) = GIRO_VINILO.lock() {
                 *giro += d;
@@ -512,6 +526,13 @@ pub fn animando() -> bool {
             && ahora.saturating_duration_since(e.2).as_secs_f32() * 1000.0 < CAMBIO_MS)
 }
 
+/// ¿Un valor va de camino a otro? (la barra musical pide cuadros solo mientras sí).
+pub fn cambiando() -> bool {
+    let Ok(a) = anim().lock() else { return false };
+    let ahora = Instant::now();
+    a.valores.values().any(|e| (e.1 - e.0).abs() > 1e-4 && ahora.saturating_duration_since(e.2).as_secs_f32() * 1000.0 < CAMBIO_MS)
+}
+
 /// El vidrio del panel superior deja ver el escritorio a trav?s del color de la tarjeta.
 pub fn fondo_de_panel(ui: &mut Ui, r: Rect) {
     let transparencia = &ui.config.appearance.transparency;
@@ -525,6 +546,15 @@ pub fn fondo_de_panel(ui: &mut Ui, r: Rect) {
     ui.p.rect(r, ui.t.rounding.extra_large, color);
 }
 
+/// Las vistas previas de Construir (app/estudio.rs) se dibujan en una pantalla con este número o mayor.
+const FOTOS: u32 = 900;
+
+/// ¿Esta pieza del escritorio Música no se ve ahora? (es de otro diseño, o no suena nada).
+#[must_use]
+pub fn escondida(ui: &Ui, widget: &Widget, r: Rect, view: DeskView) -> bool {
+    view.screen < FOTOS && modo_disco(ui) && luna_vitrina::escondida(ui, widget, r, view.editing)
+}
+
 pub fn draw(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect, index: usize, view: DeskView) {
     match widget.kind.as_str() {
         "luna_habitos" => habitos(ui, widget, r, index, view),
@@ -532,6 +562,7 @@ pub fn draw(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect, index: usize, vie
         "luna_chat" => chat(ui, widget, r, index, view),
         "luna_apps" => apps(ui, r, index, view),
         "luna_reloj" => reloj(ui, widget, r),
+        "luna_lista" => luna_vitrina::lista_pieza(ui, widget, card, view.screen >= FOTOS),
         "luna_escritorios" => {
             let estilo = crate::modules::window_list::LunaEscEstilo {
                 color: ui.pal.primary,
@@ -573,25 +604,7 @@ fn reloj(ui: &mut Ui, widget: &Widget, r: Rect) {
     let c = ui.state.clock;
     let doce = ui.config.services.use_twelve_hour_clock;
     let hora = crate::modules::clocks::full_time(widget, &c, doce, false);
-    const DIAS: [&str; 7] = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-    const MESES: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-    let fecha = if widget.option("fecha").is_empty() {
-        let mut partes = Vec::new();
-        if widget.shows("date") {
-            partes.push(format!(
-                "{} {} {}",
-                DIAS[(c.weekday % 7) as usize],
-                c.day,
-                MESES[(c.month.clamp(1, 12) - 1) as usize]
-            ));
-        }
-        if widget.shows("weather") {
-            partes.extend(crate::modules::clocks::degrees(ui));
-        }
-        partes.join("  ·  ")
-    } else {
-        crate::modules::clocks::date(ui, widget, "ddd d MMM").unwrap_or_default()
-    };
+    let fecha = fecha_de(ui, widget);
     let blanco = moon_config::parse_hex(widget.option("texto")).map_or(Color::rgba(1.0, 1.0, 1.0, 1.0), Color::from_u32);
     let letra = if widget.font.is_empty() { "Segoe UI Variable Display" } else { widget.font.as_str() };
     let alto_fecha = (r.h * 0.13).max(t.font.normal);
@@ -615,6 +628,30 @@ fn reloj(ui: &mut Ui, widget: &Widget, r: Rect) {
     ui.p.text(&hora, Rect::new(caja.x, caja.y + 4.0, caja.w, caja.h), estilo, pal.shadow.with_alpha(0.18));
     ui.p.text_gradient(&hora, caja, estilo, blanco.with_alpha(0.62), blanco.with_alpha(0.22));
     ui.p.text_outline(&hora, caja, estilo, 1.4, blanco.with_alpha(0.55), false);
+}
+
+/// «Mié 23 dic  ·  21°», o como la pida esta pieza.
+fn fecha_de(ui: &Ui, widget: &Widget) -> String {
+    const DIAS: [&str; 7] = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+    const MESES: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    let c = ui.state.clock;
+    if widget.option("fecha").is_empty() {
+        let mut partes = Vec::new();
+        if widget.shows("date") {
+            partes.push(format!(
+                "{} {} {}",
+                DIAS[(c.weekday % 7) as usize],
+                c.day,
+                MESES[(c.month.clamp(1, 12) - 1) as usize]
+            ));
+        }
+        if widget.shows("weather") {
+            partes.extend(crate::modules::clocks::degrees(ui));
+        }
+        partes.join("  ·  ")
+    } else {
+        crate::modules::clocks::date(ui, widget, "ddd d MMM").unwrap_or_default()
+    }
 }
 
 /// Un botón redondo con icono.
@@ -1020,6 +1057,10 @@ pub fn liquido(ui: &mut Ui, widget: &Widget, r: Rect) {
         return;
     }
     SIN_PALETA.store(false, std::sync::atomic::Ordering::Relaxed);
+    if luna_vitrina::activa() {
+        luna_vitrina::fondo(ui, r);
+        return;
+    }
     // 2026-12-18: con el edit de la favorita de fondo no se oscurece ni se pintan ondas: el edit es el fondo entero.
     if edit_sonando() {
         return;
@@ -2384,7 +2425,7 @@ struct SiguienteLetra {
 }
 
 pub fn letra_siguiente(track: &crate::media::Track) -> Option<crate::lyrics::Song> {
-    if !es_apple(track) || !track.playing {
+    if !es_sona(&track.app) || !track.playing {
         return None;
     }
     let bytes = std::fs::read(carpeta().join("luna_letra_siguiente.json")).ok()?;
@@ -2397,7 +2438,17 @@ pub fn letra_siguiente(track: &crate::media::Track) -> Option<crate::lyrics::Son
     Some(crate::lyrics::Song { title, artist, album, seconds })
 }
 
+/// La última canción de la que ya se sabe que no hay letra sincronizada.
+static SIN_LETRA: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+fn letra_descartada(track: &crate::media::Track) -> bool {
+    SIN_LETRA.lock().is_ok_and(|s| s.as_ref().is_some_and(|(t, a)| *t == track.title && *a == track.artist))
+}
+
 pub fn estado_letra(track: &crate::media::Track, status: &str) {
+    if let Ok(mut s) = SIN_LETRA.lock() {
+        *s = (status == "sin_marcas").then(|| (track.title.clone(), track.artist.clone()));
+    }
     let datos = serde_json::json!({"pista": [&track.title, &track.artist, &track.album], "estado": status});
     let nombre = "luna_letra_estado.json";
     let bytes = datos.to_string();
@@ -2417,6 +2468,22 @@ fn edit_sonando() -> bool {
         && VIDEO_ES_EDIT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Esta canción tiene un video musical, aunque en Sona se haya elegido ver la portada.
+static HAY_VIDEO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+thread_local! {
+    /// El último cuadro del video, para que Sona lo enseñe en el lugar de la portada.
+    static CUADRO: std::cell::RefCell<Option<windows::Win32::Graphics::Direct2D::ID2D1Bitmap1>> = const { std::cell::RefCell::new(None) };
+}
+
+pub fn poner_cuadro_video(cuadro: Option<windows::Win32::Graphics::Direct2D::ID2D1Bitmap1>) {
+    CUADRO.with(|c| *c.borrow_mut() = cuadro);
+}
+
+fn cuadro_del_video() -> Option<windows::Win32::Graphics::Direct2D::ID2D1Bitmap1> {
+    CUADRO.with(|c| c.borrow().clone())
+}
+
 pub fn mostrar_video_musica(visible: bool) {
     VIDEO_MUSICA.store(visible, std::sync::atomic::Ordering::Relaxed);
 }
@@ -2433,6 +2500,25 @@ fn nombre_video(texto: &str) -> String {
 }
 
 pub fn video_musica(track: &crate::media::Track) -> Option<String> {
+    // 2026-12-23 ("los videos de fondo en lugar de los edits"): cada estilo elige qué va detrás.
+    let ajustes = luna_vitrina::ajustes();
+    let fondo = ajustes.perfil().fondo.as_str();
+    if luna_explorar::sin_video() {
+        luna_sona_video::listo(&track.title); // que siga alguien al pendiente de Sona
+        VIDEO_ES_EDIT.store(false, std::sync::atomic::Ordering::Relaxed);
+        HAY_VIDEO.store(false, std::sync::atomic::Ordering::Relaxed);
+        return None;
+    }
+    if fondo == "album" && ajustes.estilo != "sona" {
+        VIDEO_ES_EDIT.store(false, std::sync::atomic::Ordering::Relaxed);
+        return None;
+    }
+    let video = buscar_video(track, fondo);
+    HAY_VIDEO.store(video.is_some(), std::sync::atomic::Ordering::Relaxed);
+    video.filter(|_| fondo != "album")
+}
+
+fn buscar_video(track: &crate::media::Track, fondo: &str) -> Option<String> {
     if !suena_vinilo(Some(track)) || !titulo_real(&track.title) || track.artist.trim().is_empty() || saltando() {
         return None;
     }
@@ -2449,6 +2535,28 @@ pub fn video_musica(track: &crate::media::Track) -> Option<String> {
                 return ruta.to_str().map(str::to_owned);
             }
         }
+    }
+    // Los que ya tiene Sona en esta PC (luna/sona.py escribe dónde están).
+    if !luna_motor::solo_apple()
+        && let Some(ruta) = luna_letra_motion::video_sona(&track.title, &track.artist)
+        && !ultimo.as_ref().is_some_and(|r| r.as_deref() == Some(std::path::Path::new(&ruta)))
+    {
+        return Some(ruta);
+    }
+    // Nuestra Sona entrega el video de lo que suena; `listo` solo mantiene a Luna al pendiente del perfil y la fila.
+    let en_ventana = es_sona(&track.app) && luna_sona_video::listo(&track.title);
+    if luna_motor::propio() {
+        let url = luna_motor::video(&track.title).filter(|_| es_sona(&track.app));
+        if let Some(url) = url.filter(|u| !ultimo.as_ref().is_some_and(|r| r.as_deref() == Some(std::path::Path::new(u)))) {
+            return Some(url);
+        }
+    } else if en_ventana // lo que la otra Sona está pasando en su ventana, sin archivo (luna_sona_video.rs)
+        && !ultimo.as_ref().is_some_and(|r| r.as_deref() == Some(std::path::Path::new(luna_sona_video::RUTA)))
+    {
+        return Some(luna_sona_video::RUTA.to_string());
+    }
+    if fondo != "edits" {
+        return None;
     }
     // 2026-12-18: si no hay video musical, el edit de motion graphics de la favorita (renderizado por Luna).
     let edit = luna_letra_motion::video(&track.title, &track.artist)?;
@@ -2476,12 +2584,13 @@ pub fn registrar_reproduccion(pista: Option<&crate::media::Track>) {
     let clave = format!("{}\t{}", pista.title, pista.artist);
     let generos = del_reproductor().lock().ok().filter(|r| r.0 == clave)
         .map(|r| r.1.clone()).unwrap_or_default();
-    let datos = format!("{}\n{}\n{}\n{}\n{}\n", pista.title, pista.artist, pista.album, generos, pista.app);
+    let datos = format!("{}\n{}\n{}\n{}\n{}\n{}\n", pista.title, pista.artist, pista.album, generos, pista.app,
+                        u8::from(pista.playing));
     if std::fs::read_to_string(ruta_cancion()).ok().as_deref() != Some(datos.as_str()) {
         guardar_estado_musica("luna_cancion.txt", datos.as_bytes());
     }
     if saltando() && SALTO.lock().is_ok_and(|s| s.as_ref().is_some_and(|salto|
-        !es_apple(pista) || !coincide(pista, &salto.titulo, &salto.artista))) {
+        !es_motor(&pista.app) || !coincide(pista, &salto.titulo, &salto.artista))) {
         return;
     }
     registrar_historial(pista);
@@ -2498,7 +2607,8 @@ type PortadaVinilo = Option<Arc<moon_shell::icons::IconImage>>;
 type PistaVinilo = (String, String, PortadaVinilo);
 
 fn ultimas_de_app(historial: &[HistorialEntry], pista: &crate::media::Track) -> Vec<PistaVinilo> {
-    let mut entradas = historial.iter().rev().filter(|e| e.app.eq_ignore_ascii_case(&pista.app)).peekable();
+    let mut entradas = historial.iter().rev()
+        .filter(|e| e.app.eq_ignore_ascii_case(&pista.app) || (es_sona(&e.app) && es_sona(&pista.app))).peekable();
     if entradas.peek().is_some_and(|e| misma_pista(e, pista)) {
         entradas.next();
     }
@@ -2508,7 +2618,7 @@ fn ultimas_de_app(historial: &[HistorialEntry], pista: &crate::media::Track) -> 
     entradas.filter(|e| titulo_real(&e.title)).filter(|e| {
         let k = (e.title.to_lowercase(), e.artist.to_lowercase());
         if vistas.contains(&k) { false } else { vistas.push(k); true }
-    }).take(12).map(|e| {
+    }).take(MAX_HISTORIAL).map(|e| {
         let img = e.artwork.clone().or_else(|| portada_de(&e.portada))
             .or_else(|| portada_de(&ruta_en_catalogo(&e.title, &e.artist)));
         (e.title.clone(), e.artist.clone(), img)
@@ -2520,7 +2630,7 @@ fn recorrido_vinilo(ui: &Ui) -> (Vec<PistaVinilo>, Vec<Cancion>) {
     let Some(track) = ui.state.media.as_ref() else { return (Vec::new(), Vec::new()) };
     let anteriores = historial_musica().lock()
         .map(|h| ultimas_de_app(&h, track)).unwrap_or_default();
-    if !track.app.to_ascii_lowercase().contains("applemusic") {
+    if !es_sona(&track.app) {
         return (anteriores, Vec::new());
     }
     std::hint::black_box("musica_reproduccion_confirmada_v1");
@@ -2555,11 +2665,11 @@ mod pruebas_historial_vinilo {
     #[test]
     fn solo_reproducciones_reales_en_orden_incluso_si_la_cola_no_coincide() {
         let mut historial = Vec::new();
-        let a = pista("AppleMusic", "Una", true);
-        let b = pista("AppleMusic", "Dos", true);
+        let a = pista("Sona.exe", "Una", true);
+        let b = pista("Sona.exe", "Dos", true);
         assert!(anotar_reproduccion(&mut historial, &a));
         assert!(!anotar_reproduccion(&mut historial, &a));
-        assert!(!anotar_reproduccion(&mut historial, &pista("AppleMusic", "Nunca sonó", false)));
+        assert!(!anotar_reproduccion(&mut historial, &pista("Sona.exe", "Nunca sonó", false)));
         assert!(anotar_reproduccion(&mut historial, &pista("Spotify", "De otra app", true)));
         assert!(anotar_reproduccion(&mut historial, &b));
         assert!(anotar_reproduccion(&mut historial, &a));
@@ -2611,10 +2721,17 @@ mod pruebas_historial_vinilo {
     }
 
     #[test]
+    fn solo_sona_es_sona() {
+        assert!(es_sona("Sona.exe") && es_sona(r"C:\Programas\Sona\Sona.exe") && es_sona("sona"));
+        assert!(es_sona("LunaMusica.exe"));
+        assert!(!es_sona("Persona.exe") && !es_sona("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App") && !es_sona("Brave"));
+    }
+
+    #[test]
     fn el_historial_tiene_un_limite() {
         let mut historial = Vec::new();
         for i in 0..MAX_HISTORIAL + 3 {
-            anotar_reproduccion(&mut historial, &pista("AppleMusic", &i.to_string(), true));
+            anotar_reproduccion(&mut historial, &pista("Sona.exe", &i.to_string(), true));
         }
         assert_eq!(historial.len(), MAX_HISTORIAL);
         assert_eq!(historial[0].title, "3");
@@ -2628,6 +2745,17 @@ mod pruebas_historial_vinilo {
 /// no se escucha ninguna canción quitas todo menos el disco y abajo pones el reloj"). Ocupa toda la pantalla (estilo
 /// "luna_disco"); el color del álbum de fondo lo pinta `liquido`, que va debajo.
 pub fn reproductor(ui: &mut Ui, r: Rect) {
+    if luna_vitrina::activa() {
+        luna_vitrina::dibujar(ui, r);
+    } else {
+        reproductor_disco(ui, r);
+    }
+    luna_vitrina::con_piezas(ui, r);
+    luna_vitrina::panel(ui, r);
+    luna_explorar::sobre_escritorio(ui, r);
+}
+
+fn reproductor_disco(ui: &mut Ui, r: Rect) {
     let escala = (r.h / 1000.0).min(r.w / 1500.0).min(1.0);
     if escala <= 0.0 {
         return;
@@ -3335,7 +3463,7 @@ fn anillo_letra(ui: &mut Ui, cx: f32, cy: f32, radio: f32, medio: f32, alto: f32
     let fuerza = 0.14 + 0.27 * entrada + 0.13 * perfil.pulso;
     ui.p.arc(cx, cy, radio + 7.0, direccion - 0.42, 0.84, 1.5 + 2.5 * entrada,
         brillante(acento, 0.68).with_alpha(fuerza));
-    if !luna_letra_estilos::dibujar(ui, lugar, &linea, &estilo, perfil, acento) {
+    if !luna_letra_estilos::dibujar(ui, lugar, &linea, &estilo, perfil, acento, luna_vitrina::letra_elegida()) {
         letra_cinetica(ui, lugar, &linea.palabras, &linea.edades, &estilo, semilla, colores, acento);
     }
 }
@@ -3457,11 +3585,13 @@ fn dibujar_vinilo(ui: &mut Ui, cx: f32, cy: f32, medio: f32, alto: f32) {
         sombra_icono(ui, icono, x, fy, if sobre { tam + 4.0 } else { tam }, blanco);
         ui.click(b, Action::Media(control));
     }
-    let cola_boton = Rect::new(cx - 134.0, fy + 30.0, 70.0, 30.0);
+    let cola_boton = Rect::new(cx - 168.0, fy + 30.0, 76.0, 30.0); // que «Cerrar cola» no toque la lupa
     let etiqueta_cola = if abierta { "Cerrar cola" } else { "Cola" };
     con_sombra(ui, etiqueta_cola, cola_boton, TextStyle::new(12.0).weight(650.0).center(), blanco);
     ui.click(cola_boton, Action::LunaWidget(Accion::Fila));
     boton_volumen(ui, Rect::new(cx - 15.0, fy + 30.0, ancho / 2.0 + 15.0, 30.0));
+    luna_vitrina::engrane(ui, (cx - 38.0, fy + 45.0), 0.9);
+    luna_vitrina::lupa(ui, (cx - 72.0, fy + 45.0), 0.9);
     if let Some(view) = ui.state.lyrics.as_ref() {
         let etiqueta = format!("Letra {:+} ms", view.offset_ms);
         con_sombra(ui, &etiqueta, Rect::new(cx - 40.0, fy + 68.0, 80.0, 22.0), TextStyle::new(11.0).center(), blanco);
@@ -3702,6 +3832,11 @@ fn giro_disco(sonando: bool) -> f32 {
 }
 
 /// Tiempo transcurrido | barra que se arrastra | lo que falta.
+/// La de la barra musical.
+fn tiempo_barra(ui: &mut Ui, f: Rect) {
+    linea_de_tiempo(ui, f);
+}
+
 fn linea_de_tiempo(ui: &mut Ui, f: Rect) {
     let t = *ui.t;
     let pal = *ui.pal;
@@ -3718,7 +3853,7 @@ fn linea_de_tiempo(ui: &mut Ui, f: Rect) {
     let (w, _) = ui.p.measure(&resta, estilo);
     ui.p.text(&resta, Rect::new(f.right() - w, f.y, w, f.h), estilo, pal.on_surface.with_alpha(0.75));
     let valor = if total > 0.0 { ahora / total } else { 0.0 };
-    if track.can_seek || track.app.to_ascii_lowercase().contains("applemusic") {
+    if luna_explorar::adelanta(&track) {
         barra_arrastrable(ui, barra, valor, crate::ui::Slider::MediaSeek);
     } else {
         let cy = barra.y + barra.h / 2.0;
@@ -3754,19 +3889,38 @@ fn tiempo_visto(ui: &Ui, track: &crate::media::Track, reportado: f32, total: f32
     reportado
 }
 
+/// El volumen de Sona sale del mezclador: Moon lo lee aunque su aviso de volumen esté apagado (2026-12-23: sin eso, el
+/// botón movía el volumen de toda la PC).
+pub fn quiere_mezclador() -> bool {
+    luna_motor::propio()
+}
+
 /// El volumen como botón: cerrado, la bocina en un círculo de vidrio; al apretarlo se abre la cápsula con la barra
 /// (clic en la bocina = silencio) y se cierra al sacar el mouse. `zona` = hasta dónde puede crecer.
 fn boton_volumen(ui: &mut Ui, zona: Rect) {
     let pal = *ui.pal;
-    let Some(v) = ui.state.volume else { return };
+    // El de Sona (el mismo del mezclador de Windows); si Windows todavía no la enlista, el general.
+    let apple = luna_motor::suena_apple();
+    let sona = ui.state.mixer.iter().find(|a| luna_motor::es_su_sonido(&a.path, apple)).map(|a| (a.id, a.level, a.muted));
+    let maximo = ui.config.services.max_volume.max(0.01);
+    let (valor, mudo, slider, silencio) = match (sona, ui.state.volume) {
+        (Some((id, nivel, mudo)), _) => (nivel, mudo, crate::ui::Slider::App(id), Action::MixerMute(id)),
+        // Nuestra Sona todavía no está en el mezclador (6 s como mucho): mover el de toda la PC sería otra cosa.
+        (None, _) if luna_motor::propio() => {
+            let lado = zona.h;
+            return sombra_icono(ui, icons::VOLUME_UP, zona.x + lado / 2.0, zona.center().1, lado * 0.7, pal.on_surface.with_alpha(0.35));
+        }
+        (None, Some(v)) => (f32::from(v.percent) / 100.0 / maximo, v.muted, crate::ui::Slider::Volume, Action::ToggleMute),
+        (None, None) => return,
+    };
     let lado = zona.h;
     let cy = zona.center().1;
-    let valor = if v.muted { 0.0 } else { f32::from(v.percent) / 100.0 };
-    let icono = if v.muted || v.percent == 0 { icons::VOLUME_OFF } else { icons::VOLUME_UP };
+    let valor = if mudo { 0.0 } else { valor };
+    let icono = if valor < 0.005 { icons::VOLUME_OFF } else { icons::VOLUME_UP };
     let capsula = Rect::new(zona.x, zona.y, zona.w.clamp(lado, 220.0), lado);
     let orden = std::sync::atomic::Ordering::Relaxed;
     let arrastrando = deslizando().lock().ok().and_then(|d| *d)
-        .is_some_and(|(_, d)| d.slider == crate::ui::Slider::Volume);
+        .is_some_and(|(_, d)| d.slider == slider);
     if VOLUMEN_ABIERTO.load(orden) && !ui.hovered(capsula) && !arrastrando {
         VOLUMEN_ABIERTO.store(false, orden);
     }
@@ -3780,14 +3934,13 @@ fn boton_volumen(ui: &mut Ui, zona: Rect) {
         ui.click(boton, Action::LunaWidget(Accion::Volumen));
         return;
     }
-    ui.scroll(caja, Action::VolumeStep(0));
-    ui.click(boton, Action::ToggleMute);
+    ui.scroll(caja, sona.map_or(Action::VolumeStep(0), |(id, _, _)| Action::AppVolumeStep(id, 0)));
+    ui.click(boton, silencio);
     let opacidad = ui.p.opacity;
     ui.p.opacity = opacidad * ((p - 0.5) * 2.0);
     let barra = Rect::new(boton.right() + 2.0, capsula.y, caja.right() - boton.right() - lado * 0.5, lado);
-    let maximo = ui.config.services.max_volume.max(0.01);
     if barra.w > 10.0 {
-        barra_arrastrable(ui, barra, valor / maximo, crate::ui::Slider::Volume);
+        barra_arrastrable(ui, barra, valor, slider);
     }
     ui.p.opacity = opacidad;
 }
@@ -3930,8 +4083,11 @@ fn cabe(ui: &mut Ui, texto: &str, ancho: f32, maximo: f32, peso: f32) -> f32 {
 ///   diagonal (balada, R&B, soul, jazz): los renglones girados, en escalón.
 ///   circulo  (tranquila: lo-fi, acústica, folk, ambiental, clásica): el renglón alrededor de un círculo que gira.
 ///   espejo   (indie, alternativa): el renglón y su reflejo de cabeza.
-pub fn letra_genero(ui: &mut Ui, widget: &Widget, r: Rect) {
+pub fn letra_genero(ui: &mut Ui, widget: &Widget, r: Rect, pantalla: Rect, view: DeskView) {
     if modo_disco(ui) {
+        if luna_vitrina::sueltas(ui) {
+            luna_vitrina::letra_pieza(ui, widget, r, pantalla, view.editing);
+        }
         return; // la letra va alrededor del disco (anillo_letra)
     }
     if lista_abierta() {

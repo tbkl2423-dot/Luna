@@ -485,6 +485,37 @@ def _modelos_ok(cfg, avance):
     return f"Preparé {', '.join(sorted(faltan))}." if faltan else "Los modelos de IA ya estaban."
 
 
+def _recortar_ollama(cfg):
+    """Con los drivers ya puestos se sabe qué motor de Ollama usa la tarjeta: los demás se apartan en Respaldos (motor.py).
+    `luna motor restaurar` los regresa. Si no se puede, Ollama queda entero y la instalación sigue."""
+    from . import motor
+    try:
+        return " " + motor.recortar(cfg, lambda: True)[0] if motor.sobra(cfg)[1] else ""
+    except Exception as ex:  # noqa: BLE001 - es una mejora, no un requisito
+        return f" (Ollama quedó sin recortar: {ex})"
+
+
+def _luna_musica():
+    """El motor de música (nuestra copia de Sona, GPL-3.0, un programa aparte) viene ya hecho en Instalar\\LunaMusica; Moon
+    lo abre desde Programas\\LunaMusica. Sin él, el escritorio Música se queda sin sonido, pero Moon funciona."""
+    origen, destino = rutas.INSTALAR / "LunaMusica", rutas.PROGRAMAS / "LunaMusica"
+    if not (origen / "LunaMusica.exe").is_file():
+        return " (Falta el motor de música en Instalar\\LunaMusica.)"
+    import psutil
+    for p in psutil.process_iter(["exe"]):  # abierto no se deja reemplazar; Moon lo vuelve a abrir
+        try:
+            if p.info["exe"] and destino in Path(p.info["exe"]).parents:
+                p.kill()
+                p.wait(5)
+        except psutil.Error:
+            pass
+    try:
+        shutil.copytree(origen, destino, dirs_exist_ok=True)
+    except (OSError, shutil.Error) as ex:
+        return f" (No pude poner el motor de música: {ex})"
+    return " Puse el motor de música."
+
+
 # ---------------------------------------------------------------- Norbanner: SIEMPRE el de Luna
 NORBANNER_VERSION = "0.1.94"
 
@@ -534,6 +565,7 @@ def _norbanner(cfg, e, avance):
     norbanner_update.registrar_moon(NORBANNER_VERSION, autoarranque=nueva)
     norbanner.guardar_parche(barra, NORBANNER_VERSION, panel=panel, vidrio=True)
     norbanner_update.escribir_donde_luna()
+    musica = _luna_musica()  # antes de abrir Moon, que es quien lo enciende
     norbanner_update.marca_windows()  # Inicio y Programas dicen Moon, con la luna
     if norbanner._sha(barra) != norbanner._sha(norbanner.EXE) or norbanner._sha(panel) != norbanner._sha(
             norbanner.PANEL):
@@ -552,13 +584,13 @@ def _norbanner(cfg, e, avance):
     if (CARPETA / "norbanner_fijos.json").is_file():
         if es_diseno_del_autor(norbanner.leer()):  # lo dejó así un instalador de Luna de antes
             texto, _ = norbanner.general(cfg, **diseno_norbanner(e))
-            return "Moon instalado; cambié el diseño original por el de Moon. " + texto + escritorios
-        return "Norbanner de Luna instalado; ya tenía tu diseño y no lo cambié." + escritorios
+            return "Moon instalado; cambié el diseño original por el de Moon. " + texto + escritorios + musica
+        return "Norbanner de Luna instalado; ya tenía tu diseño y no lo cambié." + escritorios + musica
     avance(0.85, "Poniendo el fondo de pantalla de Moon")
     fondo = poner_fondo_defecto()
     avance(0.9, "Configurando Norbanner para este equipo")
     texto, _ = norbanner.general(cfg, **diseno_norbanner(e))
-    return "Norbanner de Luna instalado. " + texto + escritorios + fondo
+    return "Norbanner de Luna instalado. " + texto + escritorios + fondo + musica
 
 
 FONDO_DEFECTO = "moon-noche.jpg"
@@ -1161,7 +1193,7 @@ def verificar(cfg, avance):
         if not ollama_responde(cfg):
             arrancar_ollama(cfg)
         requiere_ollama(cfg)
-        return _modelos_ok(cfg, avance)  # baja lo que falte
+        return _modelos_ok(cfg, avance) + _recortar_ollama(cfg)  # baja lo que falte
 
     def tareas():
         mal = [t for ok, t in salud.tareas() if not ok]

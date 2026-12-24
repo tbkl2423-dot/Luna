@@ -1,6 +1,6 @@
 # Luna
 
-Luna hace tres cosas en esta PC (Windows 11, RTX 4060 Ti 8 GB, Ryzen 7 5800X, 16 GB), y nada más:
+Luna hace tres cosas en una PC con Windows 11:
 
 | Dominio | Qué hace | Ejemplos |
 |---|---|---|
@@ -8,24 +8,27 @@ Luna hace tres cosas en esta PC (Windows 11, RTX 4060 Ti 8 GB, Ryzen 7 5800X, 16
 | **OPTIMIZAR** | Catálogo cerrado de ajustes de Windows, servicios e inicio, prioridades, perfiles, juegos (FPS, perfiles por juego, DLSS/FSR, nitidez, baja latencia, modo juego automático) y OBS | `luna optimizar`, `luna perfil jugar`, `luna calibra fortnite para competitivo`, `luna configura obs` |
 | **DISEÑAR** | Escritorio, barra de tareas, panel de tarjetas, temas, widgets, replicar un diseño | `luna pon la barra de tareas transparente`, `luna replicar-diseno <imagen>` |
 
-Lo demás recibe un "no sé" y Luna no actúa. La lista completa de comandos sale con `luna ayuda` y está en [MANUAL.md](MANUAL.md).
+La explicación completa está en [COMO-FUNCIONA-LUNA.txt](../COMO-FUNCIONA-LUNA.txt). La lista completa de comandos sale con `luna ayuda` y está en [MANUAL.md](MANUAL.md).
 
 ## Las cinco reglas
 
-1. **Catálogo cerrado.** Luna solo aplica herramientas y valores que ya están programados y probados. Cada dominio ve únicamente su propio tool set. Nunca escribe comandos de shell.
+1. **Todo se revisa antes de correr.** Los mandos solo aceptan valores del catálogo. Lo que escribe el modelo (`taller.py`) se analiza sin ejecutarlo contra una lista de lo permitido.
 2. **Medir, no opinar.** Cada cambio tiene un antes y un después medidos: sensores de la Vigía, FPS, fotogramas perdidos de OBS. Si empeora, se dice y se revierte.
 3. **Siempre reversible.** Antes de cada cambio hay un respaldo, y el valor anterior queda en la bitácora (`luna bitacora`). Ejemplos: `luna obs revertir`, `luna perfil normal` y la herramienta `deshacer`.
 4. **Verificador estricto.** Primero el código valida el plan: catálogo, esquema JSON/INI y rangos. Después lo revisa el verificador. Al final confirmas tú con s/N, acción por acción. Si algo falla, no se aplica nada.
-5. **Decir "no sé".** Fuera de los tres dominios, o cuando los datos no alcanzan, Luna lo dice y no inventa.
+5. **Decir "no sé".** Cuando los datos no alcanzan, Luna lo dice y no inventa.
 
 ## Cómo funciona
 
 ```
-petición → respuesta directa en código (sensores, salud, OBS, red)
-         → router en CÓDIGO (dominios.py) → diagnostico | optimizacion | diseno | "no sé"
-         → agente del dominio (su tool set) → validación en código → verificador → tú: s/N
+petición → cerebro.py (Ollama decide) → controlar (mando.py) | leer_registros | crear_herramienta (taller.py) | pedir_sistema
+         → revisión en código → tú: s/N si cambia algo → aplicar → comprobar (verdad.py) → respuesta
 ```
 
+Con `cerebro.activo=false` en `config.json` vuelve la cadena anterior (router `dominios.py` → agente del dominio → verificador).
+
+- **Ollama recortado y al pedir:** `motor.py` aparta los motores que la tarjeta no usa; `ollama_vida.py` lo enciende al hablarle y lo apaga tras 10 minutos.
+- **Música:** `sona_video.py` acompaña a Luna Musica (perfil y portadas), `musica_web.py` lee las listas de otras cuentas, `perfil_musica.py` decide cuánto gasta y `sona_salud.py` corrige fallos. Moon y Luna Musica hablan directo.
 - **Modelos locales (Ollama), configurables en `config.json → agentes`:**
   - Principal: `qwen3.5:9b` en la GPU.
   - Respaldo fuerte: `gemma4:12b-luna-cpu` en el procesador, para el último intento. No compite por los 8 GB de VRAM.
@@ -40,7 +43,7 @@ petición → respuesta directa en código (sensores, salud, OBS, red)
   - Guarda muestras de sensores, los procesos más pesados y eventos: programas abiertos, modo juego, cierres inesperados.
   - Esas muestras son la línea base para medir antes y después.
   - Rotación: `rastreo.dias_historial` para la base de datos y `rastreo.log_max_kb`/`log_copias` para el log.
-- **Memoria compartida:** Mem0 + Qdrant en `E:\Luna\Datos\Memoria`, todo local.
+- **Memoria compartida:** Mem0 + Qdrant en `Datos\Memoria`, todo local.
   - `luna memoria importar` lee en modo solo lectura los historiales locales de Codex, Claude Code y Grok Build.
   - Quita credenciales, correos y contenido interno.
   - Extrae hechos cortos y el verificador revisa cada uno antes de guardarlo.
@@ -54,7 +57,7 @@ Para preparar el entorno de desarrollo, abre PowerShell en esta carpeta:
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pytest tests -q        # 272 pruebas, sin Ollama
+.\.venv\Scripts\python.exe -m pytest tests -q        # más de 1000 pruebas, sin Ollama
 ```
 
 - El lanzador `%USERPROFILE%\.local\bin\luna.cmd` ejecuta `.venv\Scripts\python.exe -m luna`.
@@ -81,8 +84,8 @@ Todo lo que Luna puede hacer está en datos. Para agregar algo, se agrega una en
 
 | Carpeta | Contenido |
 |---|---|
-| `E:\Luna\Datos\Sensores` | `sensores.db` (muestras, procesos pesados, eventos), `vigia.log` y archivos del panel |
-| `E:\Luna\Datos\Memoria` | Memoria compartida (`.md`) y `vectores\` (Qdrant y el estado de importación) |
+| `Datos\Sensores` | `sensores.db` (muestras, procesos pesados, eventos), `vigia.log` y archivos del panel |
+| `Datos\Memoria` | Memoria compartida (`.md`) y `vectores\` (Qdrant y el estado de importación) |
 | `config\windows` | Bitácora (`bitacora.jsonl`), historial de lo aplicado y diseño actual |
 | `%APPDATA%\obs-studio\misistema-respaldo-*` | Respaldos de los perfiles de OBS antes de cada cambio |
 

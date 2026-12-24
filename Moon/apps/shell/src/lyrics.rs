@@ -62,6 +62,8 @@ pub struct Fetcher {
     results: Arc<Mutex<Vec<Found>>>,
     cache: HashMap<Song, Option<Arc<Vec<Line>>>>,
     pending: std::collections::HashSet<Song>,
+    /// Cuándo falló cada búsqueda: se repite, pero no enseguida.
+    fallidas: HashMap<Song, std::time::Instant>,
 }
 
 impl Fetcher {
@@ -76,12 +78,21 @@ impl Fetcher {
             thread::Builder::new().name(nombre.into())
                 .spawn(move || run(&canal, &results, window, message, progresiva)).ok()?;
         }
-        Some(Self { requests, anticipadas, results, cache: HashMap::new(), pending: Default::default() })
+        Some(Self { requests, anticipadas, results, cache: HashMap::new(), pending: Default::default(), fallidas: HashMap::new() })
     }
 
     pub fn get(&mut self, song: &Song, length: Option<Duration>) -> Option<Option<Arc<Vec<Line>>>> {
         if let Some(known) = self.cache.get(song) {
+            // Sona puede guardar la letra después de que aquí no se encontró ninguna.
+            if known.is_none() && let Some(lines) = sona(song) {
+                let lines = Some(Arc::new(lines));
+                self.cache.insert(song.clone(), lines.clone());
+                return Some(lines);
+            }
             return Some(known.clone());
+        }
+        if self.fallidas.get(song).is_some_and(|t| t.elapsed() < REINTENTO) {
+            return None;
         }
         if length.is_some() && !self.pending.contains(song) && self.requests.try_send(song.clone()).is_ok() {
             self.pending.insert(song.clone());
@@ -102,6 +113,9 @@ impl Fetcher {
             if finalizado {
                 self.pending.remove(&song);
             }
+            if outcome.is_ok() {
+                self.fallidas.remove(&song);
+            }
             match outcome {
                 Ok(lines) => {
                     if lines.is_none() {
@@ -109,9 +123,12 @@ impl Fetcher {
                     }
                     self.cache.insert(song, lines);
                 }
-                Err(()) => moon_shell::log::line(&format!(
-                    "lyrics: lookup failed for {:?} by {}; will try again", song.title, song.artist
-                )),
+                Err(()) => {
+                    moon_shell::log::line(&format!(
+                        "lyrics: lookup failed for {:?} by {}; will try again", song.title, song.artist
+                    ));
+                    self.fallidas.insert(song, std::time::Instant::now());
+                }
             }
         }
     }
@@ -138,6 +155,9 @@ fn run(inbox: &Receiver<Song>, results: &Mutex<Vec<Found>>, window: isize, messa
     }
 }
 
+/// Cuánto se espera para repetir una búsqueda que falló.
+const REINTENTO: Duration = Duration::from_secs(15);
+
 fn temporizada_por_palabra(lines: &[Line]) -> bool {
     let cantadas = lines.iter().filter(|l| !l.text.trim().is_empty()).count();
     cantadas > 0 && lines.iter().filter(|l| !l.words.is_empty()).count() * 2 >= cantadas
@@ -162,17 +182,74 @@ fn lookup_progressive(
                 _ => Ok(None),
             }
         });
-        let basica = lrclib(song, length);
+        let basica = lrclib(song, length).and_then(|found| match (found, subida_por_otro(song)) {
+            (None, Some(otra)) => lrclib(&otra, length),
+            (found, _) => Ok(found),
+        });
         if let Ok(Some(lines)) = &basica {
             provisional(lines);
         }
-        match (basica, precisa.join().unwrap_or(Err(()))) {
+        let precisa = precisa.join().unwrap_or(Err(()));
+        match (basica, precisa) {
             (_, Ok(Some(lines))) if temporizada_por_palabra(&lines) => Ok(Some(lines)),
             (Ok(Some(lines)), _) | (_, Ok(Some(lines))) => Ok(Some(lines)),
-            (Err(()), _) | (_, Err(())) => Err(()),
-            _ => Ok(None),
+            // Sona usa LRCLIB, igual que aquí: la que guardó solo hace falta cuando el servicio no contesta o no la tiene.
+            (basica, precisa) => match sona(song) {
+                Some(lines) => Ok(Some(lines)),
+                None if basica.is_err() || precisa.is_err() => Err(()),
+                None => Ok(None),
+            },
         }
     })
+}
+
+/// La letra que Sona ya guardó en esta PC para esta grabación (2026-12-23; la publica luna/sona.py en
+/// luna_letras_sona.json). Solo si dura lo mismo.
+fn sona(song: &Song) -> Option<Vec<Line>> {
+    let ruta = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Norbanner").join("luna_letras_sona.json");
+    // Se consulta seguido y puede traer cientos de letras: solo se relee cuando cambió.
+    static LEIDAS: std::sync::Mutex<Option<(std::time::SystemTime, serde_json::Value)>> = std::sync::Mutex::new(None);
+    let sello = std::fs::metadata(&ruta).ok()?.modified().ok()?;
+    let mut leidas = LEIDAS.lock().ok()?;
+    if leidas.as_ref().is_none_or(|(s, _)| *s != sello) {
+        *leidas = Some((sello, serde_json::from_slice(&std::fs::read(&ruta).ok()?).ok()?));
+    }
+    letra_de_sona(&leidas.as_ref()?.1, song)
+}
+
+fn letra_de_sona(todas: &serde_json::Value, song: &Song) -> Option<Vec<Line>> {
+    let clave = |t: &str| t.chars().flat_map(char::to_lowercase).filter(|c| c.is_alphanumeric()).collect::<String>();
+    let artista = song.artist.split(" — ").next().unwrap_or_default();
+    let e = todas.get(format!("{}\t{}", clave(&song.title), clave(artista)))?;
+    let dura = e.get("segundos")?.as_f64()?;
+    if (dura - song.seconds as f64).abs() > 1.8 {
+        return None;
+    }
+    let lines = lyrics::parse_cues(field(e, "lrc"));
+    (!lines.is_empty()).then_some(lines)
+}
+
+#[cfg(test)]
+mod pruebas_sona {
+    use super::*;
+
+    #[test]
+    fn solo_vale_la_de_la_misma_grabacion() {
+        let todas = serde_json::json!({"miprueba\tartista": {"segundos": 200.4,
+            "lrc": "[00:01.00]Uno\n[00:02.50]Dos"}});
+        let song = |seconds| Song { title: "Mi prueba".into(), artist: "Artista — Disco".into(), album: String::new(), seconds };
+        assert_eq!(letra_de_sona(&todas, &song(200)).unwrap().len(), 2);
+        assert!(letra_de_sona(&todas, &song(215)).is_none());
+    }
+}
+
+/// "Radiohead - Creep" subida por otra cuenta: el artista es el del título, no quien lo subió.
+fn subida_por_otro(song: &Song) -> Option<Song> {
+    let title = lyrics::clean_title(&song.title, &song.artist);
+    let (artist, title) = title.split_once(" - ")?;
+    let (artist, title) = (artist.trim(), title.trim());
+    (!artist.is_empty() && !title.is_empty() && !lyrics::is_live(title.split('(').next().unwrap_or(title)))
+        .then(|| Song { title: title.into(), artist: artist.into(), album: String::new(), seconds: song.seconds })
 }
 
 #[cfg(test)]
@@ -208,6 +285,14 @@ fn lrclib(song: &Song, length: Option<Duration>) -> Result<Option<Vec<Line>>, ()
         }
         searches.push(raw);
     }
+    let live = lyrics::live_song(&title);
+    if let Some(name) = &live {
+        searches.push(format!("/api/search?track_name={}&artist_name={}", encode(name), encode(&artist)));
+        searches.push(format!("/api/search?q={}", encode(&format!("{name} {artist} live"))));
+        if song.title.to_lowercase().contains("unplugged") {
+            searches.push(format!("/api/search?q={}", encode(&format!("{name} {artist} unplugged"))));
+        }
+    }
     let artist_lower = artist.to_lowercase();
     // A search that could not reach the service makes the whole lookup a
     // failure (tried again later) unless another one found the lyrics.
@@ -234,6 +319,10 @@ fn lrclib(song: &Song, length: Option<Duration>) -> Result<Option<Vec<Line>>, ()
             if !artist_lower.is_empty() && !theirs.contains(&artist_lower) {
                 continue;
             }
+            // A concert's times are its own: a studio version as long as it by chance would be out of step.
+            if live.is_some() && !lyrics::is_live(field(result, "trackName")) && !lyrics::is_live(field(result, "albumName")) {
+                continue;
+            }
             let Some(lines) = result
                 .get("syncedLyrics")
                 .and_then(serde_json::Value::as_str)
@@ -242,6 +331,10 @@ fn lrclib(song: &Song, length: Option<Duration>) -> Result<Option<Vec<Line>>, ()
             else {
                 continue;
             };
+            // Un concierto que «empieza a cantarse» casi a la mitad está marcado sobre otra grabación (o un disco entero).
+            if live.is_some() && length.is_some_and(|l| lines[0].at > l.mul_f64(0.4)) {
+                continue;
+            }
             candidates.push(lyrics::Candidate {
                 duration: result.get("duration").and_then(serde_json::Value::as_f64),
                 album: result
@@ -268,7 +361,8 @@ fn grabacion_exacta(candidatos: &[lyrics::Candidate], duracion: Option<Duration>
     let duracion = duracion?.as_secs_f64();
     let album = album.trim().to_lowercase();
     let validos: Vec<_> = candidatos.iter().enumerate().filter(|(_, c)| c.duration.is_some_and(|d|
-        d.is_finite() && (d - duracion).abs() <= 1.8)).collect();
+        // Los dos lados vienen redondeados a segundos: la misma grabación puede diferir en dos y fracción.
+        d.is_finite() && (d - duracion).abs() <= 2.5)).collect();
     let mismo_album = |c: &lyrics::Candidate| !album.is_empty() && c.album.trim().to_lowercase() == album;
     let coincide_album = validos.iter().any(|(_, c)| mismo_album(c));
     let elegibles: Vec<_> = validos.into_iter().filter(|(_, c)| !coincide_album || mismo_album(c)).collect();
@@ -279,6 +373,16 @@ fn grabacion_exacta(candidatos: &[lyrics::Candidate], duracion: Option<Duration>
 #[cfg(test)]
 mod pruebas_edicion_letra {
     use super::*;
+
+    #[test]
+    fn el_artista_del_titulo_cuando_lo_subio_otro() {
+        let song = |t: &str, a: &str| Song { title: t.into(), artist: a.into(), album: String::new(), seconds: 200 };
+        let otra = subida_por_otro(&song("Radiohead - Creep (Best live performance)", "LuigyAguilar02")).unwrap();
+        assert_eq!((otra.title.as_str(), otra.artist.as_str()), ("Creep (Best live performance)", "Radiohead"));
+        assert!(subida_por_otro(&song("Creep", "Radiohead")).is_none());
+        assert!(subida_por_otro(&song("Night Drive - Live", "Some Band")).is_none());
+    }
+
     #[test]
     fn descarta_otro_master_y_prefiere_album_si_tiene_la_duracion() {
         let opciones = [(Some(230.0), "Disco"), (None, "Disco"), (Some(238.0), "Otro"),
@@ -455,9 +559,15 @@ pub(crate) fn get_with_timeout(
 ) -> Result<Option<Vec<u8>>, ()> {
     match request(host, path, timeout_ms) {
         Some((200, body)) => Ok(Some(body)),
+        // 2026-12-23: saturado o caído no es «no existe»; se guardaba como que la canción no tiene letra.
+        Some((estado, _)) if saturado(estado) => Err(()),
         Some(_) => Ok(None),
         None => Err(()),
     }
+}
+
+fn saturado(estado: u32) -> bool {
+    matches!(estado, 408 | 429 | 500..=599)
 }
 
 /// The status and, for a 200, the body; `None` on a transport failure.
@@ -622,6 +732,11 @@ mod tests {
                 show(name, source(&case, length));
             }
         }
+    }
+
+    #[test]
+    fn un_servicio_saturado_no_es_una_cancion_sin_letra() {
+        assert!(saturado(429) && saturado(503) && !saturado(404) && !saturado(200));
     }
 
     #[test]

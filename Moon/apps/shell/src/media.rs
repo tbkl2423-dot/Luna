@@ -261,6 +261,11 @@ impl Watch {
 
     /// Subscribe only while the music popup is visible. Closing it also stops
     /// timeline reads, independently of the existing metadata/playback watch.
+    /// Luna: se entró o se salió de Música; se vuelve a elegir a quién seguir.
+    pub fn volver_a_elegir(&self) {
+        self.events.mark(SESSION);
+    }
+
     pub fn show_progress(&self, visible: bool) {
         if self.progress.swap(visible, Ordering::AcqRel) != visible {
             self.events.mark(TIMELINE);
@@ -640,6 +645,21 @@ fn is_playing(session: &Session) -> bool {
 /// player look gone; so the one followed stays while it is still listed,
 /// unless another starts playing.
 fn choose(manager: &Manager, following: Option<&Session>) -> Option<Session> {
+    // Luna: en el escritorio Música solo cuenta Sona; en los demás va primero si está sonando.
+    let sona: Vec<Session> = listed(manager)
+        .into_iter()
+        .filter(|s| {
+            s.SourceAppUserModelId()
+                .is_ok_and(|id| crate::modules::luna_widgets::es_motor(&id.to_string()))
+        })
+        .collect();
+    let suena = sona.iter().find(|s| is_playing(s)).cloned();
+    if crate::modules::luna_widgets::en_musica() {
+        return suena.or_else(|| sona.first().cloned());
+    }
+    if suena.is_some() {
+        return suena;
+    }
     let windows = manager.GetCurrentSession().ok();
     if let Some(pick) = &windows
         && is_playing(pick)

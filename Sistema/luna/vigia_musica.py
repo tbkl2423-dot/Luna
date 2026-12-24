@@ -7,7 +7,7 @@ import threading
 import time
 from functools import partial
 
-from . import diagnostico_musica, genero, luces
+from . import genero, luces
 
 ESTADO = luces.ESTADO.with_name("vigia_musica.json")
 _estado = {"revision": -math.inf, "reparaciones": {}, "firma": None}
@@ -30,27 +30,10 @@ def observar(ahora):
     carpeta = genero.NORBANNER
     cancion = genero.leer_cancion()
     pista = list(cancion[:3]) if cancion else []
-    apple = bool(pista and genero.leer_reproduccion_apple())
-    lectura = _leer(carpeta / "luna_posicion_apple.json")
     notas = luces.leer_notas(ahora_ms=ahora * 1000, vieja_s=2.5)
     ondas = luces.leer_ondas(ahora_ms=ahora * 1000, vieja_s=2.5)
-    reloj = "sin pista Apple Music"
-    if apple:
-        corresponde = lectura.get("pista") == pista
-        duracion = lectura.get("duracion")
-        valida = corresponde and isinstance(duracion, (int, float)) and math.isfinite(duracion) and duracion > 0
-        if valida and _reciente(lectura, ahora, 2.5) and lectura.get("suena") is False:
-            reloj = "pausa"
-        elif valida and _reciente(lectura, ahora, 2.5) and lectura.get("suena") is True and (
-            0 <= ahora * 1000 - lectura.get("ancla", -math.inf) < 1800
-        ):
-            reloj = "en sincronía"
-        elif (corresponde and lectura.get("suena") is True) or (
-            not corresponde and notas is not None and notas[0] > 0.035
-        ):
-            reloj = "requiere reloj"
-        else:
-            reloj = "esperando posición"
+    suena = genero.sonando() if genero.leer_reproduccion_sona() else None
+    reloj = {True: "en sincronía", False: "pausa"}.get(suena, "sin canción de Sona")
     estado_letra = _leer(carpeta / "luna_letra_estado.json")
     letra = estado_letra.get("estado") if pista and estado_letra.get("pista") == pista else None
     letra = letra or ("esperando" if pista else "sin pista")
@@ -144,8 +127,6 @@ def tick(activa, log=print, ahora=time.time):
         cancion = f"«{datos['pista'][0]}»" if datos["pista"] else "sin canción"
         log(f"Música: vigilia activa, {cancion}, LED {datos['led']}, reloj {datos['reloj']}, letra {datos['letra']}.")
         _estado["firma"] = firma
-    if datos["reloj"] == "requiere reloj" and momento - _estado.get("desde", momento) >= 9:
-        _reparar("reloj", momento, diagnostico_musica.reparar_reloj, log)
     if datos["modo_led"] == "vivo" and datos["led"] != "enviando colores":
         desde = _estado.setdefault("sin_led", momento)
         if momento - desde >= 12:

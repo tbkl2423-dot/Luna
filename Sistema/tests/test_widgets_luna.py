@@ -1109,37 +1109,13 @@ def test_reflejos_de_la_luz_de_las_ondas():
     assert "ui.click(" not in letra and "ui.scroll(" not in letra
 
 
-def test_salto_directo_y_letra_a_tiempo(monkeypatch, tmp_path):
-    """2026-12-17: desfase de letra, saltos que pasan por todas las canciones y calidad del slime."""
-    from luna import widgets_accion as wa
+def test_el_salto_y_la_letra_en_moon():
     frase = ("el disco sigue teniendo desface de cancion y letra y mejora la calidad del slime, al cambiar cancion "
              "pasa por todas las canciones en lugar de saltarla")
     assert windows._ESTILO_MUSICA.search(frase)
     assert windows._ESTILO_MUSICA.search("lo que me interesa de la letra es que salga justo cuando se escucha")
-    renglones = [(["Herbalist", "Alborosie", "Soul Pirate"], "h"), (["Chase The Devil", "Max Romeo & The Upsetters"], "c")]
-    assert wa.renglon_de(renglones, "chase the devil", "Max Romeo & The Upsetters — War Ina Babylon") == "c"
-    assert wa.renglon_de(renglones, "Otra", "") is None
-    # salto callado: mute, siguiente esperando el cambio de canción, y mute otra vez al llegar
-    canciones = iter(["Dos", "Tres"])
-    actual = {"t": "Uno"}
-    teclas = []
-
-    def tecla(c):
-        teclas.append(c)
-        if c == 0xB0:
-            actual["t"] = next(canciones)
-
-    wa.saltar_apple("Tres", "", 2, leer=lambda: actual["t"], tecla=tecla, esperar=0.2)
-    assert teclas == [0xAD, 0xB0, 0xB0, 0xAD] and actual["t"] == "Tres"
-    teclas.clear()
-    wa.saltar_apple("Tres", "", 1, silenciado=True, leer=lambda: "Tres", tecla=teclas.append, esperar=0.1)
-    assert teclas == []  # ya estaba ahí y silenciado: no toca nada
-    # Una canción homónima de otro artista no confirma el salto.
-    assert not wa.saltar_apple("Tres", "Destino", 1, True, leer=lambda: ("Tres", "Otro"),
-                              tecla=teclas.append, esperar=0)
-    assert teclas == [0xB0]
     rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
-    assert "Accion::SaltarA(salto" in rs and "fn posicion_apple(" in rs and '"posicion_apple"' in rs
+    assert "Accion::SaltarA(salto" in rs and '"sona_poner"' in rs and '"sona_ir"' in rs
     assert "fn saltando(" in rs and "    if sonando {" in rs
     assert "if alfa == 0.0 {" in rs  # la palabra no se ve antes de cantarse
 

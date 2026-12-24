@@ -77,6 +77,26 @@ export function borrar(d: Escritorio, nombre: string): Patch<Escritorio> {
   return { ...base, switcher: (d.switcher ?? []).filter((n) => n !== nombre) };
 }
 
+// ------------------------------------------------------------ las piezas de Música
+/** El reproductor de Música, que ocupa toda la pantalla. */
+export const esMusica = (w: DeskWidget) => w.kind === "music" && w.style === "luna_disco";
+/** El reloj, la lista y la letra que dibujaba el reproductor pasan a ser piezas, en el mismo lugar y con el mismo aspecto (las medidas
+ *  son las de `lugares` en luna_vitrina.rs, para 1920 × 1080). `null` si ya lo eran o no es Música. */
+export function soltarMusica(ws: DeskWidget[], W: number, H: number): DeskWidget[] | null {
+  const suya = ws.find((w) => esMusica(w) && !w.screen);
+  if (!suya || suya.options?.piezas === "sueltas") return null;
+  const e = Math.min(W / 1920, H / 1080), en = { musica: "vitrina" };
+  const caja = (x: number, y: number, ancho: number, alto: number) => ({ x: (W / 2 + (x - 960) * e) / W, y: y / 1080, width: Math.round(ancho * e), height: Math.round(alto * e) });
+  const base: DeskWidget = { kind: "", style: "", color: "primary", background: "none", screen: 0, x: 0, y: 0, width: 0, height: 0, text: "", parts: [], font: "", tilt: 0, options: en };
+  const letra = caja(610, 434, 700, 392), hay = ws.findIndex((w) => w.kind === "lyrics" && w.style === "luna_genero" && !w.screen);
+  return [
+    ...ws.map((w, i) => (w === suya ? { ...w, options: { ...w.options, piezas: "sueltas" } } : i === hay ? { ...w, ...letra, options: { ...w.options, ...en } } : w)),
+    ...(hay < 0 ? [{ ...base, kind: "lyrics", style: "luna_genero", ...letra }] : []),
+    { ...base, kind: "clock", style: "luna_vitrina", ...caja(560, 112, 800, 306) },
+    { ...base, kind: "luna_lista", tilt: 26, ...caja(212, 292, 330, 600), options: e === 1 ? en : { ...en, contenido: String(Math.round(e * 100)) } },
+  ];
+}
+
 // ------------------------------------------------------------ dónde cabe una pieza nueva
 export type Caja = { x: number; y: number; w: number; h: number };
 const choca = (a: Caja, b: Caja) => a.x < b.x + b.w + 8 && b.x < a.x + a.w + 8 && a.y < b.y + b.h + 8 && b.y < a.y + a.h + 8;

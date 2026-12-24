@@ -12,6 +12,7 @@ MANDOS = {
     "norbanner": ("barra y marco de Moon: lado, ocultar, qué muestra, menú, iconos, color, ciudad", "escritorio"),
     "escritorio": ("cambiar a un escritorio guardado (Música, Juego, Limpio, Home)", "escritorio"),
     "widgets_luna": ("poner o quitar un widget del escritorio (no arregla los que fallan)", "escritorio"),
+    "estilo_musica": ("diseño del escritorio Música: disco, sona o vitrina; su video de fondo, tipo de letra y colores", "escritorio"),
     "ordenar_escritorios": ("renombrar, vaciar o decir para qué es un escritorio y qué luces, ventiladores y "
                             "rendimiento lleva", "escritorio"),
     "fondo_video": ("video de fondo", "escritorio"),
@@ -73,6 +74,9 @@ def _estado(mando, peticion, cfg=None):
         if mando == "ventiladores":
             return f"modo {est.get('ventiladores_fijo') or 'auto'}, perfil puesto {est.get('ventiladores') or 'ninguno'}"
         return "activo" if est.get("automatico", True) else "apagado"
+    if mando == "estilo_musica":
+        from . import estilo_musica
+        return estilo_musica.resumen()
     if mando == "ajustar_luces":
         from . import luces
         return "Ajustes: " + json.dumps(luces.leer_ajustes(), ensure_ascii=False)

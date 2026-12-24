@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Sona Setup</title>
+<style>
+  :root {
+    color-scheme:dark;
+    font:14px "Inter","Segoe UI Variable","Segoe UI",sans-serif;
+    background:#08080a;
+    color:#f4f4f6;
+    -webkit-text-size-adjust:100%;
+    text-size-adjust:100%;
+  }
+  * { box-sizing:border-box }
+  body {
+    --header-height:42px; --brand-gap:6px; --mark-size:68px;
+    --rise-time:2s;
+    --start-y:calc(50vh - var(--header-height) - var(--brand-gap) - var(--mark-size) / 2);
+    margin:0; overflow:hidden; user-select:none; height:100vh;
+    display:grid; grid-template-rows:var(--header-height) 1fr;
+  }
+  .backdrop {
+    position:absolute; inset:0; pointer-events:none; overflow:hidden;
+    background:#08080a;
+  }
+  .backdrop canvas { display:block; width:100%; height:100%; transition:opacity .32s }
+  .backdrop::before {
+    content:""; position:absolute; inset:-10%;
+    background:radial-gradient(ellipse 30% 42% at 5% 76%,#27585908,transparent),
+      radial-gradient(ellipse 35% 28% at 90% 25%,#26555a08,transparent);
+    animation:drift 12s ease-in-out infinite alternate;
+  }
+  .fallback-backdrop .backdrop::before {
+    background:radial-gradient(ellipse 52% 48% at 18% 22%,#59b5b445,transparent 68%),
+      radial-gradient(ellipse 58% 40% at 84% 72%,#4ea0a43b,transparent 68%),
+      radial-gradient(ellipse 40% 34% at 40% 62%,#b96c9e24,transparent 72%);
+  }
+  @keyframes drift {
+    from { transform:translate(-4%,-7%) }
+    to { transform:translate(6%,10%) }
+  }
+  .installing .backdrop canvas,.complete .backdrop canvas { opacity:.63 }
+  .expanded .backdrop canvas { opacity:.54 }
+  .expanded .preferences { background:#0c0d15ed }
+  .waiting .backdrop::before { animation-play-state:paused }
+  header { z-index:2; display:flex; padding:5px 8px 0 20px; align-items:center; justify-content:flex-end }
+  button { font:inherit; border:0; cursor:pointer }
+  button:focus-visible, input:focus-visible { outline:2px solid #a6a8b8; outline-offset:3px }
+  button:disabled { cursor:default; opacity:.35 }
+  #close { background:transparent; color:#a3a3ad; border-radius:9px; width:33px; height:33px; font-size:22px }
+  #close:not(:disabled):hover { background:#ffffff12; color:#fff }
+  main { position:relative; z-index:2; align-self:start; width:min(420px,90vw); margin:var(--brand-gap) auto 0; text-align:center; transition:margin .24s }
+  .brand { display:flex; align-items:center; justify-content:center; gap:9px }
+  .emblem img { width:100%; height:100%; display:block }
+  h1 { font-size:32px; line-height:40px; font-weight:700; letter-spacing:-.045em; margin:0 }
+  #version { font-size:11px; font-variant-numeric:tabular-nums; color:#c7c7ce; background:#ffffff0a; border:1px solid #ffffff16; border-radius:999px; padding:3px 8px; margin-left:3px }
+  #subtitle { color:#b4b4bd; margin:5px 0 20px; font-size:15px }
+  .action { display:grid; justify-items:center; min-height:54px }
+  .action > * { grid-area:1 / 1; align-self:center; transition:opacity .23s,transform .24s }
+  .emblem {
+    position:relative; width:var(--mark-size); height:var(--mark-size); margin:0 auto;
+    pointer-events:none;
+  }
+  .emblem::after {
+    content:""; position:absolute; inset:0;
+    -webkit-mask:url(data:image/svg+xml;base64,{{EMBLEM}}) center/contain no-repeat;
+    mask:url(data:image/svg+xml;base64,{{EMBLEM}}) center/contain no-repeat;
+    background:linear-gradient(108deg,transparent 28%,#6468788c 40%,#fff 48%,#fff 52%,#64687870 60%,transparent 72%)
+      100% 0 / 275% 100% no-repeat;
+  }
+  /* Keep the first painted frame independent of WebView and shader startup time. */
+  .waiting .emblem { transform:translateY(var(--start-y)) scale(1.35) }
+  .waiting .reveal { opacity:0 }
+  .intro .emblem { animation:rise var(--rise-time) cubic-bezier(.32,.52,.32,1) both }
+  .intro .backdrop { animation:fadeBackdrop var(--rise-time) ease-in-out both }
+  .intro header,.intro .details { animation:fadeDetails var(--rise-time) ease-in-out both }
+  .intro .emblem::after { animation:sweep 950ms linear var(--rise-time) 1 both }
+  @keyframes rise {
+    from { transform:translateY(var(--start-y)) scale(1.35) }
+    to { transform:none }
+  }
+  @keyframes fadeBackdrop { from { opacity:0 } to { opacity:1 } }
+  @keyframes fadeDetails { 0%,33% { opacity:0 } 100% { opacity:1 } }
+  @keyframes sweep { from { background-position:100% 0 } to { background-position:0% 0 } }
+  #install {
+    --lamp-x:50%; --lamp-y:-10px; --power:0;
+    position:relative; isolation:isolate;
+    background:#08080a18 padding-box;
+    color:#fafaff; min-width:204px; height:54px; padding:0 30px;
+    border-radius:28px; border:1px solid #ffffff4d; font-weight:650;
+    box-shadow:inset 0 1px #ffffff0c,0 4px 22px #0002;
+    backdrop-filter:blur(.65px);
+    transition:box-shadow .22s,transform .18s,opacity .2s
+  }
+  #install::before,#install::after {
+    content:""; position:absolute; pointer-events:none; border-radius:inherit;
+  }
+  #install::before {
+    inset:0; z-index:-1;
+    background:radial-gradient(ellipse 111px 77px at var(--lamp-x) var(--lamp-y),#bbecff39,#6cb3ad12 66%,transparent);
+    opacity:calc(.58 * var(--power)); transition:opacity .25s
+  }
+  #install::after {
+    inset:-1px; padding:1.5px; opacity:var(--power);
+    background:radial-gradient(circle 96px at var(--lamp-x) var(--lamp-y),white 12%,#a5f8f4 38%,#e49eef81 68%,transparent);
+    -webkit-mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);
+    -webkit-mask-composite:xor;
+    mask:linear-gradient(white 0 0) content-box exclude,linear-gradient(white 0 0);
+  }
+  #install:is(:hover,:focus-visible)::before { opacity:1 }
+  #install:is(:hover,:focus-visible) { box-shadow:0 0 24px #69b6b526,inset 0 0 18px #afffff0b; transform:translateY(-1px) }
+  #install:active { transform:scale(.975) }
+  .progress { width:min(320px,100%); opacity:0; visibility:hidden; transform:translateY(4px) }
+  .progress-line { display:flex; justify-content:space-between; gap:12px; margin-bottom:9px; font-size:13px; color:#c7c7ce }
+  #progress-value { font-variant-numeric:tabular-nums; color:#f4f4f6 }
+  .track { height:5px; border-radius:99px; background:#ffffff14; overflow:hidden }
+  #fill { position:relative; height:100%; width:0; border-radius:inherit; background:linear-gradient(90deg,#ad9adf,#bcedf3 79%,white); transition:width 70ms linear }
+  #fill::after { content:""; position:absolute; inset:0; background:linear-gradient(110deg,transparent 36%,#fff9 49%,transparent 62%) 100% 0/250% 100% }
+  .installing #fill::after { animation:sweep 2.2s linear infinite }
+  .track[aria-valuenow="0"] #fill { transition:none }
+  .done { opacity:0; visibility:hidden; transform:translateY(4px); display:flex; gap:10px; align-items:center; font-weight:600 }
+  .done svg { width:27px; height:27px; stroke:#f4f4f6; fill:none; stroke-width:1.8 }
+  .done path { stroke-dasharray:21; stroke-dashoffset:21; transition:stroke-dashoffset .32s .1s ease-out }
+  .installing #install,.complete #install { opacity:0; visibility:hidden; transform:scale(.97) }
+  .installing .progress,.complete .done { opacity:1; visibility:visible; transform:none }
+  .complete .done path { stroke-dashoffset:0 }
+  #options { margin-top:13px; padding:6px 10px; color:#cac5d5; text-shadow:0 1px 4px #100918; background:transparent; font-size:12px }
+  #options:hover { color:#f4f4f6 }
+  #options svg { width:12px; height:12px; vertical-align:middle; margin-left:3px; transition:transform .24s }
+  #drawer { max-height:0; opacity:0; visibility:hidden; overflow:hidden; transition:max-height .25s,opacity .2s; text-align:left }
+  .expanded main { margin-top:0 }
+  .expanded .emblem { width:52px; height:52px }
+  .expanded #subtitle { margin-bottom:11px }
+  .expanded #options { margin-top:2px }
+  .expanded #options svg { transform:rotate(180deg) }
+  .expanded #drawer { max-height:92px; opacity:1; visibility:visible; margin-top:3px }
+  .preferences { background:#ffffff06; border:1px solid #ffffff13; border-radius:12px; padding:9px 12px; display:grid; gap:8px }
+  .folder { display:flex; align-items:center; gap:10px; font-size:11px }
+  #directory { flex:1; min-width:0; color:#b4b4bd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  #browse { border-radius:7px; background:#ffffff0f; color:#f4f4f6; padding:4px 9px; font-size:11px }
+  label { display:flex; align-items:center; width:fit-content; gap:7px; color:#d2d2d8; font-size:12px }
+  input { accent-color:#f4f4f6; margin:0 }
+  .installing #options,.complete #options,.installing #drawer,.complete #drawer { display:none }
+  #error { font-size:12px; color:#ffc6c6; margin:9px 0 0; overflow-wrap:anywhere }
+  @media (max-height:348px) {
+    body { --header-height:36px; --brand-gap:2px; --mark-size:56px }
+    h1 { font-size:28px; line-height:34px }
+    #subtitle { margin:3px 0 12px; font-size:14px }
+    #install { height:48px }
+    .action { min-height:48px }
+    #options { margin-top:8px }
+  }
+</style>
+</head>
+<body class="waiting">
+<div class="backdrop reveal" aria-hidden="true"><canvas id="silk"></canvas></div>
+<header id="drag" class="reveal" inert><button type="button" id="close" aria-label="Close">×</button></header>
+<main>
+  <div class="emblem"><img alt="" src="data:image/svg+xml;base64,{{EMBLEM}}"></div>
+  <div class="details reveal" inert>
+    <div class="brand"><h1>Sona</h1><span id="version"></span></div>
+    <p id="subtitle">Your music, in one place.</p>
+    <div class="action">
+      <button type="button" id="install">Install Sona</button>
+      <div class="progress">
+        <div class="progress-line"><span id="phase" role="status">Preparing…</span><span id="progress-value">0%</span></div>
+        <div class="track" role="progressbar" aria-label="Installation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div></div>
+      </div>
+      <div class="done" role="status"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12"/><path d="m8 14 4 4 8-9"/></svg>Ready. Opening Sona…</div>
+    </div>
+    <button type="button" id="options" aria-controls="drawer" aria-expanded="false">Options <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" stroke="currentColor" fill="none"/></svg></button>
+    <div id="drawer" inert>
+      <div class="preferences">
+        <div class="folder"><strong>Location</strong><span id="directory"></span><button type="button" id="browse">Change</button></div>
+        <label><input id="desktop" type="checkbox" checked>Create a desktop shortcut</label>
+      </div>
+    </div>
+    <p id="error" role="alert" hidden></p>
+  </div>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const bridge = window.chrome.webview;
+  const send = (action, extra = {}) => bridge.postMessage({ action, ...extra });
+  function illuminate() {
+    const canvas = byId('silk');
+    const backdrop = canvas ? canvas.parentElement : null;
+    const surface = canvas ? canvas.getContext('2d', { alpha: false }) : null;
+    if (!surface) {
+      document.body.classList.add('fallback-backdrop');
+      return () => {};
+    }
+    const button = byId('install');
+    let cursor = null, aimX = 0, aimY = 0, x = 0, y = 0;
+    let tick = 0, last = 0, frame = 0, lastPaint = 0;
+    let rimX = 106, rimY = -18, power = 0;
+    let initialized = false;
+    // Bake the two tapered reflections once. Motion only transforms
+    // the cached surfaces, even on high-DPI displays.
+    const clamp = v => Math.min(1,Math.max(0,v));
+    function reflection(upper) {
+      const layer = document.createElement('canvas');
+      const w = upper ? 460 : 680, h = upper ? 300 : 360;
+      layer.width = w*2;
+      layer.height = h*2;
+      const ctx = layer.getContext('2d');
+      if (!ctx) return null;
+      const pixels = ctx.createImageData(layer.width,layer.height);
+      const data = pixels.data;
+      for (let i=0;i<layer.width;i++) {
+        const u = i*.5-60;
+        const fan = clamp((u-104)/140);
+        const rose = upper ? 1-fan : clamp((238-u)/85);
+        const tip = upper ? fan : clamp((u-435)/128);
+        const foil = upper ? 92-30*fan : 80-62*tip-79*rose;
+        const line = 150+.0009*(554-u)*(554-u)+3*Math.sin(u*.007);
+        for (let j=0;j<layer.height;j++) {
+          const v = j*.5+(upper ? -60 : 60);
+          const d = upper ? Math.hypot((u+43)*.45,v-42)-121 : v-line;
+          if (d < -75 || d > 130) continue;
+          const width = upper ? 7.6+3*fan : 7.3+tip*2;
+          const silver = clamp((width+2.3-Math.abs(d))*.28);
+          const seam = Math.exp(-.13*d*d);
+          const white = foil*silver*(1-.10*seam);
+          const edge = upper ? -d : d;
+          const near = (edge-10)/(5+5*tip);
+          const far = upper ? (d-19)/(6+29*fan) : (d+20+rose*19)/(10+14*tip);
+          const tail = upper ? 0 : rose*Math.exp(-Math.pow((d-24)/18,2));
+          const rim = Math.exp(-near*near)*(upper ? 1 : 1-.88*rose);
+          const glow = Math.exp(-far*far);
+          const teal = rim*(74-36*tip)+glow*(upper ? 54*fan : 20+61*tip)+17*tail;
+          const blush = upper ? (d-9)/4.6 : (d+1)/15;
+          const pink = rose*Math.exp(-blush*blush);
+          const shade = 1-silver*(upper ? 1 : 1-Math.max(rose,.74*tip));
+          const fade = upper ? clamp((395-u)/58) : 1;
+          const grain = (Math.random()-.5)*5;
+          const k = (j*layer.width+i)*4;
+          data[k] = white + shade*(teal*.29+pink*56) + grain;
+          data[k+1] = white + shade*(teal+pink*24) + grain;
+          data[k+2] = white + shade*(teal*1.035+pink*45+6*tail) + grain;
+          data[k+3] = 255*fade;
+        }
+      }
+      ctx.putImageData(pixels,0,0);
+      return layer;
+    }
+    let north = reflection(true), south = reflection(false);
+    if (!north || !south) {
+      document.body.classList.add('fallback-backdrop');
+    }
+    function measureSize() {
+      const rect = backdrop ? backdrop.getBoundingClientRect() : null;
+      const w = Math.max(rect ? rect.width : 0, innerWidth || 0, document.documentElement.clientWidth || 0);
+      const h = Math.max(rect ? rect.height : 0, innerHeight || 0, document.documentElement.clientHeight || 0);
+      return { w, h };
+    }
+    function light(time) {
+      const t = time-3.5;
+      const drift = Math.sin(t*.63), sway = Math.sin(t*.86);
+      surface.globalCompositeOperation = 'source-over';
+      surface.fillStyle = '#08080a';
+      surface.fillRect(0,0,560,360);
+      surface.globalCompositeOperation = 'lighter';
+      if (north) {
+        surface.save();
+        surface.translate(11*drift+7*x,6*sway+5*y);
+        surface.transform(1+.047*sway,.025*drift,.085*sway,1,0,0);
+        surface.drawImage(north,-60,-60,460,300);
+        surface.restore();
+      }
+      if (south) {
+        surface.save();
+        surface.translate(280+8*sway+7*x,230-6*drift+5*y);
+        surface.transform(1-.046*drift,-.039*sway,.086*drift,1,0,0);
+        surface.drawImage(south,-340,-170,680,360);
+        surface.restore();
+      }
+    }
+    function resize() {
+      const { w, h } = measureSize();
+      if (w < 16 || h < 16) {
+        schedule();
+        return false;
+      }
+      const ratio = Math.min(Math.max(devicePixelRatio || 1, 1), 2);
+      const targetW = Math.max(1, Math.round(w*ratio));
+      const targetH = Math.max(1, Math.round(h*ratio));
+      if (canvas.width !== targetW || canvas.height !== targetH || !initialized) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+        initialized = true;
+      }
+      surface.setTransform(canvas.width/560,0,0,canvas.height/360,0,0);
+      light(tick);
+      lastPaint = performance.now();
+      schedule();
+      return true;
+    }
+    function step(now) {
+      if (!initialized && !resize()) return;
+      const rawDt = last ? (now-last)/1000 : .016;
+      const dt = rawDt > 0 ? Math.min(.065, rawDt) : 0;
+      last = now;
+      lastPaint = now;
+      tick += dt;
+      const response = 1-Math.exp(-9*Math.max(dt,.001));
+      x += (aimX-x)*response;
+      y += (aimY-y)*response;
+      surface.setTransform(canvas.width/560,0,0,canvas.height/360,0,0);
+      light(tick);
+      if (!button.disabled) {
+        const bounds = button.getBoundingClientRect();
+        const u = cursor ? cursor.x-bounds.left : bounds.width/2;
+        const v = cursor ? cursor.y-bounds.top : -32;
+        const distance = Math.hypot(Math.max(-u,0,u-bounds.width), Math.max(-v,0,v-bounds.height));
+        rimX += (u-rimX)*response;
+        rimY += (v-rimY)*response;
+        power += ((cursor ? Math.max(0,1-distance/92) : 0)-power)*response;
+        if(power>.002) {
+          button.style.setProperty('--lamp-x',rimX.toFixed(1)+'px');
+          button.style.setProperty('--lamp-y',rimY.toFixed(1)+'px');
+          button.style.setProperty('--power',power.toFixed(3));
+        } else button.style.removeProperty('--power');
+      }
+    }
+    function draw(now) {
+      frame = 0;
+      step(now);
+      schedule();
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+    function wake() {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      last = 0;
+      resize();
+      schedule();
+    }
+    addEventListener('pointermove', e => {
+      const vw = Math.max(1, innerWidth || 560);
+      const vh = Math.max(1, innerHeight || 360);
+      cursor = {x:e.clientX,y:e.clientY};
+      const nx = 2*cursor.x/vw-1;
+      const ny = 2*cursor.y/vh-1;
+      aimX = Number.isFinite(nx) ? Math.max(-1, Math.min(1, nx)) : 0;
+      aimY = Number.isFinite(ny) ? Math.max(-1, Math.min(1, ny)) : 0;
+      schedule();
+    });
+    function reset() { cursor = null; aimX = aimY = 0 }
+    document.documentElement.addEventListener('pointerleave',reset);
+    addEventListener('blur',reset);
+    addEventListener('focus',wake);
+    addEventListener('pageshow',wake);
+    document.addEventListener('visibilitychange',wake);
+    addEventListener('resize',resize);
+    if (typeof ResizeObserver === 'function' && backdrop) {
+      new ResizeObserver(() => resize()).observe(backdrop);
+    }
+    canvas.addEventListener('contextlost', e => e.preventDefault());
+    canvas.addEventListener('contextrestored', () => {
+      north = reflection(true);
+      south = reflection(false);
+      initialized = false;
+      wake();
+    });
+    // Watchdog guarantees silk motion keeps running even if rAF is throttled on RDP/VM displays.
+    setInterval(() => {
+      const now = performance.now();
+      if (now - lastPaint > 180) {
+        if (!initialized) resize();
+        step(now);
+        schedule();
+      }
+    }, 120);
+    resize();
+    return wake;
+  }
+  const wakeBackdrop = illuminate();
+  const mode = name => {
+    document.body.classList.toggle("installing", name === "installing");
+    document.body.classList.toggle("complete", name === "done");
+    byId("close").disabled = name !== "ready";
+    byId("install").disabled = name !== "ready";
+  };
+  const expanded = value => {
+    document.body.classList.toggle("expanded", value);
+    byId("options").setAttribute("aria-expanded", String(value));
+    byId("drawer").inert = !value;
+  };
+  byId("close").onclick = () => send("close");
+  byId("drag").onpointerdown = event => {
+    if (event.button === 0 && event.target === byId("drag")) send("drag");
+  };
+  byId("options").onclick = () => expanded(byId("drawer").inert);
+  byId("browse").onclick = () => send("browse");
+  function paintProgress(value, status) {
+    const phase = byId("phase");
+    if (phase.textContent !== status) phase.textContent = status;
+    document.querySelector(".track").setAttribute("aria-valuenow", value);
+    byId("fill").style.width = value + "%";
+    byId("progress-value").textContent = value + "%";
+  }
+  byId("install").onclick = () => {
+    expanded(false);
+    byId("error").hidden = true;
+    paintProgress(0, "Preparing…");
+    mode("installing");
+    send("install", { desktop: byId("desktop").checked });
+  };
+  async function startIntro() {
+    if (!document.body.classList.replace("waiting", "intro")) return;
+    const mark = document.querySelector(".emblem");
+    const rise = mark.getAnimations().find(animation => animation.animationName === "rise");
+    // Ensure cancelling the rise animation still unlocks the controls.
+    if (rise) await rise.finished.catch(() => {});
+    byId("drag").inert = false;
+    document.querySelector(".details").inert = false;
+    const remaining = mark.getAnimations({subtree:true});
+    await Promise.allSettled(remaining.map(animation => animation.finished));
+    document.body.classList.remove("intro");
+  }
+  bridge.addEventListener("message", ({data}) => {
+    switch (data.kind) {
+      case "ready":
+        byId("version").textContent = "v" + data.version;
+        byId("desktop").checked = data.desktop;
+        byId("browse").disabled = data.existing;
+        if (data.autoUpdate) {
+          byId("subtitle").textContent = "Installing update…";
+          mode("installing");
+        } else if (data.existing) {
+          byId("subtitle").textContent = "An update is ready to install.";
+          byId("install").textContent = "Update Sona";
+        }
+        startIntro();
+        wakeBackdrop();
+        setTimeout(wakeBackdrop, 250);
+        break;
+      case "progress":
+        mode("installing");
+        paintProgress(data.value, data.status);
+        break;
+      case "done":
+        mode("done");
+        break;
+      case "error":
+        mode("ready");
+        byId("error").textContent = data.message;
+        byId("error").hidden = false;
+        break;
+    }
+    if (typeof data.directory === "string") {
+      byId("directory").textContent = data.directory;
+      byId("directory").title = data.directory;
+    }
+  });
+  async function showFirstFrame() {
+    await document.querySelector(".emblem img").decode().catch(() => {});
+    // Give the compositor a paint before the native window becomes visible.
+    // An occluded WebView can suspend animation frames, so bound the wait.
+    await new Promise(resolve => {
+      const fallback = setTimeout(resolve, 350);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        clearTimeout(fallback);
+        resolve();
+      }));
+    });
+    send("ready");
+  }
+  showFirstFrame();
+</script>
+
+</body>
+</html>

@@ -385,6 +385,10 @@ pub fn draw(
             continue;
         }
         let r = rect_of(widget, bounds, safe);
+        // Moon: a piece of the Music desktop shows only with its design.
+        if crate::modules::luna_widgets::escondida(ui, widget, r, view) {
+            continue;
+        }
         placed.push((i, r));
         // Each widget in the palette that reads over what is behind it.
         let palette = own_palette(
@@ -439,6 +443,9 @@ pub fn draw(
         }
         let inner = r.inset(w_ui.t.padding.large);
         match widget.kind.as_str() {
+            "clock" if widget.style == "luna_vitrina" => {
+                crate::modules::luna_widgets::luna_vitrina::reloj_pieza(&mut w_ui, widget, r);
+            }
             "clock" => clock(&mut w_ui, widget, inner),
             "music" if crate::modules::luna_widgets::con_volumen(widget) => {
                 crate::modules::luna_widgets::reproductor(&mut w_ui, r);
@@ -455,7 +462,7 @@ pub fn draw(
             }
             "music" => music(&mut w_ui, widget, r, inner),
             "lyrics" if widget.style == "luna_genero" => {
-                crate::modules::luna_widgets::letra_genero(&mut w_ui, widget, r);
+                crate::modules::luna_widgets::letra_genero(&mut w_ui, widget, r, bounds, view);
             }
             "lyrics" => lyrics(&mut w_ui, widget, r, inner),
             "calendar" => month(&mut w_ui, widget, inner),

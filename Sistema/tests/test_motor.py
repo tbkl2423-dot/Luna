@@ -51,6 +51,13 @@ def test_recorta_y_regresa(ollama):
     assert len(_hay(ollama)) == 4 and motor._acceso().is_file() and not motor._leer_registro()
 
 
+def test_ollama_en_otro_disco_se_guarda_en_ese_disco(ollama, tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    monkeypatch.setattr(motor, "_guardado", lambda: motor.Path("Z:/Respaldos"))
+    assert motor._carpeta_para(ollama / "vulkan") == tmp_path / "Local" / "Luna" / "motor-ollama"
+    assert motor._carpeta_para(motor._acceso()) == motor.Path("Z:/Respaldos")  # un archivo sí cambia de disco
+
+
 def test_sin_nvidia_o_sin_el_motor_bueno_no_toca_los_motores(ollama, monkeypatch):
     monkeypatch.setattr(motor, "_tarjetas", lambda: [])
     assert motor.sobra(CFG) == (None, [motor._acceso()])

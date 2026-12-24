@@ -52,7 +52,10 @@ use windows::{
     core::{BSTR, HSTRING, Interface, implement},
 };
 
-use crate::render::{Gpu, paint::Painter};
+use crate::{
+    modules::luna_widgets::luna_sona_video::{self, Captura},
+    render::{Gpu, paint::Painter},
+};
 
 /// Files that play as a video wallpaper.
 const VIDEO: [&str; 7] = ["mp4", "m4v", "webm", "mkv", "mov", "wmv", "avi"];
@@ -79,11 +82,26 @@ pub enum Live {
         key: u64,
     },
     Video(Video),
+    /// Moon: what Sona plays in its own window.
+    Sona(Captura),
 }
 
 impl Live {
     /// Starts playing `path`; `None` when it cannot be played.
     pub fn open(path: &str, gpu: &Gpu) -> Option<Self> {
+        if path == luna_sona_video::RUTA {
+            return match Captura::open(gpu) {
+                Ok(captura) => Some(Self::Sona(captura)),
+                Err(error) => {
+                    moon_shell::log::line(&format!("sona: no pude capturar su video: {error}"));
+                    None
+                }
+            };
+        }
+        // Moon: the video our Sona hands over on this PC (luna_motor.rs).
+        if path.starts_with("http://127.0.0.1:") {
+            return Video::open(Path::new(path), gpu).ok().map(Self::Video);
+        }
         let path = PathBuf::from(path);
         if !path.is_file() {
             return None;
@@ -131,11 +149,21 @@ impl Live {
         match self {
             Self::Gif { path, .. } => path,
             Self::Video(video) => &video.path,
+            Self::Sona(captura) => captura.path(),
         }
     }
 
     pub fn video_listo(&self) -> bool {
-        matches!(self, Self::Video(video) if video.bitmap.is_some())
+        self.cuadro().is_some()
+    }
+
+    /// The video's newest frame (Moon: the Sona design draws it where the cover goes).
+    pub fn cuadro(&self) -> Option<ID2D1Bitmap1> {
+        match self {
+            Self::Video(video) => video.bitmap.clone(),
+            Self::Sona(captura) => captura.cuadro().cloned(),
+            Self::Gif { .. } => None,
+        }
     }
 
     pub fn sincronizar_video(&mut self, posicion: Duration) {
@@ -148,7 +176,13 @@ impl Live {
                 }
                 let esperado = posicion.as_secs_f64().rem_euclid(duracion);
                 let distancia = (video.engine.GetCurrentTime() - esperado).abs();
-                if distancia.min((duracion - distancia).abs()) > 0.25 {
+                // Moon: over the network a jump has to load again, so it jumps less and waits between two.
+                let de_red = video.path.to_string_lossy().starts_with("http");
+                if de_red && video.salto.is_some_and(|t| t.elapsed() < Duration::from_secs(4)) {
+                    return;
+                }
+                if distancia.min((duracion - distancia).abs()) > if de_red { 0.6 } else { 0.25 } {
+                    video.salto = Some(Instant::now());
                     let _ = video.engine.SetCurrentTime(esperado);
                 }
             }
@@ -160,6 +194,9 @@ impl Live {
         if let Self::Video(video) = self {
             video.set_paused(paused);
         }
+        if let Self::Sona(captura) = self {
+            captura.paused = paused;
+        }
     }
 
     /// Whether it changes from frame to frame (it needs the animation timer).
@@ -169,6 +206,7 @@ impl Live {
                 frames, pending, ..
             } => pending.is_some() || frames.as_ref().is_some_and(|f| f.len() > 1),
             Self::Video(video) => !video.paused,
+            Self::Sona(captura) => !captura.paused,
         }
     }
 
@@ -212,6 +250,7 @@ impl Live {
                 }
             }
             Self::Video(video) => video.advance(gpu),
+            Self::Sona(captura) => captura.advance(gpu),
         }
     }
 
@@ -234,6 +273,15 @@ impl Live {
             Self::Video(video) => {
                 if let Some(bitmap) = &video.bitmap {
                     p.bitmap_cover(bitmap, rect);
+                }
+            }
+            Self::Sona(captura) => {
+                if let Some(bitmap) = captura.cuadro() {
+                    let z = luna_sona_video::zoom();
+                    let (cx, cy) = rect.center();
+                    p.clip(rect);
+                    p.bitmap_cover(bitmap, Rect::new(cx - rect.w * z / 2.0, cy - rect.h * z / 2.0, rect.w * z, rect.h * z));
+                    p.unclip();
                 }
             }
         }
@@ -443,6 +491,8 @@ pub struct Video {
     bitmap: Option<ID2D1Bitmap1>,
     last: i64,
     paused: bool,
+    /// Moon: the last jump to catch up with the song.
+    salto: Option<Instant>,
 }
 
 impl Video {
@@ -485,6 +535,7 @@ impl Video {
                 bitmap: None,
                 last: -1,
                 paused: false,
+                salto: None,
             })
         }
     }

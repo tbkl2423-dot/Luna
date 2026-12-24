@@ -124,6 +124,14 @@ if ($deshacer -and $py -and (Test-Path -LiteralPath $py)) {
     Pop-Location
 }
 
+# Luna apartó los motores de Ollama que esta PC no usa: se regresan para que Ollama quede como lo hizo su autor.
+if ($py -and (Test-Path -LiteralPath $py)) {
+    Push-Location (Join-Path $L 'Sistema')
+    $env:PYTHONPATH = Join-Path $L 'Sistema'
+    & $py -c 'from luna import motor, nucleo; print(motor.restaurar(nucleo.cargar_config(), lambda: True)[0])' 2>&1 | ForEach-Object { Write-Host "   $_" }
+    Pop-Location
+}
+
 # ---------------------------------------------------------------- 2. tareas programadas
 Write-Paso 'Quitando las tareas de Luna'
 $tareas = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object {
@@ -188,7 +196,10 @@ function Uninstall-Programa([string]$nombre, [string]$patron) {
 }
 Write-Paso 'Desinstalando Moon (el escritorio de Luna)'
 Uninstall-Programa 'Moon' '^(Moon|Norbanner)\b'
+# Los datos del motor de música (Luna Musica) llevan la sesión de la cuenta: no se dejan atrás.
 foreach ($c in "$env:APPDATA\Norbanner", "$env:LOCALAPPDATA\Norbanner",
+              "$env:LOCALAPPDATA\luna_musica", "$env:LOCALAPPDATA\LunaMusica",
+              "$env:APPDATA\Luna (basado en Sona, Sona Contributors)",
               "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Moon.lnk",
               "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Norbanner.lnk") {
     if (Test-Path -LiteralPath $c) { Remove-Item -LiteralPath $c -Recurse -Force -ErrorAction SilentlyContinue }

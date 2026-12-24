@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Sona</title>
+  <defs>
+    <path id="wave" d="M 286 397 C 312 328 345 227 393 151 C 450.6 59.8 527 10.5 610 10.5 C 727 10.5 814 113 896 296 C 900.1 305.15 899 309 890 309 L 845 309 C 830 309 824 303 814 291 C 744 207 679 164.5 610 164.5 C 529 164.5 468 224 410 293 C 357.8 355.1 322 394 294 402 C 287 404 283.4 403.9 286 397 Z" />
+  </defs>
+  <rect width="1024" height="1024" rx="250" fill="#12121a" />
+  <g fill="#F4F4F6" transform="translate(512 512) scale(.88) translate(-453 -364)">
+    <use xlink:href="#wave" />
+    <use xlink:href="#wave" transform="rotate(180 453 364)" />
+  </g>
+</svg>

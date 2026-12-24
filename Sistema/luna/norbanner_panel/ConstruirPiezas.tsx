@@ -23,6 +23,7 @@ export const MUEBLES: Mueble[] = [
     d("gradient", "Degradado", "Números grandes que cambian de tono", [380, 190], [230, 120]),
     d("lcd", "Pantalla LCD", "Como un despertador digital", [340, 150], [230, 120]),
     d("outline", "Contorno", "Solo la orilla de los números", [380, 190], [230, 120]),
+    d("luna_vitrina", "Vitrina", "Alto y delgado, del color del álbum", [800, 306], [300, 116]),
   ] },
   { kind: "luna_reloj", nombre: "Reloj de Luna", que: "El reloj grande del centro", grupo: "Relojes", letra: true, disenos: [
     d("", "De Luna", "Hora enorme de vidrio, con la fecha", [720, 260], [540, 195]),
@@ -38,6 +39,12 @@ export const MUEBLES: Mueble[] = [
     d("front", "Portada al frente", "Portada grande con los datos debajo", [260, 380], [220, 320]),
     d("drip", "Goteo", "El color de la portada escurre", [300, 470], [240, 380]),
     d("luna_disco", "Disco de Luna", "El disco que reacciona a la música", [620, 620], [420, 420]),
+  ] },
+  { kind: "luna_lista", nombre: "Lista de canciones", que: "Las que ya sonaron y las que siguen, con la rueda", grupo: "Música", letra: true, disenos: [
+    d("", "Con portadas", "La que suena en una placa y debajo las demás", [330, 600], [240, 260]),
+    d("nombres", "Solo nombres", "Sin portadas; ocupa poco", [280, 420], [180, 180]),
+    d("sona", "De Sona", "Renglones grandes, en blanco y negro", [420, 560], [280, 240]),
+    d("abanico", "Álbumes en abanico", "Las portadas de frente, como en una vitrina", [808, 372], [400, 184]),
   ] },
   { kind: "lyrics", nombre: "Letra", que: "La letra de la canción al ritmo", grupo: "Música", letra: true, disenos: [
     d("beautiful", "Destacada", "Varias líneas; la actual resalta", [520, 320], [320, 200]),
@@ -125,12 +132,14 @@ const RELOJ: Suya[] = [
   { id: "fecha", nombre: "Cómo se escribe la fecha", opciones: [["", "Como el diseño"], ["larga", "Lunes, 21 diciembre"], ["completa", "Con el año"], ["corta", "Lun 21 dic"], ["numeros", "21/12/2026"], ["dia", "Solo el día"]] },
   { id: "grados", nombre: "Clima en", opciones: [["", "Como Moon"], ["c", "Celsius"], ["f", "Fahrenheit"]] },
 ];
+/** En el escritorio Música: con qué diseño se ve la pieza (luna_vitrina.rs, `escondida`). */
+export const EN_MUSICA: Suya = { id: "musica", nombre: "Se ve en", opciones: [["", "Todos los diseños"], ["vitrina", "Vitrina"], ["sona", "Sona"], ["disco", "Disco"]] };
 export const OPCIONES: Record<string, Suya[]> = {
   clock: RELOJ, luna_reloj: RELOJ,
   calendar: [{ id: "semana", nombre: "La semana empieza en", opciones: [["", "Como Windows"], ["lunes", "Lunes"], ["domingo", "Domingo"]] }],
 };
-/** Piezas sin botones: a estas se les puede cambiar el tamaño de lo de adentro. */
-export const ESCALA = new Set(["clock", "luna_reloj", "calendar", "system", "lyrics", "visualizer"]);
+/** A estas se les puede cambiar el tamaño de lo de adentro. */
+export const ESCALA = new Set(["luna_lista", "clock", "luna_reloj", "calendar", "system", "lyrics", "visualizer"]);
 export const muestra = (w: DeskWidget) => (w.parts.length ? w.parts : (PARTES[w.kind] ?? []).filter((x) => x[2]).map((x) => x[0]));
 
 const GRUESA = "Bahnschrift, 'Segoe UI', sans-serif";
@@ -188,6 +197,8 @@ function Dibujo({ w, p, W, H }: { w: DeskWidget; p: Palette; W: number; H: numbe
     case "clock/rings": { const r = H * 0.34; return <g fill="none" strokeWidth={H * 0.06} strokeLinecap="round">{[[1, 0.55, c], [0.74, 0.35, c2], [0.48, 0.75, on]].map(([k, q, col], i) => <g key={i}><circle cx={H * 0.5} cy={H / 2} r={r * (k as number)} stroke={alto} /><path d={arco(H * 0.5, H / 2, r * (k as number), q as number)} stroke={col as string} /></g>)}<g stroke="none"><Texto x={H * 0.98} y={H * 0.56} t={Math.min(H * 0.3, (W - H) * 0.42)} c={on} f={f}>{hora}</Texto></g></g>; }
     case "clock/dots": return <g fill={c}>{Array.from({ length: 15 * 7 }, (_, i) => { const x = i % 15, y = Math.floor(i / 15), si = onda(x * 3 + y * 5) > 0.55 && x !== 7; return <circle key={i} cx={W * 0.1 + x * W * 0.057} cy={H * 0.2 + y * H * 0.1} r={Math.min(W, H * 2.2) * 0.017} opacity={si || (x === 7 && (y === 2 || y === 4)) ? 1 : 0.14} />; })}</g>;
     case "clock/lcd": return <><rect x={W * 0.05} y={H * 0.1} width={W * 0.9} height={H * 0.8} rx={14} fill={c} opacity={0.2} /><Texto x={W / 2} y={H * 0.66} t={cabe(hora, 0.55)} c={c} f="Consolas, monospace" a="middle" w={700}>{hora}</Texto></>;
+    case "clock/luna_vitrina": return <><Texto x={W / 2} y={H * 0.09} t={H * 0.07} c={c} a="middle">{fecha}</Texto>
+      <text transform={`translate(${W / 2} ${H * 0.93}) scale(0.42 1.5)`} fontSize={H * 0.72} fontFamily={f} fontWeight={300} textAnchor="middle" fill={c}>{hora}</text></>;
     case "clock/outline": return <text x={W / 2} y={H * 0.66} fontSize={cabe(hora, 0.6)} fontFamily={f} fontWeight={700} textAnchor="middle" fill="none" stroke={c} strokeWidth={3}>{hora}</text>;
     case "clock/gradient": return <><defs><linearGradient id={`g${w.color}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c} /><stop offset="1" stopColor={c2 === c ? on : c2} /></linearGradient></defs><Texto x={W / 2} y={H * 0.66} t={cabe(hora, 0.6)} c={`url(#g${w.color})`} f={f} a="middle" w={700}>{hora}</Texto></>;
     case "clock/neon": return <Texto x={W / 2} y={H * 0.66} t={cabe(hora, 0.55)} c={on} f={f} a="middle" filter={brillo}>{hora}</Texto>;
@@ -208,6 +219,10 @@ function Dibujo({ w, p, W, H }: { w: DeskWidget; p: Palette; W: number; H: numbe
     case "notes/paper": case "notes/": return <>{[0, 1, 2, 3, 4].map((i) => <line key={i} x1={W * 0.08} x2={W * 0.92} y1={H * (0.26 + i * 0.16)} y2={H * (0.26 + i * 0.16)} stroke={gris} strokeOpacity={0.35} strokeWidth={2} />)}<Texto x={W * 0.08} y={H * 0.23} t={W * 0.085} c={c} f={f}>Mis notas</Texto><Texto x={W * 0.08} y={H * 0.39} t={W * 0.07} c={on} f={f} w={400}>Escribe aquí…</Texto></>;
     case "luna_control/": case "luna_control/luna_lateral": case "luna_control/luna_cajon": return <>{[0.72, 0.45].map((q, i) => <g key={i}><rect x={W * (0.16 + i * 0.4)} y={H * 0.08} width={W * 0.28} height={H * 0.55} rx={W * 0.12} fill={alto} /><rect x={W * (0.16 + i * 0.4)} y={H * (0.08 + 0.55 * (1 - q))} width={W * 0.28} height={H * 0.55 * q} rx={W * 0.12} fill={i ? c2 : c} /></g>)}{[0, 1, 2].map((i) => <circle key={i} cx={W * (0.22 + i * 0.28)} cy={H * 0.8} r={W * 0.1} fill={i ? alto : c} />)}</>;
     case "luna_escritorios/": return <>{["Juegos", "Música"].map((l, i) => <g key={l}><rect x={W * (0.03 + i * 0.48)} y={H * 0.12} width={W * 0.46} height={H * 0.76} rx={H * 0.24} fill={i ? alto : c} fillOpacity={i ? 1 : 0.35} /><Texto x={W * (0.26 + i * 0.48)} y={H * 0.6} t={H * 0.28} c={i ? on : c} a="middle">{l}</Texto></g>)}</>;
+    case "luna_lista/": case "luna_lista/sona": case "luna_lista/nombres": return <>{["Tu canción", "La que sigue", "Otra más", "Y otra", "La de siempre"].map((l, i) => { const h = H / 5.4, foto = w.style !== "nombres", x = foto ? h * 0.95 : W * 0.06;
+      return <g key={l} opacity={i ? 0.95 - i * 0.12 : 1}>{!i && <rect x={2} y={H * 0.03} width={W - 4} height={h * 0.92} rx={12} fill={c} opacity={0.28} />}{foto && <rect x={W * 0.03} y={H * 0.03 + i * h + h * 0.1} width={h * 0.72} height={h * 0.72} rx={6} fill={i ? alto : c} />}
+        <Texto x={x} y={H * 0.03 + i * h + h * 0.45} t={h * 0.24} c={i ? on : c}>{l}</Texto><Texto x={x} y={H * 0.03 + i * h + h * 0.74} t={h * 0.19} c={gris} w={400}>Artista</Texto></g>; })}</>;
+    case "luna_lista/abanico": return <>{[-2, 2, -1, 1, 0].map((k) => { const l = H * (0.8 - Math.abs(k) * 0.13); return <g key={k} opacity={1 - Math.abs(k) * 0.25}>{portada(W / 2 + k * W * 0.18 - l / 2, H / 2 - l / 2, l)}</g>; })}</>;
     case "luna_apps/": return <>{Array.from({ length: 20 }, (_, i) => <rect key={i} x={W * (0.09 + (i % 4) * 0.22)} y={H * (0.08 + Math.floor(i / 4) * 0.175)} width={W * 0.15} height={W * 0.15} rx={18} fill={[c, alto, c2, p.secondary ?? gris][(i * 7) % 4]} opacity={0.85} />)}</>;
     case "luna_habitos/": return <><Texto x={W * 0.07} y={H * 0.13} t={W * 0.065} c={on}>Hábitos</Texto>{["Agua", "Ejercicio", "Leer", "Dormir"].map((l, i) => <g key={l}><Texto x={W * 0.07} y={H * (0.31 + i * 0.18)} t={W * 0.05} c={gris} w={500}>{l}</Texto>{[0, 1, 2, 3, 4, 5, 6].map((k) => <circle key={k} cx={W * (0.4 + k * 0.085)} cy={H * (0.295 + i * 0.18)} r={W * 0.03} fill={onda(i * 7 + k) > 0.5 ? c : alto} />)}</g>)}</>;
     case "luna_chat/": return <><Texto x={W * 0.07} y={H * 0.13} t={W * 0.065} c={on}>Luna</Texto><rect x={W * 0.32} y={H * 0.2} width={W * 0.61} height={H * 0.13} rx={20} fill={c} /><Texto x={W * 0.37} y={H * 0.285} t={W * 0.045} c={fondo} w={500}>¿Cómo está mi PC?</Texto><rect x={W * 0.07} y={H * 0.39} width={W * 0.68} height={H * 0.24} rx={20} fill={alto} /><Texto x={W * 0.12} y={H * 0.49} t={W * 0.045} c={on} w={400}>Todo bien. Aquí te</Texto><Texto x={W * 0.12} y={H * 0.56} t={W * 0.045} c={on} w={400}>aviso si algo falla.</Texto><rect x={W * 0.07} y={H * 0.83} width={W * 0.86} height={H * 0.11} rx={H * 0.055} fill="none" stroke={gris} strokeWidth={2} /></>;

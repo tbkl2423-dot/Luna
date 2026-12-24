@@ -166,10 +166,16 @@ def _codigo_moon(cfg, buscar):
     return codigo_moon.buscar(buscar or "")
 
 
+def _sona(cfg, _):
+    from . import sona_salud
+    return sona_salud.informe()
+
+
 REGISTROS = {
     "codigo_moon": ("cómo está hecho Moon (Norbanner): código, parches, compilación; buscar = tema en español e inglés", _codigo_moon),
     "aplicaciones": ("apps que manejas: OBS, OpenRGB, FanControl, Lively, Moon", _aplicaciones),
     "moon": ("SOLO consultar cómo está la barra, el escritorio y los widgets", _moon),
+    "sona": ("Sona, el motor de Música: métricas, fallos y qué arreglos funcionaron", _sona),
     "motor": ("tu motor Ollama: modelo cargado y partes de más", _motor),
     "perifericos": ("mouse, teclado, monitor, audio", _perifericos),
     "marcas": ("placa, BIOS, RAM, driver, MSI Center", _marcas),

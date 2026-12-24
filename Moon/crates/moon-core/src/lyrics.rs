@@ -473,6 +473,55 @@ pub fn clean_title(title: &str, artist: &str) -> String {
     }
 }
 
+/// Moon: words that say a title is a concert or session recording.
+const LIVE: &[&str] = &["live", "unplugged", "en vivo", "en directo", "concert", "session", "performance"];
+
+/// Moon: whether `text` names a concert or session recording.
+#[must_use]
+pub fn is_live(text: &str) -> bool {
+    let text = text.to_lowercase();
+    LIVE.iter().any(|mark| {
+        text.match_indices(mark).any(|(i, _)| {
+            let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphabetic());
+            edge(text[..i].chars().next_back()) && edge(text[i + mark.len()..].chars().next())
+        })
+    })
+}
+
+/// Moon: the song of a concert recording's title, without what names the concert: "Would? (From MTV Unplugged)",
+/// "About A Girl 1993/Live On MTV Unplugged". `None` when the title names none.
+#[must_use]
+pub fn live_song(title: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = title;
+    let mut cut = false;
+    while let Some(open) = rest.find(['(', '[']) {
+        let close = if rest[open..].starts_with('(') { ')' } else { ']' };
+        let Some(len) = rest[open..].find(close) else { break };
+        out.push_str(&rest[..open]);
+        if is_live(&rest[open + 1..open + len]) {
+            cut = true;
+        } else {
+            out.push_str(&rest[open..=open + len]);
+        }
+        rest = &rest[open + len + 1..];
+    }
+    out.push_str(rest);
+    for sep in [" - ", "/", " | "] {
+        if let Some((head, tail)) = out.split_once(sep) && is_live(tail) && !is_live(head) {
+            let year = |w: &str| w.len() == 4 && w.bytes().all(|b| b.is_ascii_digit());
+            let mut words: Vec<&str> = head.split_whitespace().collect();
+            if words.len() > 1 && words.last().is_some_and(|w| year(w)) {
+                words.pop();
+            }
+            out = words.join(" ");
+            cut = true;
+        }
+    }
+    let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    (cut && !out.is_empty()).then_some(out)
+}
+
 /// The first artist of a credit ("A, B & C", "A feat. B", "A x B") and
 /// without YouTube's " - Topic" or "VEVO".
 #[must_use]
@@ -730,6 +779,18 @@ mod tests {
         );
         assert_eq!(clean_title("Night Drive - Live", ""), "Night Drive - Live");
         assert_eq!(clean_title("(Official Video)", ""), "(Official Video)");
+    }
+
+    #[test]
+    fn names_the_song_of_a_concert_recording() {
+        let song = |t: &str| live_song(t).unwrap_or_default();
+        assert_eq!(song("Would? (From MTV Unplugged)"), "Would?");
+        assert_eq!(song("About A Girl 1993/Live On MTV Unplugged"), "About A Girl");
+        assert_eq!(song("Dumb (Live On MTV Unplugged, 1993 / Unedited)"), "Dumb");
+        assert_eq!(song("Night Drive - Live"), "Night Drive");
+        assert_eq!(live_song("Live Forever"), None);
+        assert_eq!(live_song("Alive (Part II)"), None);
+        assert!(is_live("MTV Unplugged in New York") && !is_live("Olive Deliverance"));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { falta, USOS, usoDe } from "../src/ConstruirUsos.ts";
-import { borrar, conDatos, diferencia, guardado, hueco, ir, nuevoEscritorio, puesto, renombrar } from "../src/construirCuentas.ts";
+import { borrar, conDatos, diferencia, guardado, hueco, ir, nuevoEscritorio, puesto, renombrar, soltarMusica } from "../src/construirCuentas.ts";
 
 const pieza = (kind) => ({ kind, style: "", x: 0, y: 0, width: 100, height: 100 });
 const desk = () => ({
@@ -73,4 +73,15 @@ test("cada escritorio dice para qué es y qué le falta", () => {
   const p = conDatos(desk(), "Estudio", () => ({ purpose: "trabajo" }));
   assert.equal(p.themes.find((x) => x.name === "Estudio").purpose, "trabajo");
   assert.equal(ir({ ...desk(), ...p }, "Juego").themes.find((x) => x.name === "Estudio").purpose, "trabajo");
+});
+
+test("las piezas de Música se sueltan una vez, en el lugar en que se veían", () => {
+  const musica = { ...pieza("music"), style: "luna_disco", width: 1920, height: 1080, options: {} }, letra = { ...pieza("lyrics"), style: "luna_genero" };
+  const ws = soltarMusica([musica, letra, pieza("luna_control")], 1920, 1080);
+  assert.deepEqual(ws.map((w) => w.kind), ["music", "lyrics", "luna_control", "clock", "luna_lista"]);
+  assert.equal(ws[0].options.piezas, "sueltas");
+  assert.ok(ws.filter((w) => w.options?.musica === "vitrina").length === 3);
+  assert.deepEqual([Math.round(ws[4].x * 1920), Math.round(ws[4].y * 1080), ws[4].width, ws[4].height], [212, 292, 330, 600]);
+  assert.equal(soltarMusica(ws, 1920, 1080), null);
+  assert.equal(soltarMusica([pieza("clock")], 1920, 1080), null);
 });

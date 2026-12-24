@@ -21,6 +21,14 @@ def _guardado():
     return rutas.RESPALDOS / "motor-ollama"
 
 
+def _carpeta_para(ruta):
+    """Una carpeta solo se mueve al instante dentro de su disco: si Ollama está en otro (lo normal: Ollama en C: y Luna
+    en D:), se guarda en los datos de Luna de ese disco (2026-12-23)."""
+    otra = Path(os.environ.get("LOCALAPPDATA", "")) / "Luna" / "motor-ollama"
+    fuera = ruta.is_dir() and ruta.drive.casefold() != _guardado().drive.casefold()
+    return otra if fuera and otra.drive.casefold() == ruta.drive.casefold() else _guardado()
+
+
 def _registro():
     return _guardado() / "apartado.json"
 
@@ -140,13 +148,13 @@ def recortar(cfg, confirmar):
     for i, r in enumerate(fuera, 1):
         que = "no abrir la ventana de Ollama con Windows" if r == _acceso() else "motor de otra tarjeta"
         print(f"\n[{i}/{len(fuera)}] {que}: {r} ({_mb(r):.0f} MB)")
-    print(f"\n  Se mueve a {_guardado()}, no se borra.\n  Cómo revertir: luna motor restaurar")
+    print(f"\n  Se mueve a {_carpeta_para(fuera[0])}, no se borra.\n  Cómo revertir: luna motor restaurar")
     if not confirmar():
         return "Cancelado: no moví nada.", True
-    carpeta = _guardado() / f"{datetime.now():%Y-%m-%d_%H%M%S}"
+    fecha = f"{datetime.now():%Y-%m-%d_%H%M%S}"
     registro, hechos, fallas = _leer_registro(), [], []
     for r in fuera:
-        destino = carpeta / r.name
+        destino = _carpeta_para(r) / fecha / r.name
         try:
             _mover(r, destino)
         except OSError as e:

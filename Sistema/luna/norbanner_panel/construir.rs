@@ -107,6 +107,41 @@ pub fn construir_foco() -> Option<serde_json::Value> {
     serde_json::from_str(&fs::read_to_string(archivo("luna_construir.json")).ok()?).ok()
 }
 
+/// Lo de Música (`luna_musica.json`, el mismo que cambia el engrane del escritorio). Sin `cambios`, solo lo lee; con ellos los
+/// junta con lo que hay, o los deja en su lugar si van `entero`s. Moon lo revisa varias veces por segundo.
+#[tauri::command]
+pub async fn construir_musica(cambios: Option<serde_json::Value>, entero: bool) -> Result<serde_json::Value, String> {
+    static UNO_A_LA_VEZ: Mutex<()> = Mutex::new(());
+    let _turno = UNO_A_LA_VEZ.lock().map_err(|error| error.to_string())?;
+    let ruta = archivo("luna_musica.json");
+    let hay = match fs::read_to_string(&ruta) {
+        Ok(texto) => serde_json::from_str(texto.trim_start_matches('\u{feff}')).map_err(|error| error.to_string())?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
+        Err(error) => return Err(error.to_string()),
+    };
+    let Some(cambios) = cambios.filter(serde_json::Value::is_object) else { return Ok(hay) };
+    let queda = if entero { cambios } else { juntar(hay, cambios) };
+    let nuevo = ruta.with_extension("construir.tmp");
+    let texto = serde_json::to_string_pretty(&queda).map_err(|error| error.to_string())?;
+    fs::write(&nuevo, texto).and_then(|()| fs::rename(&nuevo, &ruta)).map_err(|error| error.to_string())?;
+    Ok(queda)
+}
+
+/// `b` sobre `a`; los grupos se juntan por dentro.
+fn juntar(a: serde_json::Value, b: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value::Object;
+    match (a, b) {
+        (Object(mut a), Object(b)) => {
+            for (k, v) in b {
+                let antes = a.remove(&k).unwrap_or(serde_json::Value::Null);
+                a.insert(k, juntar(antes, v));
+            }
+            Object(a)
+        }
+        (_, b) => b,
+    }
+}
+
 /// La barra que se está cambiando: Moon la deja a la vista mientras tanto ("none" = ninguna).
 #[tauri::command]
 pub async fn construir_zona(zona: String) {
@@ -178,6 +213,13 @@ fn imagen(ancho: u32, alto: u32, bgra: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_cambio_de_musica_no_borra_lo_demas() {
+        let hay = serde_json::json!({"estilo": "vitrina", "vitrina": {"letra": "pez", "oscuro": 15}, "mover": {"cola_x": 4}});
+        let queda = juntar(hay, serde_json::json!({"vitrina": {"oscuro": 30}, "mover": {"cola_y": 2}, "reloj": false}));
+        assert_eq!(queda, serde_json::json!({"estilo": "vitrina", "vitrina": {"letra": "pez", "oscuro": 30}, "mover": {"cola_x": 4, "cola_y": 2}, "reloj": false}));
+    }
 
     #[test]
     fn lee_las_fotos_y_no_se_cae_si_vienen_a_medias() {

@@ -1,0 +1,87 @@
+{
+  "playabilityStatus": {
+    "status": "OK",
+    "playableInEmbed": true
+  },
+  "videoDetails": {
+    "videoId": "fRyhqobl0sk",
+    "title": "Sample Track Title",
+    "lengthSeconds": "241",
+    "author": "Sample Artist"
+  },
+  "playerConfig": {
+    "audioConfig": {
+      "loudnessDb": -2.4,
+      "perceptualLoudnessDb": -2.4
+    }
+  },
+  "streamingData": {
+    "expiresInSeconds": "21540",
+    "adaptiveFormats": [
+      {
+        "itag": 248,
+        "url": "https://rr1---sn-example.googlevideo.com/videoplayback?expire=1799600000&itag=248&mime=video%2Fwebm",
+        "mimeType": "video/webm; codecs=\"vp9\"",
+        "bitrate": 2400000,
+        "contentLength": "48000000"
+      },
+      {
+        "itag": 140,
+        "url": "https://rr1---sn-example.googlevideo.com/videoplayback?expire=1799600000&itag=140&mime=audio%2Fmp4",
+        "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+        "bitrate": 130944,
+        "averageBitrate": 129512,
+        "audioSampleRate": "44100",
+        "audioChannels": 2,
+        "contentLength": "3891200",
+        "loudnessDb": -2.1
+      },
+      {
+        "itag": 249,
+        "url": "https://rr1---sn-example.googlevideo.com/videoplayback?expire=1799600000&itag=249&mime=audio%2Fwebm",
+        "mimeType": "audio/webm; codecs=\"opus\"",
+        "bitrate": 54210,
+        "averageBitrate": 52100,
+        "audioSampleRate": "48000",
+        "audioChannels": 2,
+        "contentLength": "1560000"
+      },
+      {
+        "itag": 251,
+        "url": "https://rr1---sn-example.googlevideo.com/videoplayback?expire=1799600000&itag=251&mime=audio%2Fwebm",
+        "mimeType": "audio/webm; codecs=\"opus\"",
+        "bitrate": 148200,
+        "averageBitrate": 142800,
+        "audioSampleRate": "48000",
+        "audioChannels": 2,
+        "contentLength": "4298120",
+        "loudnessDb": -2.4
+      },
+      {
+        "itag": 250,
+        "signatureCipher": "s=ENCRYPTED&sp=sig&url=https%3A%2F%2Fexample.invalid%2Fvideoplayback",
+        "mimeType": "audio/webm; codecs=\"opus\"",
+        "bitrate": 72000,
+        "audioSampleRate": "48000",
+        "audioChannels": 2
+      }
+    ]
+  },
+  "playbackTracking": {
+    "videostatsPlaybackUrl": {
+      "baseUrl": "https://s.youtube.com/api/stats/playback?cl=12345&docid=fRyhqobl0sk&ver=2"
+    },
+    "videostatsDelayplayUrl": {
+      "baseUrl": "https://s.youtube.com/api/stats/delayplay?cl=12345&docid=fRyhqobl0sk&ver=2"
+    },
+    "videostatsWatchtimeUrl": {
+      "baseUrl": "https://s.youtube.com/api/stats/watchtime?cl=12345&docid=fRyhqobl0sk&ver=2"
+    },
+    "ptrackingUrl": {
+      "baseUrl": "https://www.youtube.com/ptracking?docid=fRyhqobl0sk"
+    },
+    "atrUrl": {
+      "baseUrl": "https://s.youtube.com/api/stats/atr?docid=fRyhqobl0sk"
+    }
+  }
+}

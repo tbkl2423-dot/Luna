@@ -1,0 +1,3 @@
+Luna Musica: version modificada de Sona 1.1.1 (https://github.com/icbelle/sona), GPL-3.0-only.
+Codigo fuente completo con los cambios: carpeta Musica de https://github.com/tbkl2423-dot/Luna
+msvcp140.dll y vcruntime140*.dll son las bibliotecas redistribuibles de Microsoft Visual C++.

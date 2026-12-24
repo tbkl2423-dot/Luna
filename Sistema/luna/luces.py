@@ -930,25 +930,10 @@ def colores_musicales(notas, colores, ondas=None):
 # 2026-12-18, usuario: "las luces tienen dos funciones, una con música y otra sin música: con música reflejan el color
 # del álbum o canción; sin música el color que estoy viendo en pantalla en arcoíris, cada LED reflejando un color
 # distinto". Ya no depende de estar en el escritorio Música sino de que algo suene.
-POSICION_APPLE = NOTAS.with_name("luna_posicion_apple.json")
-
-
-def sonando_apple(ruta=POSICION_APPLE, ahora_ms=None, vieja_s=5.0):
-    """True/False si Apple Music dijo hace poco si suena; None si no hay dato fresco."""
-    try:
-        datos = json.loads(ruta.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    ahora_ms = time.time() * 1000 if ahora_ms is None else ahora_ms
-    if not isinstance(datos.get("escrita"), (int, float)) or ahora_ms - datos["escrita"] > vieja_s * 1000:
-        return None
-    return bool(datos.get("suena"))
-
-
-def hay_musica(cancion, musica_audio, apple=None):
-    """¿Suena una canción? Lo que diga Apple Music si está fresco; si no, que haya canción y salga sonido."""
-    if apple is not None:
-        return apple
+def hay_musica(cancion, musica_audio, suena=None):
+    """¿Suena una canción? Lo que diga Moon (genero.sonando) si lo sabe; si no, que haya canción y salga sonido."""
+    if suena is not None:
+        return suena
     return bool(cancion) and musica_audio > 0.5
 
 
@@ -1075,7 +1060,7 @@ def efecto_vivo(cliente, fps=FPS, parar=lambda: False, vuelta_s=6.0):
             # 2026-12-18: con música = colores del álbum (en Música los da Norbanner; en otros escritorios, la
             # portada); sin música = la pantalla en arcoíris (cada LED otro color).
             cancion = genero.leer_cancion()
-            suena = hay_musica(cancion, pulso.musica, sonando_apple())
+            suena = hay_musica(cancion, pulso.musica, genero.sonando())
             en_musica = escritorio_musica()
             album = None
             # Juego o stream, o el escritorio Juego aunque todavía no haya partida: la pantalla manda.
@@ -1145,6 +1130,38 @@ def efecto_vivo(cliente, fps=FPS, parar=lambda: False, vuelta_s=6.0):
             _publicar(cliente, origen, color_teclado)
             publicado, color_publicado = t, color_teclado
         time.sleep(max(0.0, pausa - (time.monotonic() - t)))
+
+
+def con_la_musica():
+    """2026-12-23, usuario: "agrégale las conexiones de las luces": en el escritorio Música, con Sona sonando, las luces
+    son del diseño (sus colores, moviéndose con las notas), salvo que se elija la pantalla en sus ajustes."""
+    from . import estilo_musica, genero
+    return bool(escritorio_musica() and genero.leer_reproduccion_sona() and genero.sonando() and not en_juego()
+                and estilo_musica.leer()["luces"] == "musica")
+
+
+def hasta(cambio, espera_s=0.0, cada_s=0.5, ahora=time.monotonic):
+    """Un `parar()` que revisa `cambio` cada tanto, exige que dure `espera_s` (al cambiar de canción hay un hueco) y,
+    una vez que dice que sí, ya no se arrepiente: así terminan también los hilos de ese modo."""
+    e = {"visto": -1e9, "desde": None, "fin": False}
+
+    def parar():
+        t = ahora()
+        if not e["fin"] and t - e["visto"] >= cada_s:
+            e["visto"] = t
+            if not cambio():
+                e["desde"] = None
+            else:
+                e["desde"] = t if e["desde"] is None else e["desde"]
+                e["fin"] = t - e["desde"] >= espera_s
+        return e["fin"]
+    return parar
+
+
+def espejo_y_musica(cliente):
+    while True:
+        seguir_espejo(cliente, parar=hasta(con_la_musica))
+        efecto_vivo(cliente, parar=hasta(lambda: not con_la_musica(), espera_s=3.0))
 
 
 def _publicar(cliente, origen, rgb_teclado=None):
@@ -1253,7 +1270,8 @@ def iniciar(modo="pantalla", color=None):
                          env={**os.environ, "LUNA_TOKEN_LUCES": token})
     _guardar({"pid": p.pid, "modo": modo, "color": color, "token": token})
     return {"pantalla": "Las luces siguen la pantalla.",
-            "espejo": "Cada LED refleja su propia parte de la pantalla.",
+            "espejo": ("Cada LED refleja su propia parte de la pantalla; en el escritorio Música, con Sona sonando, toman los "
+                       "colores del diseño y se mueven con las notas."),
             "vivo": ("Las luces en modo vivo: con música toman los colores del álbum que suena; sin música, los de la "
                      "pantalla en arcoíris (cada LED de un color distinto). El brillo pulsa con el sonido. En modo "
                      "juego copian lo que ves en pantalla, de izquierda a derecha."),
@@ -1352,7 +1370,7 @@ def main(args):
         elif args[:1] == ["vivo"]:
             efecto_vivo(cliente)
         elif args[:1] == ["espejo"]:
-            seguir_espejo(cliente)
+            espejo_y_musica(cliente)
         elif args[:1] == ["efecto"]:
             efecto_elegido(cliente)
         else:

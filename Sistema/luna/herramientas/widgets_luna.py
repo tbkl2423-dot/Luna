@@ -15,6 +15,7 @@ TIPOS = {"habitos": "luna_habitos", "sistema": "luna_sistema", "chat": "luna_cha
          # 2026-12-17, escritorio Música "minimal abajo": los de música de Norbanner (reproductor de vidrio, onda que
          # sigue el sonido y la letra sincronizada). reloj_digital = el reloj propio de Norbanner (para quitarlo).
          "reproductor": "music", "visualizador": "visualizer", "letra": "lyrics", "reloj_digital": "clock",
+         "lista": "luna_lista",  # 2026-12-23: las canciones que ya sonaron y las que siguen, con la rueda
          # 2026-12-18 (escritorio Juego): las barras CPU/Memoria/Disco de Norbanner, para cambiarlas por "sistema"
          # (el de Luna trae GPU, VRAM, ventiladores y cada disco con su tipo NVMe/SSD/HDD).
          "sistema_norbanner": "system"}
@@ -23,7 +24,7 @@ TAMANOS = {"luna_sistema": (460, 540), "luna_habitos": (460, 450), "luna_chat": 
            "luna_reloj": (720, 260), "calendar": (340, 370), "luna_control": (260, 370),
            # 2026-12-17: el visualizador líquido (semitono) necesita alto para que se vean las cintas
            "music": (640, 150), "visualizer": (1200, 200), "lyrics": (1200, 180), "clock": (340, 160),
-           "system": (340, 180)}
+           "system": (340, 180), "luna_lista": (330, 600)}
 # Escritorio Música (2026-12-17, usuario eligió "Minimal abajo", reproductor "Vidrio", con letra, visualizador, reloj y
 # controles): el centro libre para que se luzca el video del fondo; todo lo de la música apilado abajo al centro.
 MUSICA = ("música", "musica")
@@ -44,6 +45,7 @@ FONDOS = {"luna_reloj": "none"}
 LUGARES = [(0.035, 0.05), (0.035, 0.56), (0.735, 0.05), (0.735, 0.62), (0.40, 0.05), (0.40, 0.56)]
 # Lo que debe traer el norbanner.exe para dibujar cada widget (texto del parche luna_widgets.rs).
 MARCAS = {"luna_reloj": b"Tu monitor no deja cambiar el brillo", "luna_control": b"Tu monitor no deja cambiar el brillo",
+          "luna_lista": b"Ya sonaron",
           "visualizer": b"marmol_notas_fondo_luna_v15",
           # reloj de vidrio, volumen en el reproductor, panel lateral, letra por género, estilos propios
           # v39 (2026-12-18): + motion graphics de las favoritas (luna_letra_motion.rs)
@@ -210,6 +212,8 @@ def reacomodar(widgets, area=None, nombre=None):
     Luna vuelve a su lugar del plan, con el tamaño que cabe. `nombre` = el escritorio (Música tiene su propio plan,
     con el estilo y el fondo de cada widget de música)."""
     W, H = area or pantalla()
+    if es_musica(nombre) and any((w.get("options") or {}).get("piezas") == "sueltas" for w in widgets):
+        return False  # 2026-12-23: su reloj, su lista y su letra ya se acomodaron en Construir
     capas = _capas(nombre)
     # La capa de fondo (visualizador a pantalla completa) va PRIMERO: Norbanner dibuja en orden y lo primero queda
     # detrás (si no, taparía la letra y el reproductor).
@@ -329,8 +333,11 @@ def validar(args, d=None):
     if musica and not es_musica(nombre):
         return (f"{sorted(musica)} tienen su lugar en el escritorio Música (minimal abajo); pon escritorio "
                 "\"Música\".")
-    if es_musica(nombre) and set(poner) - {"reproductor", "visualizador", "letra", "reloj", "controles"}:
-        return ("el escritorio Música lleva solo reproductor, visualizador, letra, reloj y controles (el centro queda "
+    if es_musica(nombre) and "lista" in poner and not any((w.get("options") or {}).get("piezas") == "sueltas" for w in prueba):
+        return ("la lista de canciones ya se ve en el diseño Vitrina de Música; al abrir Construir en ese escritorio queda "
+                "como pieza y ahí se cambia su diseño y su lugar.")
+    if es_musica(nombre) and set(poner) - {"reproductor", "visualizador", "letra", "reloj", "controles", "lista"}:
+        return ("el escritorio Música lleva solo reproductor, visualizador, letra, lista, reloj y controles (el centro queda "
                 "libre para el fondo).")
     reacomodar(prueba, nombre=nombre)
     for kind in nuevos:
@@ -479,7 +486,7 @@ def ejecutar(cfg, escritorio, poner=(), quitar=()):
     nombres = {"habitos": "hábitos", "sistema": "sistema", "chat": "chat de agentes", "apps": "menú de apps",
                "reloj": "reloj con clima", "controles": "brillo, sonido e iconos del sistema",
                "calendario": "calendario", "reproductor": "reproductor de vidrio", "visualizador": "onda de la música",
-               "letra": "letra de la canción", "reloj_digital": "reloj de Norbanner",
+               "letra": "letra de la canción", "lista": "lista de canciones", "reloj_digital": "reloj de Norbanner",
                "sistema_norbanner": "barras de sistema de Norbanner"}
     partes = []
     if poner:

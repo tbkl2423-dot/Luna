@@ -219,6 +219,8 @@ pub struct Cache {
     /// still draws it.
     frame: u64,
     brush: Option<ID2D1SolidColorBrush>,
+    /// Moon: brushes for soft round lights (`halo`), by colour and shape.
+    halos: HashMap<(u32, usize), windows::Win32::Graphics::Direct2D::ID2D1RadialGradientBrush>,
     round: Option<ID2D1StrokeStyle>,
 }
 
@@ -234,6 +236,7 @@ impl Default for Cache {
             tilt_pool: Vec::new(),
             frame: 0,
             brush: None,
+            halos: HashMap::new(),
             round: None,
         }
     }
@@ -1069,6 +1072,63 @@ impl<'a> Painter<'a> {
         }
     }
 
+    /// Moon: a soft round light. Like `radial`, but its brush is kept: the light around the screen draws almost 300
+    /// each frame, and making a gradient for each one was most of what the desktop cost while music played.
+    pub fn halo(&mut self, cx: f32, cy: f32, radius: f32, c: Color, alpha: f32, shape: &'static [(f32, f32)]) {
+        if radius <= 0.0 || alpha <= 0.0 {
+            return;
+        }
+        let step = |v: f32| (v.clamp(0.0, 1.0) * 63.0).round() as u32;
+        let (r, g, b) = (step(c.r), step(c.g), step(c.b));
+        let key = ((r << 12) | (g << 6) | b, shape.as_ptr() as usize);
+        let centre = Vector2 { X: cx, Y: cy };
+        let brush = with_cache(|cache| {
+            if let Some(brush) = cache.halos.get(&key) {
+                return Some(brush.clone());
+            }
+            let base = Color::rgba(r as f32 / 63.0, g as f32 / 63.0, b as f32 / 63.0, 1.0);
+            let stops: Vec<D2D1_GRADIENT_STOP> = shape.iter()
+                .map(|&(position, a)| D2D1_GRADIENT_STOP { position, color: color(base.with_alpha(a)) })
+                .collect();
+            // SAFETY: Creates brush resources on this device context.
+            let brush = unsafe {
+                let stops = self.gpu.dc.CreateGradientStopCollection(
+                    &stops,
+                    D2D1_COLOR_SPACE_SRGB,
+                    D2D1_COLOR_SPACE_SRGB,
+                    D2D1_BUFFER_PRECISION_8BPC_UNORM,
+                    D2D1_EXTEND_MODE_CLAMP,
+                    D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
+                ).ok()?;
+                self.gpu.dc.CreateRadialGradientBrush(
+                    &D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
+                        center: centre,
+                        gradientOriginOffset: Vector2 { X: 0.0, Y: 0.0 },
+                        radiusX: radius,
+                        radiusY: radius,
+                    },
+                    None,
+                    &stops,
+                ).ok()?
+            };
+            if cache.halos.len() >= 1500 {
+                cache.halos.clear();
+            }
+            cache.halos.insert(key, brush.clone());
+            Some(brush)
+        });
+        let Some(brush) = brush else { return };
+        // SAFETY: Changes and uses a brush of this device context, between BeginDraw and EndDraw; Direct2D keeps the
+        // brush's state of each fill.
+        unsafe {
+            brush.SetCenter(centre);
+            brush.SetRadiusX(radius);
+            brush.SetRadiusY(radius);
+            brush.SetOpacity(self.opacity * alpha.min(1.0));
+            self.gpu.dc.FillEllipse(&D2D1_ELLIPSE { point: centre, radiusX: radius, radiusY: radius }, &brush);
+        }
+    }
+
     /// Builds a path through `points`, closed and filled or open.
     fn path_through(
         &self,
@@ -1310,6 +1370,19 @@ impl<'a> Painter<'a> {
     fn apply(&self) {
         // SAFETY: Sets the transform for subsequent drawing.
         unsafe { self.gpu.dc.SetTransform(&self.current()) };
+    }
+
+    /// Moon: draws `f` stretched around `(cx, cy)`, its own amount each way.
+    pub fn estirado(&mut self, sx: f32, sy: f32, cx: f32, cy: f32, f: impl FnOnce(&mut Self)) {
+        let next = Matrix3x2::translation(-cx, -cy)
+            * Matrix3x2::scale(sx, sy)
+            * Matrix3x2::translation(cx, cy)
+            * self.current();
+        self.transforms.push(next);
+        self.apply();
+        f(self);
+        self.transforms.pop();
+        self.apply();
     }
 
     /// Draws `f` rotated by `degrees` around `(cx, cy)`.
