@@ -32,7 +32,7 @@ def test_cada_led_de_la_tira_y_de_la_tarjeta_es_distinto():
         assert len(set(tira)) == n
 
 
-def test_hay_musica_prefiere_apple_y_si_no_el_sonido():
+def test_hay_musica_prefiere_lo_que_dice_moon_y_si_no_el_sonido():
     assert luces.hay_musica(None, 0.0, True) is True
     assert luces.hay_musica(("t", "a", "", ""), 1.0, False) is False
     assert luces.hay_musica(("t", "a", "", ""), 0.9, None) is True
@@ -40,11 +40,15 @@ def test_hay_musica_prefiere_apple_y_si_no_el_sonido():
     assert luces.hay_musica(("t", "a", "", ""), 0.1, None) is False
 
 
-def test_sonando_apple_solo_si_esta_fresco(tmp_path):
-    ruta = tmp_path / "pos.json"
-    ruta.write_text(json.dumps({"escrita": 10_000, "suena": True}), encoding="utf-8")
-    assert luces.sonando_apple(ruta, ahora_ms=12_000) is True
-    assert luces.sonando_apple(ruta, ahora_ms=20_000) is None
+def test_sonando_lo_dice_moon(tmp_path):
+    from luna import genero
+    ruta = tmp_path / "c.txt"
+    assert genero.sonando(ruta) is None
+    for ultimo, espera in (("1", True), ("0", False)):
+        ruta.write_text(f"Time\nPink Floyd\nThe Wall\n\nSona.exe\n{ultimo}\n", encoding="utf-8")
+        assert genero.sonando(ruta) is espera and genero.leer_cancion(ruta) == ("Time", "Pink Floyd", "The Wall", "")
+    ruta.write_text("Time\nPink Floyd\nThe Wall\n\nSona.exe\n", encoding="utf-8")  # un Moon anterior no lo dice
+    assert genero.sonando(ruta) is None
 
 
 def test_paleta_de_la_portada(tmp_path):
@@ -86,3 +90,32 @@ def test_ledkeeper_vivo_vuelve_a_pasar_por_mystic_y_deshabilita_su_tarea(monkeyp
     assert plan["acciones"][0]["args"]["servicios"] == list(optimizacion.SERVICIOS_LUCES_MSI)
     extra = optimizacion.EXTRA_SERVICIO["LightKeeperService"]
     assert "Disable-ScheduledTask" in extra and "LEDKeeper" in extra
+
+
+def test_en_musica_las_luces_siguen_a_sona(monkeypatch):
+    """2026-12-23: "agrégale las conexiones de las luces"."""
+    from luna import estilo_musica, genero
+    ajustes = {"luces": "musica"}
+    monkeypatch.setattr(luces, "escritorio_musica", lambda: True)
+    monkeypatch.setattr(luces, "en_juego", lambda: False)
+    monkeypatch.setattr(genero, "leer_reproduccion_sona", lambda: ("Time", "Pink Floyd", "", ""))
+    monkeypatch.setattr(genero, "sonando", lambda: True)
+    monkeypatch.setattr(estilo_musica, "leer", lambda: ajustes)
+    assert luces.con_la_musica()
+    ajustes["luces"] = "pantalla"
+    assert not luces.con_la_musica()
+
+
+def test_el_hueco_entre_canciones_no_cambia_de_modo():
+    t, calla = [0.0], [True]
+    parar = luces.hasta(lambda: calla[0], espera_s=3.0, ahora=lambda: t[0])
+    assert not parar()
+    t[0], calla[0] = 1.0, False
+    assert not parar()
+    calla[0] = True
+    for t[0] in (2.0, 4.0):
+        assert not parar()
+    t[0] = 5.1
+    assert parar()
+    t[0], calla[0] = 9.0, False
+    assert parar()  # ya no se arrepiente

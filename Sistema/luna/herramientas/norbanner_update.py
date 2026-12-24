@@ -315,6 +315,12 @@ NUEVOS_SHELL = {"apps/shell/src/modules/luna_widgets.rs": "luna_widgets.rs",
                 "apps/shell/src/modules/luna_letra_estilos.rs": "luna_letra_estilos.rs",
                 # 2026-12-18: motion graphics de la letra para las favoritas de Apple Music
                 "apps/shell/src/modules/luna_letra_motion.rs": "luna_letra_motion.rs",
+                # 2026-12-23: los diseños Sona y Vitrina de Música y sus ajustes
+                "apps/shell/src/modules/luna_vitrina.rs": "luna_vitrina.rs",
+                "apps/shell/src/modules/luna_sona_video.rs": "luna_sona_video.rs",
+                "apps/shell/src/modules/luna_explorar.rs": "luna_explorar.rs",
+                # 2026-12-23: Moon habla directo con su motor de música
+                "apps/shell/src/modules/luna_motor.rs": "luna_motor.rs",
                 # 2026-12-17: las notas musicales de lo que suena (escritorio Música: ondas y luces LED por nota)
                 "crates/norbanner-shell/src/luna_notas.rs": "luna_notas.rs"}
 PARCHES_WIDGETS = [
@@ -848,7 +854,7 @@ NUEVOS["apps/settings/src/MoonPages.tsx"] = "MoonPages.tsx"
 NUEVOS["apps/settings/src/Botones.tsx"] = "Botones.tsx"  # 2026-12-22: pedidos a Luna de un toque
 # Construir (2026-12-21): "que los cambios de diseño sean interactivos, como construir una casa de los Sims".
 NUEVOS.update({f"apps/settings/src/{n}": n for n in ("Obra.tsx", "construirCuentas.ts", "ConstruirUsos.ts", "ConstruirPiezas.tsx", "ConstruirAjustes.tsx",
-                                                       "ConstruirControles.tsx", "ConstruirFotos.tsx", "ConstruirCambiador.tsx", "ConstruirBoton.tsx", "LucesMoon.tsx", "construir.css")})
+                                                       "ConstruirControles.tsx", "ConstruirFotos.tsx", "ConstruirCambiador.tsx", "ConstruirBoton.tsx", "LucesMoon.tsx", "MusicaMoon.tsx", "construir.css")})
 NUEVOS["apps/settings/src-tauri/src/construir.rs"] = "construir.rs"
 NUEVOS_SHELL["apps/shell/src/app/estudio.rs"] = "estudio.rs"  # 2026-12-22: las vistas previas reales de Construir
 NUEVOS["apps/settings/tests/construir.test.mjs"] = "construir.test.mjs"

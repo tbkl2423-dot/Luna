@@ -408,6 +408,7 @@ fn main() {
             construir::construir_listo,
             construir::construir_foco,
             construir::construir_zona,
+            construir::construir_musica,
             construir::construir_disenos,
             construir::construir_lugar,
             construir::construir_elegir,

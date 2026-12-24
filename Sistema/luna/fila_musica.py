@@ -1,12 +1,10 @@
-"""Las canciones que vienen, para el botón de lista del escritorio Música (2026-12-17).
+"""Las canciones que vienen, para la lista del escritorio Música (2026-12-17; desde 2026-12-23, las de Sona).
 
 Usuario: "agrega la lista de canciones también en botón y que despliegue la lista de canciones, así Luna le das tiempo
-de escanear qué canciones vienen, qué estilo son, etc." y "si el usuario usa una app de música, Luna puede escanear
-esa app". Windows no da la fila del reproductor, pero Apple Music sí deja leer su ventana (UI Automation): la lista
-que tiene abierta (la playlist o la Fila) con título, artista, álbum y duración. Luna toma las que siguen a la que
-suena, les busca el estilo de la letra con lo que ya sabe del artista (genero.py) y, si no lo sabe, le pregunta a la
-IA local una por una ANTES de que suenen. Lo escribe en luna_fila.txt ("título\\tartista\\testilo" por renglón) y
-Norbanner (luna_widgets.rs) lo muestra. Solo lee: no toca ni abre nada en Apple Music.
+de escanear qué canciones vienen, qué estilo son, etc." y "todas las conexiones deben venir de Sona". Luna lee la fila de
+Sona (sona_panel.py), toma las que siguen a la que suena, les busca portada y estilo de la letra (genero.py) y, si no lo
+sabe, le pregunta a la IA local una por una ANTES de que suenen. Lo escribe en luna_fila.txt y luna_vinilo.txt
+("título\\tartista\\testilo\\tportada" por renglón) y Moon (luna_widgets.rs) lo muestra. Solo lee.
 """
 import json
 import os
@@ -16,83 +14,27 @@ import time
 from . import genero, nucleo
 
 FILA = genero.NORBANNER / "luna_fila.txt"
-CADA = 20          # segundos entre lecturas de Apple Music
+CADA = 60          # segundos entre lecturas de Sona (al cambiar de canción se lee enseguida)
 CUANTAS = 25       # próximas canciones que lee Luna
 ANTERIORES = 12    # anteriores que se pueden consultar en el vinilo
 
 _estado = {"ultima": 0.0, "hilo": None, "escrito": None}
 
 
-def canciones_de_lista(items):
-    """[(título, artista, álbum, duración)] de los renglones de la lista: cada uno trae sus textos en orden
-    (título, artista, álbum, duración); los que no son canción (encabezados) se saltan."""
-    salida = []
-    for textos in items:
-        textos = [t.strip() for t in textos if t and t.strip() and t.strip() != "Explícito"]
-        if len(textos) >= 2:
-            dur = textos[-1] if ":" in textos[-1] else ""
-            album = textos[2] if len(textos) >= 4 or (len(textos) == 3 and not dur) else ""
-            salida.append((textos[0], textos[1], album, dur))
-    return salida
-
-
-def leer_apple_music():
-    """Los renglones de la lista que Apple Music tiene en pantalla, o None si no está abierto."""
+def leer_propia(ruta=None):
+    """La fila que escribe nuestra Sona: [(título, artista, álbum, duración)] o None."""
     try:
-        from pywinauto import Desktop
-    except ImportError:
-        return None
-    try:
-        ventanas = [w for w in Desktop(backend="uia").windows(title="Apple Music", visible_only=False)
-                    if w.element_info.process_id and "AppleMusic" in _proceso(w.element_info.process_id)]
-        if not ventanas:
-            return None
-        ventana = ventanas[0]
-        if pista := genero.leer_reproduccion_apple():
-            # 2026-12-17: con el aleatorio, el orden de la playlist NO es el que suena ("la canción no coincide con la
-            # imagen"): la fila real solo está en el panel "Fila"; si está cerrado, Luna lo abre (solo lo muestra en
-            # la ventana de Apple Music, aunque esté minimizada) y lo lee.
-            for btn in ventana.descendants(control_type="Button"):
-                if btn.element_info.automation_id == "PlayQueueToggleButton" or \
-                        btn.element_info.name in {"Fila", "Siguiente", "Up Next"}:
-                    try:
-                        if btn.iface_toggle.CurrentToggleState != 1:
-                            btn.iface_toggle.Toggle()
-                            time.sleep(1.2)
-                    except Exception:  # noqa: BLE001 - no es el botón de la fila
-                        continue
-                    cola = leer_panel_apple(ventana)
-                    if cola is not None:
-                        return [(pista[0], pista[1], pista[2], "")] + cola
-            return None  # con aleatorio, el orden de la playlist no sirve como cola
-        items = []
-        for li in ventana.descendants(control_type="ListItem"):
-            nombre = li.element_info.name or ""
-            if not nombre.startswith("Pista"):
-                continue
-            items.append([t.element_info.name for t in li.children(control_type="Text")])
-        return canciones_de_lista(items)
-    except Exception:  # noqa: BLE001 - Apple Music cerrándose o cambiando de página
+        d = json.loads((ruta or FILA.with_name("luna_musica_cola.json")).read_text(encoding="utf-8"))
+        return [(c["titulo"], c["artista"], c.get("album") or "", f"{c['dura'] // 60}:{c['dura'] % 60:02d}") for c in d["canciones"]] or None
+    except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
-def leer_panel_apple(ventana):
-    """Filas estructuradas del panel de cola o historial que ya está visible."""
-    for lista in ventana.descendants(control_type="List"):
-        if lista.element_info.automation_id == "PlayQueueListView":
-            return canciones_de_lista(
-                [t.element_info.name for t in li.descendants(control_type="Text")]
-                for li in lista.descendants(control_type="ListItem")
-            )
-    return None
-
-
-def _proceso(pid):
-    try:
-        import psutil
-        return psutil.Process(pid).name()
-    except Exception:  # noqa: BLE001
-        return ""
+def leer_sona():
+    from . import plataforma_musica, sona_panel
+    if plataforma_musica.propia():
+        return leer_propia()
+    return sona_panel.leer_fila()
 
 
 def siguientes(lista, titulo, n=CUANTAS):
@@ -150,10 +92,10 @@ def _limpio(artista):
     return artista.split(" — ")[0].strip()
 
 
-def tick(cfg, juego=None, log=print, chat=None, leer=leer_apple_music, ahora=time.monotonic,
+def tick(cfg, juego=None, log=print, chat=None, leer=leer_sona, ahora=time.monotonic,
          bajar=genero._bajar):
     """Publica la cola al cambiar de pista. Las consultas de portadas y géneros van aparte."""
-    lector = genero.leer_reproduccion_apple if leer is leer_apple_music else genero.leer_cancion
+    lector = genero.leer_reproduccion_sona if leer is leer_sona else genero.leer_cancion
     cancion = lector()
     identidad = cancion[:3] if cancion else None
     cambio = identidad != _estado.get("pista")
@@ -271,7 +213,7 @@ def tick(cfg, juego=None, log=print, chat=None, leer=leer_apple_music, ahora=tim
         escribir(filas(recientes) + actuales, recorrido)
         _estado["escrito"] = actuales
         enriqueciendo = _estado.get("enriqueciendo")
-        if leer is not leer_apple_music:
+        if leer is not leer_sona:
             enriquecer(actuales)
         elif not enriqueciendo or not enriqueciendo.is_alive():
             enriqueciendo = threading.Thread(target=enriquecer, args=(actuales,), daemon=True)

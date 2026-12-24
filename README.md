@@ -46,12 +46,39 @@ que Luna creó al instalarse; al final te ofrece abrirlo. También está en `Ins
 ## Cómo funciona y créditos
 
 Luna es local: la IA ([Ollama](https://ollama.com)) y todo lo demás corren en tu PC. Para configurar Windows usa
-programas libres de otras personas — Moon (basado en [Norbanner](https://github.com/NobodyNot543/Norbanner), MIT),
-Lively, LibreHardwareMonitor, FanControl, OpenRGB, Windhawk y más. En **[CREDITOS.md](CREDITOS.md)** está la lista
-completa, con qué hace Luna con cada uno y para qué.
+programas de otras personas; en **[CREDITOS.md](CREDITOS.md)** está la lista completa. La explicación detallada, parte por
+parte, está en **[COMO-FUNCIONA-LUNA.txt](COMO-FUNCIONA-LUNA.txt)**.
+
+| Parte | Qué hace | Código |
+| --- | --- | --- |
+| **Ollama** | El cerebro: entiende, decide y contesta | El oficial; Luna lo recorta y lo maneja (abajo) |
+| **Luna** | Mide, revisa que sea seguro, pide permiso, aplica y deshace | [`Sistema`](Sistema) (Python) |
+| **Moon** | El escritorio, los widgets y el chat. Basado en [Norbanner](https://github.com/NobodyNot543/Norbanner) | [`Moon`](Moon) (Rust, MIT) |
+| **Luna Musica** | El motor de música del escritorio. Basado en [Sona](https://github.com/icbelle/sona) | [`Musica`](Musica) (Flutter, GPL-3.0) |
+
+### Qué cambia Luna en Ollama
+
+El código de Ollama no está modificado: se instala el oficial. Luna cambia cómo queda y cómo se usa:
+
+- **Recortado a tu tarjeta:** deja el motor que usa tu NVIDIA y aparta los demás. `luna motor` lo muestra y
+  `luna motor restaurar` lo regresa. Sin NVIDIA no aparta ningún motor.
+- **Solo cuando le hablas:** se enciende oculto al pedirle algo y se apaga tras 10 minutos sin uso.
+- **Con manos:** maneja Moon, luces, ventiladores, tarjeta de video, red y OBS, y escribe sus propias herramientas para tu PC.
+- **Con frenos:** cada herramienta se revisa antes de correr, los cambios piden permiso y los datos se miden dos veces.
+
+### Música
+
+El escritorio Música reproduce, busca, muestra letra y video, y guarda favoritos y playlists sin abrir otra ventana. Puedes
+usar tu cuenta de YouTube Music o la de Apple Music; con Apple, el sonido lo da su aplicación oficial (Microsoft Store) y
+hace falta suscripción. Spotify, Deezer y Amazon Music están hechos pero sin probar con cuentas reales.
+
+## Licencias
+
+`Moon` es MIT y `Musica` es GPL-3.0; cada carpeta trae su licencia. Son programas separados: Moon no contiene código de Sona.
 
 ## Privacidad
 
-Nada sale de tu equipo salvo que lo permitas. Luna puede enviar reportes **anónimos y opcionales** (errores y un
+Tus conversaciones con Luna no salen de tu equipo. Internet se usa para descargas, clima, búsquedas que pides, música y
+letras (se consulta título y artista) y las cuentas que conectes; tú inicias sesión en la página oficial. Luna puede enviar reportes **anónimos y opcionales** (errores y un
 resumen técnico de lo que configura) para mejorar; el instalador pregunta, y se apaga con `luna mejoras desactivar`.
 Nunca se envían tus chats, nombres, correos ni rutas personales.

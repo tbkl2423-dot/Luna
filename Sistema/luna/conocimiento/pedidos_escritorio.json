@@ -1818,6 +1818,105 @@
     "quita el game over al apagar"
    ],
    "sabe": "Moon ya no las trae: se quitaron del código el 2026-12-22, junto con los fondos del autor. Los diseños de Norbanner (widgets, relojes, temas) se quedaron. Si todavía salen, esa PC tiene un Moon viejo: actualizar_norbanner con version github."
+  },
+  {
+   "frase": "pon el escritorio musica con el estilo vitrina y los videos de fondo en lugar de los edits",
+   "tambien": [
+    "mi idea del perfil musical es como la de bennyboo753",
+    "quiero el segundo estilo de musica"
+   ],
+   "plan": [
+    {
+     "herramienta": "estilo_musica",
+     "args": {
+      "estilo": "vitrina",
+      "fondo": "videos"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "pon la musica con el diseño de sona",
+   "tambien": [
+    "el disco es un diseño, sona otro y el que duplicamos otro",
+    "cambia el diseño de musica a sona"
+   ],
+   "plan": [
+    {
+     "herramienta": "estilo_musica",
+     "args": {
+      "estilo": "sona"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "regresa el disco en musica",
+   "tambien": [
+    "conserva el disco en musica",
+    "quiero otra vez el vinilo"
+   ],
+   "plan": [
+    {
+     "herramienta": "estilo_musica",
+     "args": {
+      "estilo": "disco"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "en vitrina pon la letra de la cancion mas grande y mas abajo",
+   "tambien": [
+    "letra mas grande y abajo en vitrina"
+   ],
+   "plan": [
+    {
+     "herramienta": "estilo_musica",
+     "args": {
+      "estilo": "vitrina",
+      "letra_y": 8,
+      "letra_tam": 125
+     }
+    }
+   ]
+  },
+  {
+   "frase": "que las luces del pc sigan la musica del escritorio musica",
+   "tambien": [
+    "conecta los leds a la musica de sona"
+   ],
+   "plan": [
+    {
+     "herramienta": "estilo_musica",
+     "args": {
+      "luces": "musica"
+     }
+    }
+   ]
+  },
+  {
+   "frase": "en vitrina sube los controles de la musica y hazlos mas grandes",
+   "tambien": [
+    "mueve los controles de vitrina mas arriba y mas grandes"
+   ],
+   "plan": [
+    {
+     "herramienta": "estilo_musica",
+     "args": {
+      "estilo": "vitrina",
+      "controles_y": -10,
+      "controles_tam": 120
+     }
+    }
+   ]
+  },
+  {
+   "frase": "conecta sona con luna para tener mejor las letras y los videos musicales",
+   "tambien": [
+    "usa la tecnologia de sona para videos, audio y letra"
+   ],
+   "sabe": "Lo hace la vigía sola (luna/sona.py) al estar en el escritorio Música: lee, sin escribir, la biblioteca de Sona y le pasa a Moon la letra sincronizada y el video musical de las canciones que el usuario descargó dentro de Sona. El audio, la portada y los botones llegan por Windows. Sirve para los tres diseños. Sin Sona instalado no hace nada. Los videos propios van en Datos\\Musica\\Videos como «Artista - Título.mp4»."
   }
  ]
 }

@@ -1,5 +1,24 @@
 # Cambios
 
+## 3.4.0 — 2026-12-23: motor de música propio y Ollama recortado desde la instalación
+
+### Música
+- **Luna Musica**, una copia modificada de Sona 1.1.1 (GPL-3.0), es el motor del escritorio Música. Código en `Musica\`, programa en `Instalar\LunaMusica`. Moon la enciende y habla con ella directo, sin pasar por Luna ni por Ollama.
+- Sus partes son piezas del escritorio: buscador, pantalla, reproductor, letra y cola. Tres diseños: disco, sona y vitrina.
+- **Cuentas**: YouTube Music y Apple Music (catálogo de Apple; el sonido lo da su aplicación oficial). Spotify, Deezer y Amazon Music leen listas, sin probar con cuentas reales.
+- **Favoritos y playlists** desde la barra del reproductor y el menú de cada canción.
+- **Perfiles de uso**: completo al ver el escritorio Música; solo audio y una barra musical al trabajar o jugar.
+- Reloj, lista y letra se diseñan con Construir. La rueda del ratón mueve la lista de Vitrina.
+- Los fallos de la música se miden sin IA; Ollama se despierta solo para elegir un arreglo.
+
+### Ollama
+- La revisión después de instalar aparta los motores que la tarjeta no usa (`luna motor restaurar` los regresa). Antes había que pedirlo.
+- También funciona si Ollama y Luna están en discos distintos.
+
+### Instalador y documentos
+- El instalador pone Luna Musica; el desinstalador quita sus datos y regresa los motores de Ollama.
+- `COMO-FUNCIONA-LUNA.txt`: qué es cada parte, qué programas usa y para qué.
+
 ## 3.3.0 — 2026-12-21: construir sobre el escritorio de verdad
 
 - **Construir es un botón**: abre una tira de herramientas sobre tu escritorio. Las piezas se mueven y estiran ahí mismo, con deshacer, rehacer, cancelar y terminar.

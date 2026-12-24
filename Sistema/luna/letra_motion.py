@@ -43,25 +43,9 @@ def es_favorita(nombre):
     return "favorito" in n or "favorite" in n
 
 
-def leer_favoritas_apple():
-    """[(título, artista)] de los renglones favoritos que Apple Music tiene cargados, o None si no está abierto."""
-    from . import fila_musica
-    try:
-        from pywinauto import Desktop
-    except ImportError:
-        return None
-    try:
-        ventanas = [w for w in Desktop(backend="uia").windows(title="Apple Music", visible_only=False)
-                    if w.element_info.process_id and "AppleMusic" in fila_musica._proceso(w.element_info.process_id)]
-        if not ventanas:
-            return None
-        filas = []
-        for li in ventanas[0].descendants(control_type="ListItem"):
-            if es_favorita(li.element_info.name):
-                filas.append([t.element_info.name for t in li.descendants(control_type="Text")])
-        return [(t, artista_limpio(a)) for t, a, _, _ in fila_musica.canciones_de_lista(filas)]
-    except Exception:  # noqa: BLE001 - Apple Music cerrándose o cambiando de página
-        return None
+def sin_favoritas_nuevas():
+    """2026-12-23, usuario: "desconecta Apple": quedan las favoritas ya guardadas y sus edits; no se leen nuevas."""
+    return None
 
 
 def guardadas(ruta=None):
@@ -107,7 +91,7 @@ def _genero_guardado():
     return genero_de
 
 
-def actualizar(leer=leer_favoritas_apple, genero_de=None, ruta_favs=None, salida=None, indice=None,
+def actualizar(leer=sin_favoritas_nuevas, genero_de=None, ruta_favs=None, salida=None, indice=None,
                nuevas_recetas=None):
     """Suma las favoritas que se ven ahora a las guardadas, arma receta a las nuevas y publica el índice de videos.
     Devuelve (total, nuevas)."""
@@ -152,8 +136,7 @@ def aplicar(cfg=None):
     from .ediciones import render
     total, nuevas = actualizar()
     if not total:
-        return ("No encontré tus Favoritas: abre Apple Music en la playlist Favoritos (o cualquier lista con "
-                "canciones marcadas con estrella) y vuelve a pedírmelo.")
+        return "No hay favoritas guardadas con edits en esta PC."
     listos = render.indice()
     faltan = len(render.todas_las_recetas()) - len(listos)
     texto = (f"Edits de motion graphics: {len(listos)} listos de fondo para tus {total} favoritas"
@@ -179,16 +162,13 @@ def tick(cfg, juego=None, log=print, ahora=time.monotonic):
     def trabajo():
         try:
             total, nuevas = actualizar()
-            from .ediciones import render
-            render.agregar_nuevas(guardadas())
-            renderizar_faltantes()
+            # 2026-12-23: aquí ya no se renderiza nada (ocupaba la PC mientras sonaba la música); solo al pedirlo.
         except Exception as e:  # noqa: BLE001
             log(f"letra motion: no pude leer las Favoritas ({type(e).__name__}: {e})")
             return
         if nuevas:
             log(f"letra motion: {len(nuevas)} favoritas nuevas ({total} en total): "
-                + ", ".join(f"«{t}»" for t, _ in nuevas[:5]) + "; renderizo sus edits")
-            renderizar_faltantes()
+                + ", ".join(f"«{t}»" for t, _ in nuevas[:5]))
 
     _estado["hilo"] = threading.Thread(target=trabajo, daemon=True)
     _estado["hilo"].start()

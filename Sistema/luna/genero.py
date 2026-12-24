@@ -64,15 +64,30 @@ def leer_cancion(ruta=None):
     return (titulo, artista, album, generos) if titulo else None
 
 
-def leer_reproduccion_apple():
-    """Lee la identidad real y valida que provenga de Apple Music."""
+def es_motor(fuente):
+    """¿Viene de Sona, el motor de Música?"""
+    from . import plataforma_musica
+    return plataforma_musica.es_sona(fuente)
+
+
+def leer_reproduccion_sona():
+    """Lee la identidad real y valida que provenga de la plataforma elegida (al principio solo era Sona)."""
     try:
         lineas = CANCION.read_text(encoding="utf-8").splitlines()
     except OSError:
         return None
-    if len(lineas) >= 5 and lineas[0].strip() and "applemusic" in lineas[4].casefold():
+    if len(lineas) >= 5 and lineas[0].strip() and es_motor(lineas[4].strip()):
         return tuple(x.strip() for x in lineas[:4])
     return None
+
+
+def sonando(ruta=None):
+    """True/False si la canción suena o está en pausa (lo dice Moon en el sexto renglón); None si no hay canción."""
+    try:
+        lineas = (ruta or CANCION).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    return lineas[5].strip() == "1" if len(lineas) >= 6 and lineas[0].strip() else None
 
 
 def escribir(titulo, artista, estilo, ruta=None):

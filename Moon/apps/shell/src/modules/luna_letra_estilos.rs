@@ -69,6 +69,15 @@ const ESTILOS: [Estilo; 30] = [
     estilo("Revista mixta", Columnas, Revista, Lateral, "Georgia", 650.0, false),
 ];
 
+/// Los nombres, para elegir uno a mano (2026-12-23).
+pub(super) fn nombres() -> impl Iterator<Item = &'static str> {
+    ESTILOS.iter().map(|e| e.nombre)
+}
+
+pub(super) fn indice(nombre: &str) -> Option<usize> {
+    ESTILOS.iter().position(|e| e.nombre == nombre)
+}
+
 const RAP: [usize; 12] = [10, 13, 12, 11, 14, 2, 20, 8, 22, 24, 27, 29];
 const ELECTRONICA: [usize; 12] = [2, 5, 9, 11, 12, 16, 19, 21, 13, 25, 26, 28];
 const ROCK: [usize; 12] = [8, 10, 11, 14, 15, 16, 19, 9, 23, 24, 26, 27];
@@ -134,7 +143,7 @@ fn pulso_visual(cadencia: Cadencia, golpe: f32, compas: Option<super::Subdivisio
 }
 
 pub(super) fn dibujar(ui: &mut Ui, caja: Rect, linea: &LineaCantada, genero: &str,
-    perfil: PerfilMusical, acento: Color) -> bool {
+    perfil: PerfilMusical, acento: Color, elegido: Option<usize>) -> bool {
     use std::sync::Mutex;
     static ELEGIDO: Mutex<Option<(u32, usize, usize, Cadencia)>> = Mutex::new(None);
     if caja.w < 62.0 || caja.h < 39.0 {
@@ -152,7 +161,10 @@ pub(super) fn dibujar(ui: &mut Ui, caja: Rect, linea: &LineaCantada, genero: &st
             *e = Some((clave.0, clave.1, seleccion, cadencia));
         }
         let (_, _, indice, cadencia) = e.unwrap();
-        (indice, cadencia)
+        match elegido {
+            Some(i) => (i, cadencia_para(genero, perfil, seccion, ESTILOS[i].acabado)),
+            None => (indice, cadencia),
+        }
     };
     let Some(ultima) = linea.edades.iter().rposition(Option::is_some) else { return true };
     let estilo = &ESTILOS[indice];

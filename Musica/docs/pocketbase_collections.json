@@ -1,0 +1,200 @@
+[
+  {
+    "id": "ytm_play_events_col",
+    "name": "play_events",
+    "type": "base",
+    "system": false,
+    "listRule": "user = @request.auth.id",
+    "viewRule": "user = @request.auth.id",
+    "createRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "updateRule": "user = @request.auth.id",
+    "deleteRule": null,
+    "fields": [
+      {
+        "name": "user",
+        "type": "relation",
+        "required": true,
+        "collectionId": "_pb_users_auth_",
+        "cascadeDelete": true,
+        "minSelect": 1,
+        "maxSelect": 1
+      },
+      {
+        "name": "client_id",
+        "type": "text",
+        "required": true,
+        "min": 32,
+        "max": 32,
+        "pattern": "^[0-9a-f]{32}$"
+      },
+      {
+        "name": "video_id",
+        "type": "text",
+        "required": true,
+        "min": 1,
+        "max": 64
+      },
+      {
+        "name": "title_snapshot",
+        "type": "text",
+        "required": true,
+        "min": 1,
+        "max": 512
+      },
+      {
+        "name": "artist_snapshot",
+        "type": "text",
+        "required": false,
+        "max": 512
+      },
+      {
+        "name": "started_at_ms",
+        "type": "number",
+        "required": true,
+        "onlyInt": true,
+        "min": 0
+      },
+      {
+        "name": "ended_at_ms",
+        "type": "number",
+        "required": false,
+        "onlyInt": true,
+        "min": 0
+      },
+      {
+        "name": "active_ms",
+        "type": "number",
+        "required": false,
+        "onlyInt": true,
+        "min": 0
+      },
+      {
+        "name": "track_duration_ms",
+        "type": "number",
+        "required": false,
+        "onlyInt": true,
+        "min": 0
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "required": true,
+        "max": 32
+      },
+      {
+        "name": "offline",
+        "type": "bool",
+        "required": false
+      },
+      {
+        "name": "outcome",
+        "type": "text",
+        "required": false,
+        "max": 32
+      },
+      {
+        "name": "device_id",
+        "type": "text",
+        "required": true,
+        "min": 1,
+        "max": 64
+      },
+      {
+        "name": "app_version",
+        "type": "text",
+        "required": false,
+        "max": 32
+      },
+      {
+        "name": "created_at_ms",
+        "type": "number",
+        "required": true,
+        "onlyInt": true,
+        "min": 0
+      },
+      {
+        "name": "updated_at_ms",
+        "type": "number",
+        "required": true,
+        "onlyInt": true,
+        "min": 0
+      },
+      {
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "name": "updated",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": true
+      }
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX idx_play_events_user_client_id ON play_events (user, client_id)",
+      "CREATE UNIQUE INDEX idx_play_events_client_id ON play_events (client_id)",
+      "CREATE INDEX idx_play_events_device_started ON play_events (device_id, started_at_ms)",
+      "CREATE INDEX idx_play_events_updated_at ON play_events (updated_at_ms)"
+    ]
+  },
+  {
+    "id": "ytm_user_settings_col",
+    "name": "user_settings",
+    "type": "base",
+    "system": false,
+    "listRule": "user = @request.auth.id",
+    "viewRule": "user = @request.auth.id",
+    "createRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "updateRule": "user = @request.auth.id",
+    "deleteRule": "user = @request.auth.id",
+    "fields": [
+      {
+        "name": "user",
+        "type": "relation",
+        "required": true,
+        "collectionId": "_pb_users_auth_",
+        "cascadeDelete": true,
+        "minSelect": 1,
+        "maxSelect": 1
+      },
+      {
+        "name": "device_id",
+        "type": "text",
+        "required": true,
+        "min": 1,
+        "max": 64
+      },
+      {
+        "name": "updated_at_ms",
+        "type": "number",
+        "required": true,
+        "onlyInt": true,
+        "min": 0
+      },
+      {
+        "name": "settings_json",
+        "type": "json",
+        "required": true,
+        "maxSize": 65536
+      },
+      {
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "name": "updated",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": true
+      }
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX idx_user_settings_user ON user_settings (user)",
+      "CREATE INDEX idx_user_settings_updated_at ON user_settings (updated_at_ms)"
+    ]
+  }
+]

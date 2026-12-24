@@ -131,7 +131,8 @@ def test_norbanner_no_se_abre_dos_veces_en_30_s(tmp_path, monkeypatch):
     esperas, abiertos = [], []
     monkeypatch.setattr(norbanner, "_ruta_abierto", lambda: tmp_path / "abierto.txt")
     monkeypatch.setattr(norbanner.subprocess, "Popen", lambda *a, **k: abiertos.append(a))
-    monkeypatch.setattr(norbanner.time, "sleep", esperas.append)
+    # time.sleep es de todo el proceso: un hilo de otra prueba también cae aquí con sus pausas cortas.
+    monkeypatch.setattr(norbanner.time, "sleep", lambda s: esperas.append(s) if s > 1 else None)
     norbanner.abrir()
     assert not esperas
     norbanner.abrir()

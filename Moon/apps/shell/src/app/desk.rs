@@ -445,6 +445,10 @@ impl App {
         let luna = self.config.desktop.widgets.iter().any(|w| crate::modules::luna_widgets::vivo(&w.kind))
             && crate::modules::luna_widgets::animando();
         let own = crate::modules::motion::moving(&self.config.desktop.widgets, playing);
+        // Parche Luna: trabajando o jugando la música solo se escucha (luna/perfil_musica.py).
+        if self.escritorio_musica() && crate::modules::luna_widgets::luna_explorar::solo_audio() {
+            return fading || dragging || crate::modules::luna_widgets::cambiando();
+        }
         music || fading || dragging || draining || flipping || live || luna || own
     }
 
@@ -457,6 +461,17 @@ impl App {
 
     pub(super) fn sync_live(&mut self, now: bool) {
         use crate::modules::luna_widgets as musica;
+        // Al entrar a Música (también al arrancar ahí) se abre Sona; al entrar y al salir se elige de nuevo a quién seguir.
+        let en_musica = self.escritorio_musica();
+        if musica::poner_en_musica(en_musica) {
+            if en_musica {
+                musica::abrir_musica();
+            }
+            if let Some(watch) = &self.media {
+                watch.volver_a_elegir();
+            }
+        }
+        musica::luna_motor::revisar(en_musica);
         let cubierto = self.desks.iter().all(|d| d.covered && !d.raised());
         let video = if self.escritorio_musica() && !cubierto {
             self.state.media.as_ref().and_then(musica::video_musica)
@@ -525,7 +540,7 @@ impl App {
                     }
                 }
             } else {
-                live.set_paused(cubierto);
+                live.set_paused(cubierto || (en_musica && musica::luna_explorar::solo_audio()));
             }
         }
     }
@@ -606,7 +621,9 @@ impl App {
             .live
             .as_ref()
             .is_some_and(|l| matches!(l, crate::live_wallpaper::Live::Video(_)) && l.moving());
-        let every = if video || (playing && self.escritorio_musica()) {
+        let every = if playing && self.escritorio_musica() {
+            crate::modules::luna_widgets::luna_explorar::ms_por_cuadro()
+        } else if video {
             15
         } else {
             self.config.appearance.frame_ms(smooth)
@@ -863,6 +880,8 @@ impl App {
         let live = self.live.as_ref();
         crate::modules::luna_widgets::mostrar_video_musica(
             self.live_musica && live.is_some_and(crate::live_wallpaper::Live::video_listo));
+        crate::modules::luna_widgets::poner_cuadro_video(
+            live.filter(|_| self.live_musica).and_then(crate::live_wallpaper::Live::cuadro));
         for (i, desk) in self.desks.iter_mut().enumerate() {
             if !drawn[i] {
                 continue;
@@ -951,6 +970,7 @@ impl App {
     /// Follows the pointer over the layers: whether they take the mouse,
     /// and hover feedback.
     pub(super) fn desk_poll(&mut self) {
+        self.barra_puntero();
         if self.desks.is_empty() {
             return;
         }
@@ -1336,10 +1356,10 @@ impl App {
                 && barra.slider == crate::ui::Slider::MediaSeek
                 && let Some(track) = &self.state.media
                 && !track.can_seek
-                && track.app.to_ascii_lowercase().contains("applemusic")
+                && crate::modules::luna_widgets::es_sona(&track.app)
             {
                 let fraccion = ((lx - barra.rect.x) / barra.rect.w).clamp(0.0, 1.0);
-                crate::modules::luna_widgets::seek_apple(track, fraccion);
+                crate::modules::luna_widgets::ir_sona(fraccion);
             }
             self.desks[i].drag = None;
             return;
@@ -2318,8 +2338,200 @@ impl App {
                 // Ruedita sobre el aro de canciones del disco (2026-12-17): abajo = las que faltan.
                 self.perform(Action::LunaWidget(crate::modules::luna_widgets::Accion::GirarVinilo(-step)));
             }
+            Some(Action::LunaWidget(crate::modules::luna_widgets::Accion::GirarLista(cual, _))) => {
+                // Hacia abajo, las que siguen; hacia arriba, las que ya sonaron.
+                self.perform(Action::LunaWidget(crate::modules::luna_widgets::Accion::GirarLista(cual, -step)));
+            }
             Some(Action::VolumeStep(_)) => self.perform(Action::VolumeStep(step)),
+            Some(a) => self.barra_rueda(&a, step),
             _ => {}
+        }
+    }
+
+    // ---- Parche Luna: la barra musical (luna_explorar.rs) ------------------
+
+    /// La pone, la acomoda o la quita según lo que suene y lo que estés haciendo.
+    pub(super) fn barra_acomodar(&mut self) {
+        use crate::modules::luna_widgets::luna_explorar as musica;
+        let quiere = musica::barra_visible(self.state.media.as_ref(), self.escritorio_musica())
+            && !self.desk_editing && !super::full_screen_app();
+        let base = (0..self.desks.len()).find(|&i| self.desk_number(i) == 0).filter(|_| quiere);
+        let Some(base) = base else {
+            if self.barra.take().is_some() {
+                musica::dejar_de_escribir();
+            }
+            return;
+        };
+        let desk = &self.desks[base];
+        let (s, r) = (desk.scale, musica::lugar_barra(desk.work_area()));
+        let px = |v: f32| (v * s).round() as i32;
+        let (left, top) = (desk.rect.left + px(r.x), desk.rect.top + px(r.y));
+        let rect = windows::Win32::Foundation::RECT { left, top, right: left + px(r.w), bottom: top + px(r.h) };
+        let hecho = match &mut self.barra {
+            Some(b) if b.rect == rect && b.monitor == desk.monitor => Ok(()),
+            Some(b) => b.relocate(&self.gpu, rect, s),
+            None => DesktopLayer::new(&self.gpu, desk.monitor, rect, s).map(|mut b| {
+                b.encima();
+                self.barra = Some(b);
+            }),
+        };
+        if let Err(error) = hecho {
+            moon_shell::log::line(&format!("barra musical: {error:#}"));
+            self.barra = None;
+        }
+        if let Some(b) = &mut self.barra {
+            b.dirty = true;
+        }
+    }
+
+    pub(super) fn barra_es(&self, hwnd: isize) -> bool {
+        self.barra.as_ref().is_some_and(|b| b.id() == hwnd)
+    }
+
+    pub(super) fn barra_dibujar(&mut self, now: Instant) {
+        let Some(mut b) = self.barra.take() else { return };
+        if b.dirty {
+            b.dirty = false;
+            let tokens = Tokens::for_scale(&self.config, b.scale);
+            let (r, scale, pointer, pressed) = (b.bounds(), b.scale, b.pointer, b.pressed.is_some());
+            let (palette, mut hits) = (self.theme.palette, Vec::new());
+            let (config, state) = (&self.config, &self.state);
+            let hecho = self.gpu.frame_clear(b.surface(), 96.0 * scale, |p| {
+                let mut ui = Ui { p, pal: &palette, t: &tokens, config, state, hits: &mut hits, pointer, pressed, now,
+                    layer: palette.surface_container };
+                crate::modules::luna_widgets::luna_explorar::dibujar_barra(&mut ui, r);
+            });
+            if let Err(error) = hecho {
+                moon_shell::log::line(&format!("barra musical: {error:#}"));
+            }
+            b.hits = hits;
+            b.dirty |= crate::modules::luna_widgets::cambiando();
+        }
+        self.barra = Some(b);
+    }
+
+    fn barra_puntero(&mut self) {
+        let Some(b) = &mut self.barra else { return };
+        let mut p = POINT::default();
+        // SAFETY: Out-pointer is a valid local.
+        if unsafe { GetCursorPos(&mut p) }.is_err() {
+            return;
+        }
+        let r = b.rect;
+        let dentro = (p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom)
+            .then(|| b.to_logical(p.x - r.left, p.y - r.top));
+        let sobre = |p: Option<(f32, f32)>| p.and_then(|(x, y)| b.hits.iter().rposition(|h| h.rect.contains(x, y)));
+        if sobre(b.pointer) != sobre(dentro) {
+            b.dirty = true;
+        }
+        b.pointer = dentro;
+    }
+
+    fn barra_en(&self, x: f32, y: f32) -> Option<HitKind> {
+        self.barra.as_ref()?.hits.iter().rev().find(|h| h.rect.contains(x, y)).map(|h| h.kind.clone())
+    }
+
+    pub(super) fn barra_raton(&mut self, evento: &super::Event) {
+        use super::Event;
+        const CAPA: usize = usize::MAX; // no es ninguno de los escritorios
+        let Some(b) = &mut self.barra else { return };
+        match *evento {
+            Event::MouseMove { x, y, .. } => {
+                let (lx, ly) = b.to_logical(x, y);
+                let arrastra = crate::modules::luna_widgets::deslizando().lock().ok().and_then(|d| *d);
+                if let Some((CAPA, drag)) = arrastra {
+                    b.pointer = Some((lx, ly));
+                    b.dirty = true;
+                    self.slide(drag, lx, ly);
+                } else {
+                    self.barra_puntero();
+                }
+            }
+            Event::MouseDown { x, y, right: false, .. } => {
+                let (lx, ly) = b.to_logical(x, y);
+                (b.pointer, b.dirty) = (Some((lx, ly)), true);
+                let rect = b.hits.iter().rev().find(|h| h.rect.contains(lx, ly)).map(|h| h.rect);
+                match self.barra_en(lx, ly) {
+                    Some(HitKind::HSlider(slider)) => {
+                        let drag = crate::screen::Drag { rect: rect.unwrap_or_default(), slider, horizontal: true };
+                        if let Ok(mut d) = crate::modules::luna_widgets::deslizando().lock() {
+                            *d = Some((CAPA, drag));
+                        }
+                        self.slide(drag, lx, ly);
+                    }
+                    Some(HitKind::Click(accion)) => if let Some(b) = &mut self.barra {
+                        b.pressed = Some(accion);
+                    },
+                    _ => {}
+                }
+            }
+            Event::MouseUp { x, y, right: false, .. } => {
+                let (lx, ly) = b.to_logical(x, y);
+                let apretado = b.pressed.take();
+                b.dirty = true;
+                let arrastra = crate::modules::luna_widgets::deslizando().lock().ok().and_then(|mut d| d.take());
+                if let Some((_, drag)) = arrastra {
+                    if drag.slider == crate::ui::Slider::MediaSeek
+                        && let Some(track) = &self.state.media
+                        && !track.can_seek
+                        && crate::modules::luna_widgets::es_sona(&track.app)
+                    {
+                        crate::modules::luna_widgets::ir_sona(((lx - drag.rect.x) / drag.rect.w).clamp(0.0, 1.0));
+                    }
+                } else if let (Some(a), Some(HitKind::Click(suelto))) = (apretado, self.barra_en(lx, ly))
+                    && a == suelto
+                {
+                    self.perform(a);
+                }
+            }
+            Event::Wheel { x, y, delta, .. } => {
+                let (lx, ly) = b.to_logical(x - b.rect.left, y - b.rect.top);
+                let objetivo = b.hits.iter().rev().find_map(|h| match &h.kind {
+                    HitKind::Scroll(a) if h.rect.contains(lx, ly) => Some(a.clone()),
+                    _ => None,
+                });
+                if let Some(a) = objetivo {
+                    self.barra_rueda(&a, if delta > 0 { 1 } else { -1 });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn barra_rueda(&mut self, objetivo: &Action, step: i32) {
+        use crate::modules::luna_widgets::Accion;
+        match objetivo {
+            Action::LunaWidget(Accion::Explorar(orden, _)) if orden == "rueda" => {
+                self.perform(Action::LunaWidget(Accion::Explorar("rueda".into(), (-step).to_string())));
+            }
+            Action::VolumeStep(_) => self.perform(Action::VolumeStep(step)),
+            Action::AppVolumeStep(id, _) => self.perform(Action::AppVolumeStep(*id, step)),
+            _ => {}
+        }
+    }
+
+    /// Tras un clic del buscador: la ventana donde está toma el teclado solo mientras se escribe, y lo suelta después.
+    pub(super) fn barra_teclado(&mut self) {
+        let escribe = crate::modules::luna_widgets::luna_explorar::escribiendo();
+        let en_escritorio = self.barra.is_none();
+        let musica = self.config.desktop.widgets.iter().find(|w| w.kind == "music" && w.style == "luna_disco").map(|w| w.screen);
+        let i = (0..self.desks.len()).find(|&i| Some(self.desk_number(i)) == musica);
+        let capa = match &mut self.barra {
+            Some(b) => Some(b),
+            None => i.and_then(|i| self.desks.get_mut(i)),
+        };
+        if escribe && en_escritorio && self.desk_note.is_some() {
+            return;
+        }
+        if let Some(capa) = capa {
+            capa.set_activatable(escribe);
+            capa.dirty = true;
+            if escribe {
+                // SAFETY: Takes the keyboard for our own window.
+                unsafe {
+                    let _ = SetForegroundWindow(capa.hwnd);
+                }
+            }
         }
     }
 

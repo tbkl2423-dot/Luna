@@ -477,11 +477,8 @@ def _tema_puesto():
 
 
 def _musica_suena():
-    ruta = Path(os.environ.get("LOCALAPPDATA", "")) / "Norbanner" / "luna_posicion_apple.json"
-    try:
-        return bool(json.loads(ruta.read_text(encoding="utf-8")).get("suena"))
-    except (OSError, ValueError):
-        return False
+    from . import genero
+    return bool(genero.sonando())
 
 
 # Sin teclado ni mouse este tiempo, y sin juego, OBS ni música, el escritorio pasa a Limpio.
@@ -869,9 +866,8 @@ def bucle(cfg=None):
                     widgets_datos.tick(cfg, juego_en_curso, lambda t: _log(cfg, t))
                     from . import genero  # 2026-12-17: el género de lo que suena -> estilo de la letra (escritorio Música)
                     genero.tick(cfg, juego_en_curso, lambda t: _log(cfg, t))
-                from . import fila_musica, vigia_musica
-                if musica:
-                    fila_musica.tick(cfg, juego_en_curso, lambda t: _log(cfg, t))
+                from . import vigia_musica
+                if musica:  # la fila la publica sona_video.py, que vive mientras se está en Música
                     from . import letra_motion  # 2026-12-18: favoritas nuevas -> su motion graphics en la letra
                     letra_motion.tick(cfg, juego_en_curso, lambda t: _log(cfg, t))
                     # 2026-12-19: el oído de la letra (aprende dónde entra la voz de cada renglón)

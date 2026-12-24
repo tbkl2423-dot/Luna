@@ -1,0 +1,14 @@
+# Static analysis configuration for ytmusic_client.
+# Layer dependency-direction rules live in tool/check_layers.dart (zero-dependency CI gate).
+
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - windows/**
+
+linter:
+  rules:
+    prefer_single_quotes: true

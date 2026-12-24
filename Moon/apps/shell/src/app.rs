@@ -1058,6 +1058,8 @@ pub struct App {
     /// When Wallpaper Engine's running was last looked at.
     engine_checked: Instant,
     captured_at: Instant,
+    /// Parche Luna: la barra musical (modules/luna_explorar.rs), cuando la música solo acompaña.
+    barra: Option<crate::desktop::DesktopLayer>,
     /// The sound's analysis, while a song plays and something shows it.
     spectrum: Option<moon_shell::spectrum::Spectrum>,
     /// Sigue analizando un momento al cambiar de canción, para no cortar ondas y LED.
@@ -1268,6 +1270,7 @@ impl App {
             engine_wallpaper: None,
             engine_checked: Instant::now(),
             captured_at: Instant::now(),
+            barra: None,
             spectrum: None,
             spectrum_hasta: None,
             dashboard_tick: Instant::now(),
@@ -2071,7 +2074,8 @@ impl App {
     /// mixer is open, every two and a half while its slider shows, and every
     /// six seconds otherwise (so the list is ready when it opens).
     fn mixer_tick(&mut self) {
-        if !self.config.osd.enabled || !self.config.osd.enable_mixer || self.mixer_pending {
+        let apagado = !self.config.osd.enabled || !self.config.osd.enable_mixer;
+        if (apagado && !crate::modules::luna_widgets::quiere_mezclador()) || self.mixer_pending {
             return;
         }
         let now = Instant::now();
@@ -2096,7 +2100,8 @@ impl App {
     /// Sends one refresh of the mixer's apps and sound devices. The worker
     /// coalesces it with whatever else is already waiting.
     fn request_mixer_refresh(&mut self, now: Instant) {
-        if !self.config.osd.enabled || !self.config.osd.enable_mixer {
+        let apagado = !self.config.osd.enabled || !self.config.osd.enable_mixer;
+        if apagado && !crate::modules::luna_widgets::quiere_mezclador() {
             return;
         }
         let Some(tx) = &self.mixer_tx else {
@@ -4012,9 +4017,30 @@ impl App {
             Action::ActivateApp { desktop, windows } => self.activate_app(desktop, &windows),
             Action::StepDesktop(delta) => desktops::step(delta),
             Action::LunaEscritorio(n) => self.luna_poner_escritorio(n),
+            Action::LunaWidget(crate::modules::luna_widgets::Accion::IrALetra(ms)) => {
+                use crate::modules::luna_widgets as musica;
+                let ajuste = self.state.lyrics.as_ref().map_or(0, |l| l.offset_ms);
+                if let Some(track) = &self.state.media
+                    && let Some(fraccion) = musica::fraccion_de_letra(track, ms, ajuste)
+                {
+                    if track.can_seek {
+                        if let Some(watch) = &self.media {
+                            watch.seek(track, fraccion);
+                        }
+                    } else if musica::es_sona(&track.app) {
+                        musica::ir_sona(fraccion);
+                    }
+                }
+                self.mark_desks_dirty();
+            }
             Action::LunaWidget(a) => {
+                let explora = matches!(a, crate::modules::luna_widgets::Accion::Explorar(..));
                 crate::modules::luna_widgets::hacer(a);
                 self.mark_desks_dirty();
+                self.barra_acomodar();
+                if explora {
+                    self.barra_teclado();
+                }
             }
             Action::Media(control) => {
                 if let (Some(watch), Some(track)) = (&self.media, &self.state.media) {
@@ -4573,6 +4599,7 @@ impl App {
     /// is; opens it when it has no window.
     fn open_player(&mut self) {
         let Some(source) = self.state.media.as_ref().map(|t| t.app.clone()) else {
+            crate::modules::luna_widgets::abrir_musica();
             return;
         };
         if source.is_empty() {
@@ -4779,6 +4806,32 @@ impl App {
     pub fn handle(&mut self, event: Event) {
         let now = Instant::now();
         // The desktop's own windows.
+        match &event {
+            Event::MouseMove { hwnd, .. } | Event::MouseDown { hwnd, .. } | Event::MouseUp { hwnd, .. } | Event::Wheel { hwnd, .. }
+                if self.barra_es(*hwnd) => return self.barra_raton(&event),
+            Event::Deactivated { hwnd } if self.barra_es(*hwnd) || self.desk_index(*hwnd).is_some() => {
+                if crate::modules::luna_widgets::luna_explorar::escribiendo() {
+                    crate::modules::luna_widgets::luna_explorar::dejar_de_escribir();
+                    self.barra_teclado();
+                }
+            }
+            Event::Key { vk, ctrl, .. } => {
+                let control = self.control;
+                if crate::modules::luna_widgets::luna_explorar::tecla(*vk, *ctrl, || clipboard_text(control)) {
+                    self.mark_desks_dirty();
+                    self.barra_acomodar();
+                    if !crate::modules::luna_widgets::luna_explorar::escribiendo() {
+                        self.barra_teclado();
+                    }
+                    return;
+                }
+            }
+            Event::Char(c) if crate::modules::luna_widgets::luna_explorar::caracter(*c) => {
+                self.mark_desks_dirty();
+                return self.barra_acomodar();
+            }
+            _ => {}
+        }
         match event {
             Event::MouseMove { hwnd, x, y } if let Some(i) = self.desk_index(hwnd) => {
                 return self.desk_mouse_move(i, x, y);
@@ -5856,7 +5909,8 @@ impl App {
             self.spectrum_hasta = Some(Instant::now() + std::time::Duration::from_secs(4));
         }
         let gracia = self.spectrum_hasta.is_some_and(|hasta| Instant::now() < hasta);
-        let wanted = shown && (playing || gracia);
+        let callada = self.escritorio_musica() && crate::modules::luna_widgets::luna_explorar::solo_audio();
+        let wanted = shown && !callada && (playing || gracia);
         if wanted == self.spectrum.is_some() {
             return;
         }
@@ -5947,6 +6001,7 @@ impl App {
         }
         self.state.clock = clock;
         self.desk_second(minute_changed);
+        self.barra_acomodar();
         let battery = system::battery();
         if battery != self.state.battery {
             if let (Some(before), Some(after)) = (self.state.battery, battery)
@@ -6508,6 +6563,7 @@ impl App {
         }
         self.drip_tick(now);
         self.draw_desks(now);
+        self.barra_dibujar(now);
         self.keep_desk_animating(now);
         // A drawer opened or closed: in front of the apps, or under them again.
         self.keep_levels();
@@ -6645,6 +6701,7 @@ impl App {
     pub fn wants_frame(&self) -> bool {
         let now = Instant::now();
         self.screens.iter().any(|s| s.dirty || s.animating(now)) || self.desk_wants_frame()
+            || self.barra.as_ref().is_some_and(|b| b.dirty)
     }
 }
 

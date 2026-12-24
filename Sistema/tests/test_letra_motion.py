@@ -49,8 +49,9 @@ def test_las_favoritas_ya_no_usan_el_motion_en_vivo_y_las_demas_quedan_igual():
     assert "if edit_sonando()" in liquido  # ni ondas ni oscurecido sobre el edit
     vinilo = rs.split("fn dibujar_vinilo(", 1)[1].split("\n}\n", 1)[0]
     assert "luna_letra_motion::reaccion" in vinilo  # el disco reacciona al edit
-    video = rs.split("fn video_musica(", 1)[1].split("\n}\n", 1)[0]
-    assert "luna_letra_motion::video" in video
+    assert "buscar_video(track, fondo)" in rs.split("fn video_musica(", 1)[1].split("\n}\n", 1)[0]
+    video = rs.split("fn buscar_video(", 1)[1].split("\n}\n", 1)[0]
+    assert "luna_letra_motion::video(" in video
 
 
 def test_la_marca_del_exe_coincide():

@@ -9,15 +9,16 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listFonts, loadConfig, logoPreview, merge, pickBackground, saveConfig, schemePreview, VARIANTS, type Config, type DeskWidget, type Entry, type Palette, type Patch } from "./config";
 import { PRESETS } from "./DesktopThemes";
-import { diseno, disenosPara, mueble, MUEBLES, muestra, OPCIONES, PARTES, Pieza, ESCALA, type Diseno, type Mueble } from "./ConstruirPiezas";
+import { diseno, disenosPara, mueble, MUEBLES, muestra, OPCIONES, PARTES, Pieza, EN_MUSICA, ESCALA, type Diseno, type Mueble } from "./ConstruirPiezas";
 import { Cambiador } from "./ConstruirCambiador";
 import { Foto, fotoDe, fotoEscritorio, Letras, refrescarFotos } from "./ConstruirFotos";
 import { ANIMACIONES, Barra, CASAS_LUNA, demas, EN_BARRA, GRUPOS_AJUSTES, leer, LISTAS, nombreDe, PALABRAS, parche, puesta, RANGOS, seccionDe, type Ajustes } from "./ConstruirAjustes";
 import { MiBoton } from "./ConstruirBoton";
 import { Color, Deslizador, Fichas, Llave } from "./ConstruirControles";
 import { falta, PONE, usoDe, USOS, type Uso } from "./ConstruirUsos";
-import { borrar, conDatos, DE_LUNA, guardado, hueco, igual, ir, nuevoEscritorio, parcheEntre, puesto, renombrar } from "./construirCuentas";
+import { borrar, conDatos, DE_LUNA, esMusica, soltarMusica, guardado, hueco, igual, ir, nuevoEscritorio, parcheEntre, puesto, renombrar } from "./construirCuentas";
 import { PanelLuces, regresarLuces } from "./LucesMoon";
+import { PanelMusica, regresarMusica } from "./MusicaMoon";
 import "./construir.css";
 
 type Fondo = { nombre: string; ruta: string; tipo: "imagen" | "video"; mini: string };
@@ -46,6 +47,8 @@ const SECCIONES: [string, string][] = [
   ["Luces", "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z"],
   ["Más", "M5 12h.01M12 12h.01M19 12h.01"],
 ];
+/** Solo en el escritorio que lleva el reproductor de Música. */
+const MUSICA: [string, string] = ["Música", "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"];
 const MAS = ["Menús", "Animaciones", "Marco y efectos", "Iconos", "Todo lo demás"];
 /** Las secciones de una barra: Moon la deja a la vista mientras se cambia. */
 const ZONAS: Record<string, string> = { "Barra de tareas": "barra", "Barra de escritorios": "cambiador" };
@@ -56,7 +59,7 @@ const MUEVE: [string, string][] = [["", "Quieta"], ["flotar", "Flota"], ["respir
 
 const W = window.screen.width || 1920, H = window.screen.height || 1080;
 const nueva = (m: Mueble, d: Diseno): DeskWidget => ({
-  kind: m.kind, style: d.id, color: "primary", background: m.detras || m.kind === "luna_reloj" || m.kind === "lyrics" || d.id === "luna_disco" ? "none" : "glass",
+  kind: m.kind, style: d.id, color: "primary", background: m.detras || m.kind === "luna_reloj" || m.kind === "lyrics" || m.kind === "luna_lista" || d.id === "luna_disco" || d.id === "luna_vitrina" ? "none" : "glass",
   screen: 0, x: 0, y: 0, width: d.medida[0], height: d.medida[1], text: "", parts: [], font: "", tilt: 0, options: {},
 });
 
@@ -178,6 +181,19 @@ export function Obra() {
     const t = window.setTimeout(refrescarFotos, 1200);
     return () => window.clearTimeout(t);
   }, [aspecto]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // Música: su reloj, su lista y su letra pasan a ser piezas que se pueden tocar. Se ve igual, así que no es un paso que deshacer.
+  const sueltas = useRef(new Set<string>());
+  useEffect(() => {
+    const d = vivo.current?.desktop, nombre = d ? puesto(d) ?? "" : "";
+    if (!d || cerrando.current || sueltas.current.has(nombre) || !soltarMusica(d.widgets ?? [], W, H)) return;
+    sueltas.current.add(nombre);
+    const f: Cambio = (c) => ({ desktop: { widgets: soltarMusica(c.desktop.widgets ?? [], W, H) ?? c.desktop.widgets } });
+    const c = merge(vivo.current!, f(vivo.current!)), p = pasos.current;
+    pasos.current = { ...p, lista: p.lista.map((x, i) => (i === p.i ? { ...x, config: c } : x)) };
+    ver(c); setHistoria(pasos.current.lista);
+    espera.current.push(f);
+    void guardar();
+  }, [config, guardar, ver]);
   const zona = config && elegida === null ? ZONAS[pestana] ?? "none" : "none";
   useEffect(() => { if (vivo.current) void invoke("construir_zona", { zona }); }, [zona]);
   useEffect(() => {
@@ -255,6 +271,7 @@ export function Obra() {
       const p = pasos.current;
       await volverA(p.lista[0], p.lista[p.i]);
       await regresarLuces();
+      await regresarMusica();
       await invoke("construir_cerrar");
     } catch (e) { cerrando.current = false; setAviso(`No se pudo regresar todo: ${dice(e)}`); }
     setOcupada(false);
@@ -314,8 +331,9 @@ export function Obra() {
   const encoger = (si: boolean) => { setChica(si); void invoke("construir_alto", { alto: si ? 48 : null, arriba }); };
   const llevar = () => { setArriba(!arriba); void invoke("construir_lugar", { arriba: !arriba }); };
   const selM = sel ? mueble(sel.kind) : undefined, nombreSel = selM?.nombre ?? "Pieza";
-  const hojas = sel ? HOJAS.filter((h) => (h === "Diseño" ? disenosPara(sel.kind).length > 1 : h === "Letra" ? selM?.letra || sel.font !== ""
-    : h === "Qué muestra" ? PARTES[sel.kind] || OPCIONES[sel.kind] || (sel.kind === "music" && sel.style === "drip") : true)) : HOJAS;
+  const enMusica = piezas.some(esMusica), deMusica = !!sel && esMusica(sel);
+  const hojas = sel ? [...(deMusica ? ["Música"] : []), ...HOJAS].filter((h) => (h === "Música" || (h === "Diseño" && deMusica) ? h === "Música" : h === "Diseño" ? disenosPara(sel.kind).length > 1 : h === "Letra" ? selM?.letra || sel.font !== ""
+    : h === "Qué muestra" ? enMusica || PARTES[sel.kind] || OPCIONES[sel.kind] || (sel.kind === "music" && sel.style === "drip") : true)) : HOJAS;
   const hojaVista = hojas.includes(hoja) ? hoja : hojas[0];
   const guia = aviso || (sel ? "Arrástrala en tu escritorio para moverla, o jala su esquina para cambiar el tamaño." : "Toca lo que quieras cambiar en tu escritorio, o elige una sección.");
 
@@ -345,7 +363,8 @@ export function Obra() {
     <svg className="cuadro" viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><Barra a={b} p={paleta} W={W} H={H} /></svg></span>;
 
   const cuerpo = (): ReactNode => {
-    if (sel && elegida !== null) return <Editor key={`${elegida}${sel.kind}`} {...{ sel, hoja: hojaVista, cambiar, opcion, letras, paleta, mini, config, capa }} />;
+    if (deMusica && hojaVista === "Música") return <PanelMusica />;
+    if (sel && elegida !== null) return <Editor key={`${elegida}${sel.kind}`} {...{ sel, hoja: hojaVista, cambiar, opcion, letras, paleta, mini, config, capa, enMusica: enMusica && !deMusica }} />;
     if (pestana === "Escritorios") return <Escritorios {...{ config, plano, a }} poner={(f, t) => { elegir(null); poner((c) => ({ desktop: f(c.desktop) }), t); }} alCambiador={() => setPestana("Barra de escritorios")}
       casa={(nombre, ws, pone) => { elegir(null); poner((c) => merge(parche(pone) as Config, { desktop: nuevoEscritorio(c.desktop, nombre, ws) } as Patch<Config>) as Patch<Config>, `${nombre}: escritorio nuevo. Muévele lo que quieras.`); }} />;
     if (pestana === "Piezas") return <div className="estante">{MUEBLES.map((m) =>
@@ -358,6 +377,7 @@ export function Obra() {
           onClick={() => void elegirFondo(x.ruta, x.nombre)}>{minis[x.ruta] ? <img className="mini" src={minis[x.ruta]} alt="" /> : <span className="mini" />}<strong>{x.nombre}</strong><small>{x.tipo === "video" ? "Animado" : "Imagen"}</small></button>
           <button type="button" className="suave" disabled={ocupada} aria-label={`Quitar ${x.nombre} de tus fondos`} onClick={() => void quitarFondo(x)}>Quitar</button></div>)}</div>}</>;
     if (pestana === "Luces") return <PanelLuces />;
+    if (pestana === "Música" && enMusica) return <PanelMusica />;
     if (pestana === "Barra de escritorios") return <Cambiador {...{ config, letras, paleta }} poner={(f, t, k) => poner((c) => ({ desktop: f(c.desktop) }), t, k && `cambiador.${k}`)} />;
     if (pestana === "Más") return <><div className="fichas" role="tablist" aria-label="Más ajustes">{MAS.map((g) => <button key={g} type="button" role="tab" aria-selected={mas === g} aria-pressed={mas === g} onClick={() => setMas(g)}>{g}</button>)}</div>{ajustes(mas)}</>;
     return ajustes(pestana === "Barra de tareas" ? "Barra" : "Colores");
@@ -395,7 +415,7 @@ export function Obra() {
       </div>
     </header>
     {!chica && <div className="cuerpo">
-      <nav className="secciones" aria-label="Qué construir">{SECCIONES.map(([g, trazo]) => <button key={g} type="button" aria-current={!sel && pestana === g ? "page" : undefined} onClick={() => { if (sel) elegir(null); setPestana(g); setAviso(""); }}>
+      <nav className="secciones" aria-label="Qué construir">{[...SECCIONES.slice(0, 2), ...(enMusica ? [MUSICA] : []), ...SECCIONES.slice(2)].map(([g, trazo]) => <button key={g} type="button" aria-current={!sel && pestana === g ? "page" : undefined} onClick={() => { if (sel) elegir(null); setPestana(g); setAviso(""); }}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d={trazo} /></svg>{g}</button>)}</nav>
       <div className="lado">
         {sel && <div className="elegida"><h2>{nombreSel}</h2>
@@ -460,10 +480,10 @@ function Escritorios({ config, a, plano, poner, casa, alCambiador }: { alCambiad
 
 // ---------------------------------------------------------------- una pieza, hasta lo más mínimo
 type PropsEditor = {
-  sel: DeskWidget; hoja: string; letras: string[]; paleta: Palette; config: Config; mini: (w: DeskWidget) => ReactNode; capa: (hacia: "atras" | "enfrente") => void;
+  enMusica: boolean; sel: DeskWidget; hoja: string; letras: string[]; paleta: Palette; config: Config; mini: (w: DeskWidget) => ReactNode; capa: (hacia: "atras" | "enfrente") => void;
   cambiar: (c: Partial<DeskWidget> | ((w: DeskWidget) => Partial<DeskWidget>), texto?: string, clave?: string) => void; opcion: (k: string, v: string | number, clave?: string) => void;
 };
-function Editor({ sel, hoja, letras, paleta, mini, cambiar, opcion, config, capa }: PropsEditor) {
+function Editor({ enMusica, sel, hoja, letras, paleta, mini, cambiar, opcion, config, capa }: PropsEditor) {
   const m = mueble(sel.kind), d = diseno(sel), o = sel.options ?? {}, num = (k: string, base: number) => (o[k] === undefined || o[k] === "" ? base : Number(o[k]));
   const propia = (k: string, nombre: string, base: number, min: number, max: number, paso: number, unidad: string) =>
     <Deslizador nombre={nombre} valor={num(k, base)} min={min} max={max} paso={paso} unidad={unidad} alMover={(v) => opcion(k, v === base ? "" : v, k)} />;
@@ -505,7 +525,7 @@ function Editor({ sel, hoja, letras, paleta, mini, cambiar, opcion, config, capa
       {propia("opacidad", "Qué tanto se ve la pieza", 100, 5, 100, 1, " %")}</div></div>;
 
   if (hoja === "Qué muestra") {
-    const partes = PARTES[sel.kind] ?? [], ya = muestra(sel), suyas = (OPCIONES[sel.kind] ?? []).filter((x) => !x.solo || x.solo.includes(sel.style));
+    const partes = PARTES[sel.kind] ?? [], ya = muestra(sel), suyas = [...(enMusica ? [EN_MUSICA] : []), ...(OPCIONES[sel.kind] ?? [])].filter((x) => !x.solo || x.solo.includes(sel.style));
     if (!partes.length && !suyas.length && sel.kind !== "music") return <p className="nota">Esta pieza lo enseña todo siempre. Cambia su diseño, sus colores o su animación.</p>;
     return <div className="ajustes">
       {partes.length > 0 && <div className="fila"><h3>Se ve</h3>{partes.map(([id, n]) => <Llave key={id} nombre={n} valor={ya.includes(id)} alMover={(v) => { const p = v ? [...ya, id] : ya.filter((x) => x !== id); if (p.length) cambiar({ parts: p }); }} />)}</div>}

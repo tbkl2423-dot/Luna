@@ -1,0 +1,539 @@
+================================================================================
+  CÓMO FUNCIONA LUNA
+  Qué es cada parte, qué programas usa y para qué
+  Actualizado: 23 de diciembre de 2026 (versión 3.4.0, en desarrollo)
+================================================================================
+
+CONTENIDO
+   1. Luna en pocas palabras
+   2. Las cuatro partes
+   3. Qué pasa cuando le pides algo
+   4. El cerebro: Ollama y lo que Luna le modificó
+   5. Los modelos de IA
+   6. Las herramientas que Luna se escribe sola
+   7. Moon: el escritorio
+   8. La música: Luna Musica (basada en Sona)
+   9. Cuentas de música y Apple Music
+  10. Luces LED
+  11. Ventiladores
+  12. Rendimiento, tarjeta de video, red y router
+  13. La vigía y los registros
+  14. La semana de uso
+  15. OBS y creadores de contenido
+  16. Memoria, investigación y otros agentes
+  17. TODAS las aplicaciones que usa y para qué
+  18. Qué hace el instalador, paso a paso
+  19. Carpetas y archivos
+  20. Seguridad, privacidad y cómo deshacer
+  21. Comandos más útiles
+  22. Lo que falta o tiene límites
+
+
+--------------------------------------------------------------------------------
+1. LUNA EN POCAS PALABRAS
+--------------------------------------------------------------------------------
+Luna es un asistente que vive en tu PC con Windows 11. Hace tres cosas:
+
+  - DIAGNOSTICAR: temperaturas, discos, drivers, errores de Windows, red, FPS.
+  - OPTIMIZAR:    Windows, juegos, energía, ventiladores, tarjeta de video, OBS.
+  - DISEÑAR:      el escritorio, la barra, los widgets, las luces y la música.
+
+La inteligencia artificial corre dentro de tu computadora con Ollama. No hace
+falta pagar un servicio ni mandar tus conversaciones a Internet.
+
+
+--------------------------------------------------------------------------------
+2. LAS CUATRO PARTES
+--------------------------------------------------------------------------------
+
+   TÚ
+    |  hablas, escribes o haces clic
+    v
+  +--------------------+   pide cambios   +-------------------------------+
+  | MOON               | ---------------> | LUNA (Python)                 |
+  | barra, escritorios | <--------------- | mide, revisa, aplica, deshace |
+  | widgets, chat      |     datos        +-------------------------------+
+  +--------------------+                          |            ^
+    |          ^                         pregunta |            | decide
+    | órdenes  | canción, letra,                  v            |
+    v          | video, errores             +-------------------------+
+  +--------------------+                    | OLLAMA                  |
+  | LUNA MUSICA        |                    | el cerebro (modelos IA) |
+  | motor de música    |                    +-------------------------+
+  +--------------------+
+
+  OLLAMA       Es el cerebro: entiende lo que pides, decide y contesta.
+  LUNA         Son las manos y los límites. Está escrita en Python. Mide el
+               equipo, revisa que lo que propone el modelo sea seguro, pide tu
+               permiso, lo aplica, comprueba y sabe deshacerlo.
+  MOON         Es la cara: el escritorio, la barra, los widgets y el chat.
+               Está escrito en Rust (el escritorio) y Tauri/React (el panel).
+  LUNA MUSICA  Es el motor de música. Está escrita en Dart/Flutter y C++.
+
+Moon y Luna Musica hablan DIRECTO entre ellas. Un clic en el escritorio Música
+no pasa por Luna ni por Ollama, así que responde aunque la IA esté apagada.
+
+
+--------------------------------------------------------------------------------
+3. QUÉ PASA CUANDO LE PIDES ALGO
+--------------------------------------------------------------------------------
+Ejemplo: «pon la barra de tareas transparente».
+
+  1. Lo escribes en el chat de Moon o en una consola (luna <lo que quieras>).
+  2. Si Ollama estaba apagado, Luna lo enciende.
+  3. El modelo lee tu frase y elige qué función necesita:
+        controlar          cambiar Moon, luces, ventiladores, gráfica, red, OBS
+        leer_registros     consultar lo que ya está medido
+        crear_herramienta  escribir un programa corto que le hace falta
+        crear_vigia        dejar algo vigilándose solo
+        pedir_sistema      un sistema grande: drivers, juegos, OBS, pruebas
+  4. El código de Luna revisa el pedido: valores permitidos, rutas y rangos.
+  5. Si algo va a CAMBIAR, te enseña qué y te pide permiso (s/N).
+  6. Guarda el valor anterior, aplica el cambio y mira si quedó.
+  7. Contesta con lo que se midió. Si no lo sabe, dice que no lo sabe.
+
+No hay una lista de frases programadas: Ollama entiende el mensaje. Algunas
+órdenes exactas (luna sensores, luna bitacora...) sí van directo al código.
+
+
+--------------------------------------------------------------------------------
+4. EL CEREBRO: OLLAMA Y LO QUE LUNA LE MODIFICÓ
+--------------------------------------------------------------------------------
+Ollama es un programa libre que corre modelos de IA en tu propia computadora.
+Luna le habla en http://localhost:11434, una dirección que solo existe dentro
+de tu PC.
+
+QUÉ SE MODIFICÓ, dicho con exactitud:
+El código fuente de Ollama NO está cambiado: se instala el oficial. Lo que Luna
+cambia es qué partes quedan puestas, cuándo corre y cómo se usa.
+
+  a) MOTOR RECORTADO  (Sistema\luna\motor.py)
+     Ollama trae motores para muchas tarjetas: varias versiones de NVIDIA
+     (CUDA), AMD (ROCm) y Vulkan. Tu PC usa uno. Luna mira tu tarjeta y su
+     driver, deja el que toca y APARTA los demás; no los borra.
+        - Driver NVIDIA 580 o más nuevo y tarjeta Turing o posterior: CUDA 13.
+        - Tarjeta o driver NVIDIA anteriores: CUDA 12.
+        - Sin NVIDIA, o con tarjetas mezcladas: no aparta ningún motor.
+     En la PC donde se midió, el servidor pasó de tardar 22.9 s en arrancar a
+     tardar 1.3 s. En otra PC el número será distinto.
+     Desde la versión 3.4.0 el instalador lo hace solo, al final, cuando el
+     driver definitivo ya está puesto.
+        luna motor              dice qué motor usa y qué está apartado
+        luna motor recortar     aparta lo que sobra
+        luna motor restaurar    regresa todo como venía
+
+  b) SOLO CUANDO LE HABLAS  (ollama_vida.py)
+     Ollama ya no se abre con Windows ni muestra su ventana. Luna enciende solo
+     el servidor, oculto, cuando le pides algo, y lo apaga tras 10 minutos sin
+     uso. Si lo abriste tú, no lo toca.
+
+  c) CONFIGURACIÓN PARA TU PC  (equipo_ia.py)
+     Luna mide memoria, procesador y tarjeta, y el modelo decide cuánto tiempo
+     queda despierto, con cuánto contexto trabaja y qué hacer si juegas.
+
+  d) CONECTADO A TODO  (cerebro.py y mando.py)
+     Ollama solo sabe conversar. Luna le da manos: funciones para mover Moon,
+     las luces, los ventiladores, la gráfica, la red, el router y OBS, y para
+     leer lo que miden los sensores.
+
+  e) APRENDE A HACER HERRAMIENTAS  (taller.py)
+     Escribe sus propios programas cortos para tu PC (sección 6).
+
+  f) CON FRENOS CONTRA INVENTAR
+     verdad.py       vuelve a medir por otra vía discos, memoria y tarjeta, y
+                     corrige la respuesta si no coincide.
+     respaldo_ia.py  una frase basada en datos necesita una cita que exista.
+     lectura.py      los textos largos se leen completos, por partes.
+
+  g) DECIDE CON TUS DATOS
+     rendimiento_ollama.py  elige el rendimiento según lo que tienes abierto.
+     metricas.py            propone ajustes por componente según lo medido.
+     registros_ia.py        le enseña los registros de Luna.
+     aprender.py            aprende de tus pedidos anteriores.
+     moon_actualizar.py     escribe en Moon las novedades de su autor original.
+
+Durante una partida o un directo no se pone a pensar en el rendimiento, para no
+quitarle fuerza al juego.
+
+
+--------------------------------------------------------------------------------
+5. LOS MODELOS DE IA
+--------------------------------------------------------------------------------
+  qwen3.5:9b            El principal. Entiende, decide y contesta.
+  qwen3.5:9b-codigo     El mismo, ajustado para leer y escribir código, con más
+                        contexto (32 768 tokens).
+  gemma4:12b            Base del modelo de respaldo.
+  gemma4:12b-luna-cpu   El de respaldo. Corre en el procesador para no quitarle
+                        memoria a la tarjeta de video.
+  gemma4:e4b            Ve imágenes: sirve para copiar un diseño.
+  bge-m3 / bge-m3-cpu   No conversa: convierte textos en números para poder
+                        buscarlos en la memoria.
+
+Los que terminan en «-codigo», «-luna-cpu» y «-cpu» los crea Luna a partir de
+los originales cambiando ajustes; no ocupan otra copia completa.
+Se guardan en la carpeta Modelos y se cambian en Sistema\config.json.
+
+
+--------------------------------------------------------------------------------
+6. LAS HERRAMIENTAS QUE LUNA SE ESCRIBE SOLA
+--------------------------------------------------------------------------------
+Si le preguntas algo para lo que no hay función, el modelo la escribe:
+
+  - Para LEER un dato: un programa corto en Python.
+  - Para CAMBIAR algo: PowerShell, siempre con tu permiso y enseñando el código.
+
+Antes de correrlo, Luna analiza el código sin ejecutarlo y lo compara con una
+lista de lo permitido. Borrar archivos, descargar o abrir otros programas no
+está en la lista, así que no corre. Las que sirven se guardan para esa PC.
+
+  luna herramientas            las que existen
+  luna herramientas ver X      el código de una
+  luna herramientas deshacer   regresa el último cambio
+
+
+--------------------------------------------------------------------------------
+7. MOON: EL ESCRITORIO
+--------------------------------------------------------------------------------
+Moon es una versión modificada y reescrita de Norbanner (licencia MIT). El
+código completo está en la carpeta Moon. Luna no instala el Norbanner original.
+
+  - Barra, menú de aplicaciones y varios escritorios (Home, Música, Juego...).
+  - Widgets: reloj, clima, sistema, hábitos, discos, música, notas.
+  - Fondos de video y GIF que reproduce Moon con la tarjeta gráfica. Se pausan
+    cuando las ventanas tapan el escritorio. Los fondos los subes tú: Moon no
+    busca en tus carpetas.
+  - CONSTRUIR: un botón para armar el escritorio sobre el escritorio real.
+    Mueves, estiras, cambias colores, letras y animaciones; al terminar queda
+    fijo.
+  - Un panel con el chat de Luna, los datos del equipo y la página Botones.
+
+Algunos nombres internos siguen diciendo «Norbanner» (norbanner.exe y su carpeta
+de configuración) para no dejar inservibles las instalaciones anteriores.
+
+ACTUALIZACIONES. Cuando el autor de Norbanner publica algo, Ollama lee el código
+nuevo y lo escribe en una copia de Moon. Se compila, se prueba y se instala solo
+con tu sí. Para eso hacen falta las herramientas de programación; la forma
+simple es bajar de este repositorio el Moon ya hecho.
+
+
+--------------------------------------------------------------------------------
+8. LA MÚSICA: LUNA MUSICA (BASADA EN SONA)
+--------------------------------------------------------------------------------
+Luna Musica es una copia modificada de Sona 1.1.1, un reproductor libre de
+YouTube Music para Windows. Su licencia es GPL-3.0, por eso:
+  - es un programa APARTE de Moon (LunaMusica.exe), no código mezclado;
+  - su código completo, con los cambios, está en la carpeta Musica.
+
+QUÉ SE LE CAMBIÓ
+  - Ya no se ve como una aplicación: sus partes (buscador, pantalla,
+    reproductor, letra, cola) son piezas del escritorio Música.
+  - Está en español.
+  - Habla con Moon por un puente interno protegido con una clave que cambia
+    en cada arranque.
+  - Lee listas de otras cuentas y, con Apple, usa su catálogo (sección 9).
+  - Escribe sus fallos en un registro para que Luna los pueda corregir.
+
+QUÉ HACE CADA UNA
+  Luna Musica   busca, reproduce, lleva la cola, la letra, el video, las cuentas,
+                las listas, los favoritos y las estadísticas.
+  Moon          enciende el motor, dibuja los diseños y guarda dónde va cada
+                pieza y de qué color.
+  Luna          cuida el perfil de uso, las portadas y los fallos.
+
+LOS TRES DISEÑOS
+  disco     un disco que gira, con sus videos y sus estilos de letra
+  sona      portada grande, onda de color, pestañas de canciones y letra
+  vitrina   luz en los bordes, reloj grande y portadas en fila
+Cada diseño recuerda sus propios colores, letra, fondo y posiciones.
+
+AGREGAR A FAVORITOS O A UNA PLAYLIST
+  En la barra del reproductor: el corazón es «favorita» y el «+» agrega a una
+  playlist. También están en el menú de tres puntos de cada canción.
+
+PERFILES SEGÚN LO QUE HACES
+  completo   estás viendo el escritorio Música: video y efectos, hasta donde
+             Ollama decidió que aguanta tu PC.
+  audio      trabajas o juegas (otras ventanas tapan más de la mitad de la
+             pantalla): solo música y una barra musical, sin video ni efectos.
+
+SI FALLA
+  Se mide sin IA. Solo si hay un fallo se despierta Ollama, que elige un arreglo
+  de una lista cerrada. El que funcionó se recuerda y se repite sin despertarlo.
+
+
+--------------------------------------------------------------------------------
+9. CUENTAS DE MÚSICA Y APPLE MUSIC
+--------------------------------------------------------------------------------
+Todas las cuentas usan el mismo entorno: no se abre otro reproductor. La cuenta
+se elige en el menú de cuenta de Luna Musica.
+
+  YOUTUBE MUSIC
+     Es la conexión propia de Sona: música, video, letra, listas y favoritos.
+
+  APPLE MUSIC
+     - Buscador, artistas, álbumes, portadas y videos salen del catálogo
+       público de Apple. Los videos son los fragmentos oficiales de unos 30
+       segundos; si una canción no tiene, no se muestra video.
+     - Tus listas y tu resumen del año se leen de la página oficial, en Edge.
+     - El SONIDO lo da la aplicación oficial Apple Music, con tu suscripción.
+       Queda escondida fuera de la pantalla y LunaApple.exe le dice qué tocar.
+       No se graba ni se copia el audio, y no se quita ninguna protección.
+     - Si la aplicación no está o no puede con una canción, suena la versión
+       que encuentra Sona.
+     - Favoritos y playlists se guardan en tu cuenta real de Apple. Crear una
+       playlist nueva en Apple todavía no está.
+     - La aplicación de Apple NO la instala Luna: se baja de Microsoft Store.
+
+  SPOTIFY, DEEZER Y AMAZON MUSIC
+     Luna lee los nombres de tus listas y las canciones se buscan y suenan con
+     Sona. Está hecho, pero falta probarlo con cuentas reales.
+
+Tú inicias sesión en la página oficial de cada servicio. Luna no ve ni guarda
+tu contraseña.
+
+
+--------------------------------------------------------------------------------
+10. LUCES LED
+--------------------------------------------------------------------------------
+Usa OpenRGB para hablar con las luces de la placa, la tarjeta y las tiras.
+  - Siguen lo que se ve en la pantalla; en modo espejo, cada LED copia el color
+    de su parte.
+  - Con música siguen los colores del álbum y las notas.
+  - En un juego acompañan la escena, sin destellos.
+  - También hay color fijo, 18 animaciones y apagado.
+Luna recuerda el modo y lo vuelve a poner al encender la PC. Los programas de
+luces del fabricante pueden pelear por el control; si pasa, hay que cerrarlos.
+
+
+--------------------------------------------------------------------------------
+11. VENTILADORES
+--------------------------------------------------------------------------------
+Usa FanControl con tres perfiles: Silencio, Normal y Juego. La vigía cambia de
+perfil según lo que haces, y dentro de cada uno la velocidad sigue la
+temperatura. Solo en PC de escritorio; en laptops manda el fabricante.
+
+
+--------------------------------------------------------------------------------
+12. RENDIMIENTO, TARJETA DE VIDEO, RED Y ROUTER
+--------------------------------------------------------------------------------
+  RENDIMIENTO  La vigía describe la situación (qué hay abierto, carga, calor) y
+               Ollama elige una vez por situación. La próxima vez ya lo sabe.
+  JUEGOS       Al abrir uno, saca los modelos de IA de la tarjeta y pone el plan
+               de energía rápido. Al cerrarlo, regresa lo anterior.
+  NVIDIA       Cambia el Panel de control: energía, latencia, vsync, texturas y
+               tope de FPS.
+  RED          Mide y elige el servidor DNS y el ahorro de energía del cable.
+  ROUTER       Puede entrar al router; la contraseña la escribes tú en una
+               ventana y se guarda cifrada en tu PC. Falta probarlo con un
+               router real.
+
+
+--------------------------------------------------------------------------------
+13. LA VIGÍA Y LOS REGISTROS
+--------------------------------------------------------------------------------
+La vigía es un proceso pequeño, SIN IA y con prioridad mínima, que arranca al
+iniciar sesión. Mira qué juego o programa está abierto, temperaturas y carga;
+cambia los perfiles; apaga Ollama cuando descansa y mantiene las luces.
+
+Tareas en el Programador de tareas de Windows (carpeta \MiSistema\, el nombre
+antiguo de Luna):
+  Vigia                      lo de arriba
+  Informe                    resumen del día al iniciar sesión
+  Sensores CPU               temperaturas del procesador
+  SensorRed                  estado de la red
+  SMART                      salud de los discos
+  Optimizar                  aplica los ajustes que piden administrador
+  Luna Ventiladores (3)      los perfiles de ventiladores
+
+El CENTINELA busca anomalías y arregla solo lo seguro. Todo queda en la bitácora
+(luna bitacora) y en Datos\Sensores\sensores.db.
+
+
+--------------------------------------------------------------------------------
+14. LA SEMANA DE USO
+--------------------------------------------------------------------------------
+En una PC nueva, Luna solo configura Windows y los drivers. Después mide una
+semana: FPS, red, latencia, procesos, bajones y temperaturas. Ollama decide qué
+sensores aguanta el equipo. Al terminar propone cómo configurar juegos, red y
+componentes; se aplica solo lo que marques.
+
+  luna semana              cómo va
+  luna semana comprobar    si todo se está registrando
+
+
+--------------------------------------------------------------------------------
+15. OBS Y CREADORES DE CONTENIDO
+--------------------------------------------------------------------------------
+Solo si marcas que haces directos o videos. Luna crea perfiles de stream y de
+grabación según tu tarjeta y tu velocidad de subida, puede cambiar escenas y
+volúmenes con OBS abierto, mide cuadros perdidos y revisa si tu directo se ve y
+se escucha. Antes de tocar un perfil guarda una copia.
+
+
+--------------------------------------------------------------------------------
+16. MEMORIA, INVESTIGACIÓN Y OTROS AGENTES
+--------------------------------------------------------------------------------
+  MEMORIA        Mem0 guarda hechos cortos y Qdrant los busca. Todo local.
+  INVESTIGAR     luna investiga busca en la web (ddgs) y lee páginas
+                 (Crawl4AI). Solo temas técnicos de tu PC.
+  DOCUMENTOS     luna lee <archivo> abre PDF, Word y otros con Docling.
+  QWEN CODE      lee el código de Moon para que Ollama sepa cómo está hecho.
+  OTROS AGENTES  Si tienes Claude Code, Codex, Gemini, Grok u OpenCode, puedes
+                 hablarles desde el chat de Moon. Esos sí usan Internet y sus
+                 propias cuentas. Son opcionales.
+
+
+--------------------------------------------------------------------------------
+17. TODAS LAS APLICACIONES QUE USA Y PARA QUÉ
+--------------------------------------------------------------------------------
+[I]  la pone el instalador en cualquier PC
+[C]  la pone solo si tu equipo o tu uso la necesitan
+[O]  opcional: la instalas tú o la pide un diseño
+[R]  ya viene dentro del repositorio
+[W]  ya viene con Windows
+[D]  solo para programar y compilar
+
+INTELIGENCIA ARTIFICIAL
+  Ollama                [I] Corre los modelos. Es el cerebro.
+  Python 3.12           [I] El lenguaje en que está escrita Luna.
+  Qwen Code + Node.js   [I] Leer el código de Moon. Node.js es lo que lo corre.
+  Mem0 + Qdrant         [I] La memoria y su buscador.
+  Docling               [I] Leer documentos.
+  Crawl4AI, ddgs        [I] Leer páginas y buscar en la web.
+
+ESCRITORIO
+  Moon                  [R] Barra, escritorios, widgets, chat y Construir.
+  WebView2              [I] Muestra el panel de Moon; muchas PC ya lo traen.
+  Lively Wallpaper      [O] Fondos animados de antes; ahora los pone Moon.
+  Rainmeter             [O] Widgets extra, si un diseño los pide.
+  TranslucentTB         [O] Barra de Windows transparente.
+  Windhawk              [O] Ajustes finos de Windows, de una lista permitida.
+
+MÚSICA
+  Luna Musica (Sona)    [R] El motor de música.
+  LunaApple.exe         [R] Le da las órdenes a la aplicación de Apple.
+  mpv / FFmpeg          [R] Reproducen audio y video dentro de Luna Musica.
+  Apple Music           [O] Da el sonido si usas tu cuenta de Apple.
+  Microsoft Edge        [W] Abre la página oficial para leer tus listas.
+  LRCLIB (lrclib.net)       Servicio web de letras sincronizadas.
+
+SENSORES, VENTILADORES Y LUCES
+  LibreHardwareMonitor  [I] Temperaturas, velocidades y voltajes.
+  PawnIO                [I] Driver que permite leer esos sensores.
+  FanControl            [C] Ventiladores (PC de escritorio).
+  OpenRGB               [C] Luces (escritorio con luces, si juegas).
+  PresentMon            [C] Cuenta los FPS (si juegas).
+  nvidia-smi / NVAPI        Leen y ajustan la tarjeta. Vienen con su driver.
+
+DRIVERS
+  Windows Update        [W] Los drivers generales.
+  NVIDIA (nvidia.com)   [C] El driver oficial; se comprueba su firma.
+  Intel DSA             [C] Drivers de equipos con Intel.
+  Dell / Lenovo / HP    [C] El actualizador oficial de tu laptop.
+  winget                [W] Instala programas. Si falta, Luna los baja del sitio
+                            de su fabricante.
+
+VIDEO Y DIRECTOS
+  OBS Studio            [C] Directos y grabaciones.
+  yt-dlp                [I] Revisar si tu directo se ve y se escucha.
+  FFmpeg                [I] Medir y convertir video y audio.
+
+PARA COMPILAR (no hacen falta para usar Luna)
+  Rust, Tauri, React, pnpm  [D] Moon.
+  Flutter, Dart, C++        [D] Luna Musica.
+  Visual Studio Build Tools [D] Los dos.
+  Git                       [D] Guardar versiones y publicar.
+
+
+--------------------------------------------------------------------------------
+18. QUÉ HACE EL INSTALADOR, PASO A PASO
+--------------------------------------------------------------------------------
+Todo se ve y se contesta en una sola pantalla de carga.
+
+   1. Baja Luna de GitHub, instala Python y crea sus entornos.
+   2. Conoce tu equipo y te pregunta para qué lo usas.
+   3. Crea un punto de restauración de Windows.
+   4. Baja los programas que necesita esa PC.
+   5. Baja los modelos de IA.
+   6. Pone Moon y Luna Musica.
+   7. Crea las tareas y configura ventiladores.
+   8. Configura las luces, si hay.
+   9. Instala los drivers.
+  10. Hace un diagnóstico, y la IA planea perfiles y alertas.
+  11. Optimiza Windows y quita lo que arranca sin necesidad.
+  12. Busca archivos sueltos, duplicados y programas que estorban. Esto NO se
+      toca sin que lo apruebes.
+  13. Reinicia, revisa todo y recorta Ollama a tu tarjeta.
+  14. Empieza la semana de uso.
+
+Necesita Internet y al menos 30 GB libres.
+
+
+--------------------------------------------------------------------------------
+19. CARPETAS Y ARCHIVOS
+--------------------------------------------------------------------------------
+EN EL REPOSITORIO
+  Sistema\     el código de Luna y sus pruebas
+  Moon\        el código de Moon (MIT)
+  Musica\      el código de Luna Musica (GPL-3.0)
+  Instalar\    instalador, desinstalador, Moon y Luna Musica ya compilados
+
+EN TU PC, además
+  Programas\   lo que usa Luna: LunaMusica, FanControl, OpenRGB...
+  Modelos\     los modelos de IA
+  Datos\       memoria, sensores, bitácora, hábitos
+  Fuentes\     la copia de Moon que se compila aquí
+  Respaldos\   lo que se guarda antes de cambiar algo
+
+FUERA DE LA CARPETA DE LUNA
+  %LOCALAPPDATA%\Norbanner y %APPDATA%\Norbanner       ajustes de Moon
+  %LOCALAPPDATA%\luna_musica y %LOCALAPPDATA%\LunaMusica
+                                                       datos de Luna Musica
+  %LOCALAPPDATA%\Luna                                  luces y otros estados
+
+
+--------------------------------------------------------------------------------
+20. SEGURIDAD, PRIVACIDAD Y CÓMO DESHACER
+--------------------------------------------------------------------------------
+  - Los cambios que pides se enseñan antes y se confirman.
+  - No desactiva Defender, el firewall, UAC ni Windows Update.
+  - Tus chats con Luna se quedan en la PC.
+  - A Internet sale lo necesario: descargas, clima, búsquedas que pides, música,
+    letras (se manda título y artista) y las cuentas que conectes tú.
+  - Los reportes para mejorar Luna son anónimos y opcionales.
+
+  luna bitacora                  qué cambió y cuándo
+  luna primer-arranque deshacer  regresa lo reversible de la instalación
+  luna motor restaurar           deja Ollama completo
+  luna obs revertir              regresa OBS
+  Instalar\Desinstalar-Luna.ps1  quita Luna, Moon y Luna Musica
+
+
+--------------------------------------------------------------------------------
+21. COMANDOS MÁS ÚTILES
+--------------------------------------------------------------------------------
+  luna <lo que quieras>      háblale normal
+  luna ayuda                 todos los comandos
+  luna sensores              temperaturas y uso
+  luna diagnostica mi pc     revisión completa
+  luna revisa mis drivers    drivers y riesgo de actualizar
+  luna optimizar             optimizar Windows
+  luna test de juegos        medir mientras juegas
+  luna test de musica        revisar el escritorio Música
+  luna semana                cómo va la semana de uso
+  luna motor                 qué usa de Ollama esta PC
+
+
+--------------------------------------------------------------------------------
+22. LO QUE FALTA O TIENE LÍMITES
+--------------------------------------------------------------------------------
+  - Luna está en desarrollo; no es una versión estable.
+  - La instalación completa de esta versión no se ha probado en una PC nueva.
+  - Spotify, Deezer y Amazon Music: sin probar con cuentas reales.
+  - Apple Music: necesita su aplicación y suscripción; no crea playlists nuevas.
+  - Router: sin probar con uno real.
+  - El recorte de Ollama solo decide el motor en PC con NVIDIA.
+  - Un modelo local puede equivocarse. Por eso Luna mide, revisa y pregunta.
+
+Créditos y licencias de cada programa: CREDITOS.md
+================================================================================

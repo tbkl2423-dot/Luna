@@ -131,6 +131,11 @@ def _ventiladores_deshacer(prev):
     return "Ventiladores como estaban."
 
 
+def _estilo_musica():
+    from .. import estilo_musica
+    return estilo_musica
+
+
 def _letra_motion():
     from .. import letra_motion  # tardío: usa pywinauto solo al pedirlo
     return letra_motion
@@ -542,6 +547,25 @@ HERRAMIENTAS = {
         "revertir": ("Borra %LOCALAPPDATA%\\Norbanner\\luna_letra_motion.json: las favoritas vuelven a las ondas y "
                      "la letra de siempre (los videos quedan en Datos\\Musica\\Ediciones)."),
     },
+    "estilo_musica": {
+        # 2026-12-23: tres diseños del escritorio Música (luna_vitrina.rs) y su personalización; lo mismo que el engrane.
+        "descripcion": ("Cómo se ve el escritorio Música. estilo: disco (vinilo), sona (portada grande, onda de colores, letra o "
+                        "canciones) o vitrina (luz en la orilla, reloj alto, lista inclinada, y letra o portadas en abanico al centro). Del diseño elegido: fondo = "
+                        "videos (video musical), edits o album (solo colores); letra = auto (según el género), sube (renglones "
+                        "que suben; solo vitrina), pez (ojo de pez: palabras gruesas hinchadas; solo vitrina) o una de: " + ", ".join(_estilo_musica().letras()[3:]) + ". En sona y "
+                        "vitrina, color: album, fondo, rosa, rojo, naranja, verde, azul o morado; oscuro 0-80 (oscurece el fondo). Sona "
+                        "tiene lo suyo: fondo = videos (el video en el lugar de la portada) o album (la portada); letra = "
+                        "izquierda o centro (su lista que se desliza). Solo sona: pestana = letra o cola; controles = normales o centrados; onda = viva o quieta. Solo vitrina: fuerza y grosor de la luz 10-100; centro = letra (sola), portada (junto a la letra) o albumes (en abanico); borde (la luz), reloj y lista "
+                        "true/false. De sona y vitrina, dónde van la letra y los controles: letra_x y controles_x (-90 a 90; + derecha), "
+                        "letra_y y controles_y (-90 a 90; + abajo; 0 = su lugar de siempre), letra_tam y controles_tam (50-180 %). "
+                        "De los tres: luces = musica (los LED toman los colores del diseño y se mueven con las notas en Música) o "
+                        "pantalla (espejo); uso = auto (completo al ver Música, solo audio al trabajar o jugar), completo o audio; barra = dónde va la barra musical: abajo, izquierda, derecha, arriba o no. Manda SOLO lo que cambia."),
+        "args": '{"estilo": "vitrina", "fondo": "videos", "letra": "sube"}',
+        "validar": lambda args, cfg, ctx: _estilo_musica().validar(args),
+        "ejecutar": lambda cfg, ctx, **args: _estilo_musica().ejecutar(**args),
+        "deshacer": lambda cfg, prev: _estilo_musica().deshacer(prev),
+        "revertir": "Música vuelve al diseño, fondo, letra y colores que tenía.",
+    },
     "ordenar_escritorios": {
         "descripcion": ("Cambia el NOMBRE de escritorios guardados de Norbanner y/o los deja vacíos (sin widgets). "
                         "renombrar = {nombre actual: nombre nuevo} (todos a la vez); vaciar = nombres (los que "
@@ -622,7 +646,7 @@ DOMINIO = {
                      "modo_juego", "ventiladores", "rendimiento_automatico", "obs_vivo", "deshacer"),
     "diseno": ("norbanner", "actualizar_norbanner", "escritorio", "fondo_video", "editar_panel", "bordes", "barra", "diseno", "tema", "reparar",
                "instalar_programa", "instalar_skin", "luces", "ajustar_luces", "widgets_luna", "ordenar_escritorios", "deshacer",
-               "reaplicar_todo", "letra_motion"),
+               "reaplicar_todo", "letra_motion", "estilo_musica"),
 }
 assert all(set(v) <= set(HERRAMIENTAS) for v in DOMINIO.values())
 

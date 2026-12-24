@@ -1,0 +1,152 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/dist/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Widget Preview related
+.widget_preview/
+
+# Additional build / plugin generated artifacts
+build/
+.flutter-plugins*
+
+# Local secrets and runtime data
+.env
+.env.local
+*.env
+.env.*
+!.env.example
+[Cc]ookies
+[Cc]ookies-journal
+*.[Cc]ookies
+*.[Cc]ookie
+*.[Cc]ookies.*
+*[Cc]ookie*.txt
+*[Cc]ookie*.json
+*[Cc]ookie*.dat
+*[Cc]ookie*.bin
+*[Cc]ookie*.csv
+*.session
+*.session.*
+*.token
+*.tokens
+*.credentials
+*[Tt]oken*.txt
+*[Tt]oken*.json
+**/.auth/
+**/.credentials/
+**/session_storage/
+**/logs/
+*.db
+*.sqlite*
+pb_data/
+
+# Custom Windows installer build artifacts
+installer/sona_installer/payload.zip
+installer/sona_installer/bin/
+installer/sona_installer/obj/
+
+# Cloudflare Worker local dependencies, state, and secrets
+workers/**/node_modules/
+workers/**/.cloudflare/
+workers/**/.wrangler/
+workers/**/.dev.vars
+workers/**/.dev.vars.*
+workers/**/dist/
+
+
+# Local development, credentials, exported profiles and installer staging
+**/bin/
+**/obj/
+.vscode/
+.env.*
+!.env.example
+*.db-*
+*.db3*
+*.realm*
+*.jsonl
+*.pem
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.key
+*.secret
+**/.secrets/
+**/secrets.json
+**/credentials.json
+**/tokens.json
+**/auth.json
+**/local.properties
+**/key.properties
+**/WebView2/
+**/*.WebView2/
+**/User Data/
+**/*Profiles/
+**/profiles.local/
+**/ytmusic.db*
+**/settings.local.*
+**/session.json
+**/sessions.json
+**/session-*.json
+**/*_token.json
+**/Login Data*
+**/Network Persistent State
+**/auth.local.*
+**/local_data/
+**/*.har
+**/Session Storage/
+**/Local Storage/
+**/IndexedDB/
+**/Crashpad/
+**/dumps/
+*.dmp
+*.pdb
+*.bak
+*.part
+*.zip
+*.exe
+*.[Mm][Pp]4
+/recordings/

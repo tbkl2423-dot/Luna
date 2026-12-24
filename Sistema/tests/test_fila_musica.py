@@ -1,13 +1,5 @@
-"""La lista de lo que viene en Apple Music y su estilo de letra (2026-12-17)."""
+"""La lista de lo que viene en Sona y su estilo de letra (2026-12-17)."""
 from luna import fila_musica as f, genero
-
-
-def test_canciones_de_lista():
-    items = [["Black Catcher", "ビッケブランカ", "Black Catcher - Single", "3:15"],
-             ["TELL ME", "Explícito", "Cloud Pham", "TELL ME - Single", "3:09"],
-             ["Canción", "Artista"]]
-    assert f.canciones_de_lista(items)[:2] == [("Black Catcher", "ビッケブランカ", "Black Catcher - Single", "3:15"),
-                                               ("TELL ME", "Cloud Pham", "TELL ME - Single", "3:09")]
 
 
 def test_siguientes():
@@ -91,13 +83,13 @@ def test_portadas_del_historial(tmp_path, monkeypatch):
 
 
 
-def test_reproduccion_apple_identifica_sesion_y_grabacion(tmp_path, monkeypatch):
+def test_reproduccion_de_sona_identifica_sesion_y_grabacion(tmp_path, monkeypatch):
     ruta = tmp_path / "luna_cancion.txt"
     monkeypatch.setattr(genero, "CANCION", ruta)
     ruta.write_text("Tres\nA\nDisco\n\nBrave\n", encoding="utf-8")
-    assert genero.leer_reproduccion_apple() is None
-    ruta.write_text("Tres\nA\nDisco\n\nAppleInc.AppleMusicWin_nzyj5cx40ttqa!App\n", encoding="utf-8")
-    assert genero.leer_reproduccion_apple() == ("Tres", "A", "Disco", "")
+    assert genero.leer_reproduccion_sona() is None
+    ruta.write_text("Tres\nA\nDisco\n\nSona.exe\n", encoding="utf-8")
+    assert genero.leer_reproduccion_sona() == ("Tres", "A", "Disco", "")
 
 
 def test_luna_reconoce_desfase_de_letra():

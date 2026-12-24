@@ -42,6 +42,13 @@ pub(super) fn video(titulo: &str, artista: &str) -> Option<String> {
     std::path::Path::new(ruta).is_file().then(|| ruta.to_owned())
 }
 
+/// El video de la canción que Sona ya guardó en esta PC (2026-12-23, luna/sona.py).
+pub(super) fn video_sona(titulo: &str, artista: &str) -> Option<String> {
+    let v = datos("luna_videos_sona.json");
+    let ruta = v.get(format!("{}\t{}", clave(titulo), clave(solo_artista(artista))))?.as_str()?;
+    std::path::Path::new(ruta).is_file().then(|| ruta.to_owned())
+}
+
 struct Golpes {
     ruta: String,
     lista: Vec<(f32, f32)>,

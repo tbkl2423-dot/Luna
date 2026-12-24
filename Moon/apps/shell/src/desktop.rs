@@ -285,6 +285,19 @@ impl DesktopLayer {
         self.dirty = true;
     }
 
+    /// Parche Luna: la barra musical (luna_explorar.rs), siempre encima y con el ratón para ella.
+    pub fn encima(&mut self) {
+        self.raised = true;
+        self.transparent = false;
+        self.apply_styles();
+        // SAFETY: Changes our own window's title and z-order.
+        unsafe {
+            let _ = windows::Win32::UI::WindowsAndMessaging::SetWindowTextW(self.hwnd, w!("Moon Musica"));
+            let _ = SetWindowPos(self.hwnd, Some(windows::Win32::UI::WindowsAndMessaging::HWND_TOPMOST), 0, 0, 0, 0,
+                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+
     pub fn raised(&self) -> bool {
         self.raised
     }
