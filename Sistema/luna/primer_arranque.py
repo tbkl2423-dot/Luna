@@ -231,10 +231,6 @@ def juega(e):
 
 
 # ---------------------------------------------------------------- apps que Luna necesita, según el equipo
-def _winget(id_):  # se conserva el nombre: otros módulos y pruebas lo usan
-    return apps_luna.winget(id_)
-
-
 def _servicio(nombre):
     return subprocess.run(["sc.exe", "query", nombre], capture_output=True, creationflags=0x08000000).returncode == 0
 

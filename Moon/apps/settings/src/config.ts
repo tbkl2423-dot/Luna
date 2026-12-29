@@ -134,11 +134,8 @@ export interface Config {
     liveWallpaper?: string;
     widgets?: DeskWidget[];
     themes?: DeskTheme[];
-    /** Moon: the theme that is on, and the ones the desktop switcher offers. */
+    /** Moon: the theme that is on. */
     current?: string;
-    switcher?: string[];
-    /** Moon: the bar those desktops come in: where, when and how it shows. */
-    switcherBar?: { enabled: boolean; side: "left" | "right" | "top" | "bottom"; place: number; always: boolean; size: number; opacity: number; rounding: number; color: string; font: string; labels: Record<string, string> };
   };
 }
 

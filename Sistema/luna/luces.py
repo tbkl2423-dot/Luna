@@ -119,14 +119,6 @@ def color_dominante(pixeles):
     return (round(r * k), round(g * k), round(b * k))
 
 
-def tercios(pixeles, ancho=32):
-    """Los colores de la izquierda, el centro y la derecha de la pantalla (pixeles de una imagen de `ancho`)."""
-    partes = ([], [], [])
-    for i, px in enumerate(pixeles):
-        partes[min(2, (i % ancho) * 3 // ancho)].append(px)
-    return [color_dominante(p) for p in partes]
-
-
 def franjas(pixeles, n=4, ancho=32):
     """2026-12-18 ("en modo juego las luces led deben estar deacuerdo a lo que estoy viendo en pantalla"): el color
     de `n` franjas verticales de izquierda a derecha, EN SU LUGAR (no por tono): la tira copia la pantalla."""
@@ -407,14 +399,6 @@ def seguir_espejo(cliente, fps=30, parar=lambda: False):
     viva["fin"] = True
 
 
-def por_zonas(zonas, f):
-    """Aplica f(tamaño) a cada zona (cada tira por su lado) y junta los colores del dispositivo."""
-    salida = []
-    for z in zonas:
-        salida += f(z)
-    return salida
-
-
 def _mezcla(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
@@ -569,11 +553,6 @@ def captura_juego():
 
 def paquete(dispositivo, tipo, datos=b""):
     return b"ORGB" + struct.pack("<III", dispositivo, tipo, len(datos)) + datos
-
-
-def leds_de_controlador(datos):
-    """Cuántos LEDs trae un controlador, leyendo su descripción del protocolo 0."""
-    return zonas_de_controlador(datos)[0]
 
 
 def zonas_de_controlador(datos):
@@ -735,7 +714,6 @@ SHELL = Path(os.environ.get("APPDATA", "")) / "Norbanner" / "shell.json"
 # Los mismos colores que luna_notas.rs COLORES (do = rojo ... si = rosa), en 0..255.
 COLORES_NOTAS = [(255, 41, 41), (255, 115, 26), (255, 204, 26), (184, 255, 31), (51, 255, 64), (26, 255, 166),
                  (26, 230, 255), (38, 140, 255), (64, 64, 255), (148, 56, 255), (235, 51, 255), (255, 51, 153)]
-NOMBRES_NOTAS = ["do", "do#", "re", "re#", "mi", "fa", "fa#", "sol", "sol#", "la", "la#", "si"]
 
 
 def leer_notas(ruta=NOTAS, ahora_ms=None, vieja_s=0.6):
@@ -794,26 +772,6 @@ def escritorio_limpio(ruta=SHELL):
 def escritorio_juego(ruta=SHELL):
     """Juego, que también es el escritorio de stream."""
     return tema_puesto(ruta) == "Juego"
-
-
-def modo_leds(limpio, juego, musica):
-    """Qué deben hacer las LED según el escritorio. Música conserva las notas."""
-    if limpio:
-        return "apagado"
-    if juego:
-        return "pantalla"
-    if musica:
-        return "notas"
-    return "vivo"
-
-
-def paleta_notas(croma, n=4, minimo=0.15, colores=COLORES_NOTAS):
-    """Los colores de las `n` notas que más suenan (la más fuerte primero); si suena una sola, se repite."""
-    orden = sorted(range(12), key=lambda i: -croma[i])
-    arriba = [i for i in orden[:n] if croma[i] >= minimo] or orden[:1]
-    while len(arriba) < n:
-        arriba.append(arriba[len(arriba) % max(1, len(arriba))])
-    return [tuple(float(v) for v in colores[i]) for i in arriba[:n]]
 
 
 # 2026-12-17, usuario: "no importa el wallpaper, las ondas y las luces LED deben combinar con el wallpaper; cada vez
@@ -885,17 +843,6 @@ def leer_ondas(ruta=ONDAS, ahora_ms=None, vieja_s=0.6):
     if len(colores) != 4 or any(len(c) != 3 for c in colores) or ahora_ms - ms > vieja_s * 1000:
         return None
     return colores
-
-
-def leds_de_ondas(ondas):
-    """Los 4 cuartos de los LED con los colores de las ondas: el tono, el medio, el tono y el brillo (el oscuro de
-    las ondas en un LED se ve apagado)."""
-    return [ondas[1], ondas[2], ondas[1], ondas[3]]
-
-
-def degradado_notas(uno, dos):
-    """Los 4 cuartos de los LED: del tono de la nota más fuerte al de la segunda, en degradado (como el mármol)."""
-    return [tuple(x + (y - x) * f for x, y in zip(uno, dos)) for f in (0.0, 1 / 3, 2 / 3, 1.0)]
 
 
 def notas_del_fondo(paleta):

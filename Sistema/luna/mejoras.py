@@ -22,7 +22,6 @@ import platform
 import re
 import uuid
 from datetime import datetime
-from pathlib import Path
 
 from . import rutas
 from .historiales import depurar

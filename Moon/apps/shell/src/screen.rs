@@ -276,8 +276,8 @@ pub struct Screen {
     pub keyboard_until: Option<Instant>,
     /// The panel listing an app's windows, beside its tile.
     pub windows: Drawer,
-    /// Parche Luna: los escritorios virtuales, del borde de arriba.
-    pub escritorios: Drawer,
+    /// Moon: los controles de Música (brillo e iconos), de la orilla de arriba.
+    pub controles: Drawer,
     /// Which app that panel lists, and the height it opens at.
     pub window_app: Option<(Rect, crate::state::DesktopApp)>,
     /// The bubble of an app folder, beside its tile.
@@ -349,8 +349,8 @@ pub struct Placements {
     pub battery: Placement,
     pub keyboard: Placement,
     pub windows: Placement,
-    pub escritorios: Placement,
-    pub escritorios_open: Rect,
+    pub controles: Placement,
+    pub controles_open: Rect,
     pub folder: Placement,
     /// Where each drawer would be fully open (for hover triggers).
     pub dashboard_open: Rect,
@@ -360,32 +360,6 @@ pub struct Placements {
     pub bar_width: f32,
     pub border: f32,
     pub size: (f32, f32),
-}
-
-/// Moon: where the desktop switcher sits once open, on `edge` of `inner`,
-/// `place` (0–1) along it.
-fn cambiador_abierto(inner: Rect, edge: Edge, place: f32, w: f32, h: f32) -> Rect {
-    let x = inner.x + (inner.w - w).max(0.0) * place;
-    let y = inner.y + (inner.h - h).max(0.0) * place;
-    match edge {
-        Edge::Top => Rect::new(x, inner.y, w, h),
-        Edge::Bottom => Rect::new(x, inner.bottom() - h, w, h),
-        Edge::Left => Rect::new(inner.x, y, w, h),
-        Edge::Right => Rect::new(inner.right() - w, y, w, h),
-    }
-}
-
-/// Moon: whether the pointer calls the switcher, or stays on it.
-pub fn cambiador_llamado(open: Rect, edge: Edge, abierto: bool, margen: f32, (x, y): (f32, f32)) -> bool {
-    let (dw, dh) = if abierto { (open.w, open.h) } else { (0.0, 0.0) };
-    let a_lo_ancho = x >= open.x - margen && x <= open.right() + margen;
-    let a_lo_alto = y >= open.y - margen && y <= open.bottom() + margen;
-    match edge {
-        Edge::Top => a_lo_ancho && y < open.y.max(3.0) + dh,
-        Edge::Bottom => a_lo_ancho && y > open.bottom() - 3.0 - dh,
-        Edge::Left => a_lo_alto && x < open.x.max(3.0) + dw,
-        Edge::Right => a_lo_alto && x > open.right() - 3.0 - dw,
-    }
 }
 
 impl Screen {
@@ -475,7 +449,7 @@ impl Screen {
             launcher: Drawer::default(),
             session: Drawer::default(),
             osd: Drawer::default(),
-            escritorios: Drawer::default(),
+            controles: Drawer::default(),
             mixer: Drawer::default(),
             wifi: Drawer::default(),
             bluetooth: Drawer::default(),
@@ -579,7 +553,7 @@ impl Screen {
             (&mut self.folder, p.folder),
             (&mut self.lyrics, p.lyrics),
             (&mut self.update, p.update),
-            (&mut self.escritorios, p.desktops),
+            (&mut self.controles, p.desktops),
         ] {
             drawer.pace = pace;
             drawer.bounce = look.bounce;
@@ -612,7 +586,7 @@ impl Screen {
             self.keyboard.set(false, anim_scale, now);
             self.keyboard_until = None;
             self.windows.set(false, anim_scale, now);
-            self.escritorios.set(false, anim_scale, now);
+            self.controles.set(false, anim_scale, now);
             self.folder.set(false, anim_scale, now);
         } else if self.hidden {
             // SAFETY: Shows our own window again without focusing it.
@@ -638,7 +612,7 @@ impl Screen {
             || self.battery.animating(now)
             || self.keyboard.animating(now)
             || self.windows.animating(now)
-            || self.escritorios.animating(now)
+            || self.controles.animating(now)
             || self.folder.animating(now)
             || self.dash_state.animating(now)
             || self.bar_width.animating(now)
@@ -662,7 +636,7 @@ impl Screen {
                 &self.battery,
                 &self.keyboard,
                 &self.windows,
-                &self.escritorios,
+                &self.controles,
                 &self.folder,
             ]
             .iter()
@@ -1154,17 +1128,13 @@ impl Screen {
                     k,
                 )
             },
-            escritorios: {
-                let (ew, eh) = crate::modules::luna_widgets::escritorios_con_controles_size(ctx);
-                let edge = Edge::from(config.desktop.switcher_bar.side);
-                let r = cambiador_abierto(inner, edge, config.desktop.switcher_bar.place, ew, eh);
-                let along = if matches!(edge, Edge::Left | Edge::Right) { r.center().1 } else { r.center().0 };
-                place(inner, edge, along, ew, eh, self.escritorios.progress(now), radius, k)
+            controles: {
+                let (cw, ch) = crate::modules::luna_widgets::cajon_controles_size(ctx);
+                place(inner, Edge::Top, center_x, cw, ch, self.controles.progress(now), radius, k)
             },
-            escritorios_open: {
-                let (ew, eh) = crate::modules::luna_widgets::escritorios_con_controles_size(ctx);
-                let edge = Edge::from(config.desktop.switcher_bar.side);
-                cambiador_abierto(inner, edge, config.desktop.switcher_bar.place, ew, eh)
+            controles_open: {
+                let (cw, ch) = crate::modules::luna_widgets::cajon_controles_size(ctx);
+                Rect::new(center_x - cw / 2.0, inner.y, cw, ch)
             },
             osd: osd_place,
             mixer: mixer_place,
@@ -1212,7 +1182,7 @@ impl Screen {
             self.placements.battery,
             self.placements.keyboard,
             self.placements.windows,
-            self.placements.escritorios,
+            self.placements.controles,
             self.placements.folder,
         ]
         .iter()
@@ -1454,7 +1424,7 @@ impl Screen {
             drawer(&mut ui, &placements.windows, |ui, r| {
                 window_list::draw(ui, r, window_app);
             });
-            drawer(&mut ui, &placements.escritorios, crate::modules::luna_widgets::escritorios_con_controles_draw);
+            drawer(&mut ui, &placements.controles, crate::modules::luna_widgets::cajon_controles_draw);
             drawer(&mut ui, &placements.folder, |ui, r| {
                 crate::modules::folder::draw(ui, r, open_folder.as_ref());
             });

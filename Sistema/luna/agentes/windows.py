@@ -41,7 +41,6 @@ EJEMPLO = json.dumps({
 _ctx = {}  # contexto de esta petición: entregar() solo acepta lo que validó aquí
 
 
-HERR_DISENO = ("editar_panel", "bordes", "barra", "diseno", "tema", "reparar", "instalar_programa", "instalar_skin", "deshacer")
 # Bordes / barras de título: solo la herramienta corta (con diseno a la vista, JSON cortado; 2026-12-08).
 HERR_BORDES = ("bordes", "deshacer")
 DE_BORDES = re.compile(r"borde|barras? de t[ií]tulo", re.I)
@@ -225,7 +224,6 @@ def _herr_diseno(peticion):
 
 def _hay_panel():
     return any(w.get("tipo") == "panel" for w in diseno.actual().get("widgets", []))
-
 
 
 def preparar(peticion, cfg, dominio=None):

@@ -34,15 +34,6 @@ def clave(texto):
     return "".join(c for c in (texto or "").lower() if c.isalnum())
 
 
-def artista_limpio(artista):
-    return (artista or "").split(" — ")[0].strip()
-
-
-def es_favorita(nombre):
-    n = (nombre or "").lower()
-    return "favorito" in n or "favorite" in n
-
-
 def sin_favoritas_nuevas():
     """2026-12-23, usuario: "desconecta Apple": quedan las favoritas ya guardadas y sus edits; no se leen nuevas."""
     return None

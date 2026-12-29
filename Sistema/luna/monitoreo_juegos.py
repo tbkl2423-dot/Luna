@@ -1,9 +1,7 @@
 """Monitoreo de juegos de Luna, independiente de la ventana que lo inició."""
-import ctypes
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import threading

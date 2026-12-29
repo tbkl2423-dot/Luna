@@ -1,15 +1,8 @@
-"""Actualizar Norbanner SIN perder el parche de la línea del borde (2026-12-15, usuario: "ya tenemos norbanner
-clonado en la pc, solo hay que hacer que Luna clone las actualizaciones para que no dañe los parches").
+"""Compila Moon desde su código, lo instala con respaldo y lo prueba; si se cae, regresa solo lo de antes.
 
-Orden, y nada del escritorio cambia hasta que el paso 3 sale bien:
-  1. Baja el código fuente de la versión nueva (el zip del tag en GitHub; git no está instalado) junto a la vieja:
-     E:\\Luna\\Fuentes\\Norbanner\\Norbanner-<versión>.
-  2. Le pone los parches. Cada ancla tiene que estar EXACTAMENTE una vez en el código nuevo; si el autor cambió esa
-     parte, se detiene sin tocar nada (lo revisa Claude).
-  3. Compila la barra (cargo build --release -p norbanner) y revisa que el exe diga la versión nueva.
-  4. Respalda lo instalado en E:\\Respaldos\\Norbanner-<vieja>-antes-de-<nueva> (para deshacer).
-  5. Instala la versión oficial (trae la app de Ajustes nueva) y encima pone la barra parchada.
-  6. Verifica: versión nueva, barra parchada, Norbanner corriendo.
+Moon es el código principal: NO se le ponen parches a Norbanner. Las listas PARCHES_* son el historial de lo que ya se
+cambió sobre el original y por qué; codigo_moon.py se las enseña a Ollama. Las versiones nuevas del autor las escribe
+Ollama en Moon (moon_actualizar.py).
 """
 import json
 import os
@@ -188,122 +181,6 @@ PARCHES_BANDEJA = [
      "            Action::LunaHabito(n) => {\n"),
 ]
 PARCHES = PARCHES + PARCHES_BANDEJA
-
-# Escritorios (2026-12-16): "en la parte de abajo del escritorio al acercar el mouse quiero que se muestre la ventana
-# de los distintos escritorios que hay". Un cajón nuevo en el borde de abajo (escritorios_luna.rs, dentro de
-# window_list.rs): una tarjeta por escritorio virtual con sus apps; clic = cambiar de escritorio.
-WINLIST = "apps/shell/src/modules/window_list.rs"
-ESCRITORIOS_RS = (Path(__file__).resolve().parent.parent / "norbanner_panel" / "escritorios_luna.rs").read_text(
-    encoding="utf-8")
-_ESC = "crate::modules::window_list::"
-# 2026-12-17 ("aquí debe decir Música"): el nombre del escritorio actual sin nombre de Windows = el diseño puesto.
-# Mejora del cajón ya puesto: va ANTES del parche que lo inserta (si no, ese parche lo insertaría otra vez).
-ESC_TITULO_VIEJO = '        let titulo = match nombre.as_deref().map(str::trim) {\n            Some(n) if !n.is_empty() => n.to_string(),\n            _ => format!("Escritorio {}", i + 1),\n        };\n'
-ESC_TITULO_NUEVO = '        // 2026-12-17 ("aquí debe decir Música"): sin nombre de Windows, el actual se llama como el diseño de Luna\n        // que está puesto (el tema guardado igual a los widgets; si Norbanner los movió, Música si trae la letra).\n        let diseno = || {\n            let desk = &ui.config.desktop;\n            desk.themes\n                .iter()\n                .find(|t| t.widgets == desk.widgets)\n                .map(|t| t.name.clone())\n                .or_else(|| desk.widgets.iter().any(|w| w.kind == "lyrics").then(|| "Música".to_string()))\n        };\n        let titulo = match nombre.as_deref().map(str::trim) {\n            Some(n) if !n.is_empty() => n.to_string(),\n            _ => aqui.then(diseno).flatten().unwrap_or_else(|| format!("Escritorio {}", i + 1)),\n        };\n'
-# 2026-12-19: el cajón viejo (escritorios de Windows, + y Vista de tareas) se cambia por Juegos y Música.
-ESC_PANEL_VIEJO = (Path(__file__).resolve().parent.parent / "norbanner_panel" / "escritorios_luna_antes_20261219.rs").read_text(
-    encoding="utf-8")
-PARCHES_ESCRITORIOS = [
-    (WINLIST, ESC_TITULO_VIEJO, ESC_TITULO_NUEVO),
-    (WINLIST, ESC_PANEL_VIEJO, ESCRITORIOS_RS),
-    (WINLIST, "/// At most this many rows; more windows than that is unusual.",
-     ESCRITORIOS_RS + "/// At most this many rows; more windows than that is unusual."),
-    ("apps/shell/src/actions.rs", "    StepDesktop(i32),\n",
-     "    StepDesktop(i32),\n    /// Parche Luna: el panel de escritorios de abajo.\n    LunaEscritorio(usize),\n"
-     "    LunaEscritorioNuevo,\n    LunaVistaTareas,\n"),
-    (APP_RS, "            Action::LunaEscritorio(n) => desktops::go_to(n),\n",
-     "            Action::LunaEscritorio(n) => self.luna_poner_escritorio(n),\n"),
-    (APP_RS, "            Action::StepDesktop(delta) => desktops::step(delta),\n",
-     "            Action::StepDesktop(delta) => desktops::step(delta),\n"
-     "            Action::LunaEscritorio(n) => self.luna_poner_escritorio(n),\n"
-     f"            Action::LunaEscritorioNuevo => {_ESC}luna_escritorio_nuevo(),\n"
-     "            Action::LunaVistaTareas => norbanner_shell::launcher::open_task_view(),\n"),
-    (APP_RS, "    fn reload_config(&mut self) {\n",
-     "    /// Parche Luna: el panel de arriba elige Juegos (0) o Música (1).\n"
-     "    fn luna_poner_escritorio(&mut self, n: usize) {\n"
-     "        const ELEGIBLES: [&str; 2] = [\"Juego\", \"Música\"];\n"
-     "        let Some(nombre) = ELEGIBLES.get(n).copied() else { return };\n"
-     "        let Some(tema) = self.config.desktop.themes.iter().find(|tema| tema.name == nombre).cloned() else {\n"
-     "            return;\n"
-     "        };\n"
-     "        self.save_config(|c| {\n"
-     "            c.desktop.widgets = tema.widgets.clone();\n"
-     "            c.desktop.arrange = tema.arrange.clone();\n"
-     "            c.desktop.hover_effect = tema.hover_effect.clone();\n"
-     "            if !c.desktop.layout_key.is_empty() {\n"
-     "                c.desktop.layouts.insert(c.desktop.layout_key.clone(), tema.widgets.clone());\n"
-     "            }\n"
-     "        });\n"
-     "        self.sync_desks();\n"
-     "        self.mark_all_dirty();\n"
-     "    }\n"
-     "\n"
-     "    fn reload_config(&mut self) {\n"),
-    (APP_RS, "            saved.desktop.arrange.clone_from(&config.desktop.arrange);\n",
-     "            saved.desktop.arrange.clone_from(&config.desktop.arrange);\n"
-     "            saved.desktop.hover_effect.clone_from(&config.desktop.hover_effect);\n"),
-    (APP_RS, "                self.config.desktop.arrange = saved.desktop.arrange;\n",
-     "                self.config.desktop.arrange = saved.desktop.arrange;\n"
-     "                self.config.desktop.hover_effect = saved.desktop.hover_effect;\n"),
-    (APP_RS, "            // OSD: the screen edge beside it, the drawer itself, or a recent\n",
-     "            // Parche Luna: los escritorios, al acercar el mouse al borde de arriba, en medio (no con el lanzador abierto).\n"
-     "            {\n"
-     "                let _ = p.size;\n"
-     "                let open = p.escritorios_open;\n"
-     "                let shown = if screen.escritorios.wanted { open.h } else { 0.0 };\n"
-     "                let dentro = !screen.launcher.wanted\n"
-     "                    && pointer.is_some_and(|(x, y)| {\n"
-     "                        x >= open.x - rounding\n"
-     "                            && x <= open.right() + rounding\n"
-     "                            && y < open.y.max(3.0) + shown\n"
-     "                    });\n"
-     "                if dentro != screen.escritorios.wanted {\n"
-     "                    screen.escritorios.set(dentro, scale, now);\n"
-     "                    screen.dirty = true;\n"
-     "                }\n"
-     "            }\n"
-     "            // OSD: the screen edge beside it, the drawer itself, or a recent\n"),
-    (SCREEN, "    pub windows: Drawer,\n",
-     "    pub windows: Drawer,\n    /// Parche Luna: los escritorios virtuales, del borde de arriba.\n    pub escritorios: Drawer,\n"),
-    (SCREEN, "            osd: Drawer::default(),\n", "            osd: Drawer::default(),\n            escritorios: Drawer::default(),\n"),
-    (SCREEN, "            self.windows.set(false, anim_scale, now);\n",
-     "            self.windows.set(false, anim_scale, now);\n            self.escritorios.set(false, anim_scale, now);\n"),
-    (SCREEN, "            || self.windows.animating(now)\n",
-     "            || self.windows.animating(now)\n            || self.escritorios.animating(now)\n"),
-    (SCREEN, "    pub windows: Placement,\n",
-     "    pub windows: Placement,\n    pub escritorios: Placement,\n    pub escritorios_open: Rect,\n"),
-    (SCREEN, "            osd: osd_place,\n",
-     "            escritorios: {\n"
-     f"                let (ew, eh) = {_ESC}luna_escritorios_size(ctx);\n"
-     "                place(inner, Edge::Top, center_x, ew, eh, self.escritorios.progress(now), radius, k)\n"
-     "            },\n"
-     "            escritorios_open: {\n"
-     f"                let (ew, eh) = {_ESC}luna_escritorios_size(ctx);\n"
-     "                Rect::new(center_x - ew / 2.0, inner.y, ew, eh)\n"
-     "            },\n"
-     "            osd: osd_place,\n"),
-    (SCREEN, "            self.placements.windows,\n",
-     "            self.placements.windows,\n            self.placements.escritorios,\n"),
-    (SCREEN, "                window_list::draw(ui, r, window_app);\n            });\n",
-     "                window_list::draw(ui, r, window_app);\n            });\n"
-     f"            drawer(&mut ui, &placements.escritorios, {_ESC}luna_escritorios_draw);\n"),
-]
-def _controles_cajon_escritorios(texto):
-    return (texto.replace(_ESC + "luna_escritorios_size", "crate::modules::luna_widgets::escritorios_con_controles_size")
-            .replace(_ESC + "luna_escritorios_draw", "crate::modules::luna_widgets::escritorios_con_controles_draw"))
-
-
-# Migra el gancho del cajón ya instalado y usa el mismo destino en instalaciones nuevas.
-ESC_CAJON_MIGRACIONES = [
-    (archivo, nuevo, _controles_cajon_escritorios(nuevo))
-    for archivo, _, nuevo in PARCHES_ESCRITORIOS
-    if archivo == SCREEN and _controles_cajon_escritorios(nuevo) != nuevo
-]
-PARCHES_ESCRITORIOS = ESC_CAJON_MIGRACIONES + [
-    (archivo, ancla, _controles_cajon_escritorios(nuevo) if archivo == SCREEN else nuevo)
-    for archivo, ancla, nuevo in PARCHES_ESCRITORIOS
-]
-PARCHES = PARCHES + PARCHES_ESCRITORIOS
 
 # Widgets de Luna en el escritorio (2026-12-16): "gráficas de los hábitos y para agregar hábitos, gráficas del sistema
 # GPU, CPU, RAM, discos, ventiladores, un chat donde se juntan los agentes incluyendo Luna y un menú de las
@@ -854,7 +731,7 @@ NUEVOS["apps/settings/src/MoonPages.tsx"] = "MoonPages.tsx"
 NUEVOS["apps/settings/src/Botones.tsx"] = "Botones.tsx"  # 2026-12-22: pedidos a Luna de un toque
 # Construir (2026-12-21): "que los cambios de diseño sean interactivos, como construir una casa de los Sims".
 NUEVOS.update({f"apps/settings/src/{n}": n for n in ("Obra.tsx", "construirCuentas.ts", "ConstruirUsos.ts", "ConstruirPiezas.tsx", "ConstruirAjustes.tsx",
-                                                       "ConstruirControles.tsx", "ConstruirFotos.tsx", "ConstruirCambiador.tsx", "ConstruirBoton.tsx", "LucesMoon.tsx", "MusicaMoon.tsx", "construir.css")})
+                                                       "ConstruirControles.tsx", "ConstruirFotos.tsx", "ConstruirBoton.tsx", "LucesMoon.tsx", "MusicaMoon.tsx", "construir.css")})
 NUEVOS["apps/settings/src-tauri/src/construir.rs"] = "construir.rs"
 NUEVOS_SHELL["apps/shell/src/app/estudio.rs"] = "estudio.rs"  # 2026-12-22: las vistas previas reales de Construir
 NUEVOS["apps/settings/tests/construir.test.mjs"] = "construir.test.mjs"
@@ -920,18 +797,6 @@ PARCHES_POSTER = [
 ]
 TODOS = PARCHES + SUBIR_MOON_IA + PARCHES_PANEL + PARCHES_MOON + PARCHES_POSTER + PARCHES_MOON_IA
 
-# Las copias ya instaladas llevan el nombre intermedio. Se puede parchar desde cualquiera de las dos marcas.
-MIGRACIONES_MOON = {
-    (APP, '<h2 className="about-title">Norbanner</h2>'): '<h2 className="about-title">Luna System</h2>',
-    (APP, '<span className="nav-title">{t.title}</span>'): '<span className="nav-title">Luna System</span>',
-    (APP, '<span>Norbanner{version ? ` v${version}` : ""}</span>'):
-        '<span>Luna System{version ? ` v${version}` : ""}</span>',
-    (APP, '<span className="header-eyebrow" data-tauri-drag-region>{t.title}</span>'):
-        '<span className="header-eyebrow" data-tauri-drag-region>Luna System</span>',
-    (TAURI, '"title": "Norbanner",'): '"title": "Luna System",',
-}
-
-
 def carpeta(version):
     return FUENTES / f"Norbanner-{version}"
 
@@ -957,64 +822,6 @@ def validar(args):
     if not CARGO.is_file():
         return f"No encontré Rust (cargo) en {CARGO}: hace falta para compilar el parche."
     return None
-
-
-def _leer(ruta):
-    # newline="" conserva los saltos de línea del archivo (CRLF o LF) para que las anclas de varias líneas coincidan
-    with open(ruta, encoding="utf-8", newline="") as f:
-        return f.read().replace("\r\n", "\n")
-
-
-# Anclas que son el texto de un parche VIEJO (para mejorarlo en el código ya parchado): si no están, se saltan.
-MEJORAS = {*(ancla for _, ancla, _ in ESC_CAJON_MIGRACIONES), ESC_TITULO_VIEJO, ESC_PANEL_VIEJO, DESK_SOLTAR_VIEJO, DESK_RUEDA_VIEJO, "                crate::modules::luna_widgets::liquido(&mut w_ui, widget, inner);\n",
-           "            Action::LunaEscritorio(n) => desktops::go_to(n),\n"}
-
-
-MEJORAS.update(ancla for archivo, ancla, nuevo in PARCHES_MUSICA + PARCHES_ESTUDIO_MUSICA
-               if archivo == APP_RS and ("*offset = (*offset + step * 250)" in nuevo
-                                         or "let position = track.and_then" in nuevo))
-MEJORAS.add("*offset = (*offset + step * 250).clamp(-10_000, 10_000);")
-MEJORAS.update(ancla for _, ancla, _ in SUBIR_MOON_IA)  # el panel de antes de Chat/Equipo: solo en copias ya parchadas
-
-def parchar(raiz, parches=None):
-    """Pone los parches en el código de `raiz` (los ya puestos se saltan) y copia los archivos nuevos de Luna
-    System. Si alguna ancla no está exactamente una vez, no cambia NADA."""
-    raiz = Path(raiz)
-    parches = TODOS if parches is None else parches
-    textos = {}
-    # En orden y sobre el texto ya parchado: un parche puede anclarse en lo que puso otro (la bandeja en el tablero).
-    # Nada se escribe hasta que todos entran.
-    for archivo, ancla, nuevo in parches:
-        t = textos.setdefault(archivo, _leer(raiz / archivo))
-        if nuevo and nuevo in t:
-            continue
-        if not nuevo and ancla not in t:  # un parche que borra algo: ya está puesto
-            continue
-        if ancla in MEJORAS and ancla not in t:  # mejora de un parche viejo: en código nuevo no hay nada que mejorar
-            continue
-        anterior = MIGRACIONES_MOON.get((archivo, ancla))
-        if ancla not in t and anterior and anterior in t:
-            ancla = anterior
-        if t.count(ancla) != 1:
-            raise RuntimeError(f"El autor de Norbanner cambió {archivo} justo donde va el parche ('{ancla[:70]}' "
-                               f"aparece {t.count(ancla)} veces). No toqué nada: pídele a Claude que lo revise.")
-        textos[archivo] = t.replace(ancla, nuevo)
-    for archivo, t in textos.items():
-        (raiz / archivo).write_text(t, encoding="utf-8", newline="\n")
-    if any(a.startswith("apps/shell") for a, _, _ in parches):
-        for destino, origen in NUEVOS_SHELL.items():
-            (raiz / destino).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(PANEL_FUENTES / origen, raiz / destino)
-    if parches is TODOS or any(a.startswith("apps/settings") for a, _, _ in parches):
-        for destino, origen in NUEVOS.items():
-            (raiz / destino).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(PANEL_FUENTES / origen, raiz / destino)
-
-
-def parchado(raiz, parches=None):
-    parches = TODOS if parches is None else parches
-    t = {a: _leer(Path(raiz) / a) for a, _, _ in parches}
-    return all((nuevo in t[a]) if nuevo else (ancla not in t[a]) for a, ancla, nuevo in parches)
 
 
 def version_codigo(raiz):

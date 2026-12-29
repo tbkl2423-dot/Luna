@@ -256,14 +256,6 @@ def crear_capturas(capturas, escena="Juego"):
     return ("Capturas de ventana añadidas a la escena " + escena + ": " + ", ".join(hechas) + "."), hechas
 
 
-def borrar_capturas(nombres):
-    from . import obs_vivo
-    with obs_vivo.conectar() as c:
-        for n in nombres:
-            c.pedir("RemoveInput", {"inputName": n})
-    return "Capturas de ventana quitadas: " + ", ".join(nombres) + "."
-
-
 def informe(estado_obs, lista):
     """Texto del escaneo para el usuario: OBS hoy, cada directo y el contenido."""
     v = estado_obs["valores"]

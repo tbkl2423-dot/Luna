@@ -67,14 +67,12 @@ export function renombrar(d: Escritorio, de: string, a: string): Patch<Escritori
   const g = guardado(d), limpio = a.trim();
   if (!limpio || limpio === de || DE_LUNA.includes(de)) return {};
   const nombre = nombreLibre(g.themes.filter((t) => t.name !== de), limpio);
-  return { themes: g.themes.map((t) => (t.name === de ? { ...t, name: nombre } : t)), current: g.current === de ? nombre : g.current,
-    switcher: (d.switcher ?? []).map((n) => (n === de ? nombre : n)) };
+  return { themes: g.themes.map((t) => (t.name === de ? { ...t, name: nombre } : t)), current: g.current === de ? nombre : g.current };
 }
 export function borrar(d: Escritorio, nombre: string): Patch<Escritorio> {
   const g = guardado(d), themes = g.themes.filter((t) => t.name !== nombre);
   if (!themes.length || DE_LUNA.includes(nombre)) return {};
-  const base: Patch<Escritorio> = g.current === nombre ? ir(d, themes[0].name, { ...g, themes }) : { themes, current: g.current };
-  return { ...base, switcher: (d.switcher ?? []).filter((n) => n !== nombre) };
+  return g.current === nombre ? ir(d, themes[0].name, { ...g, themes }) : { themes, current: g.current };
 }
 
 // ------------------------------------------------------------ las piezas de Música

@@ -7,7 +7,6 @@ inicio), pesan pocos MB y la IA no queda corriendo.
 import glob
 import os
 import subprocess
-import tempfile
 import winreg
 import zipfile
 from pathlib import Path

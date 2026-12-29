@@ -69,10 +69,6 @@ def _info(video_url):
     return info.get("duration") or 0, alto, fps
 
 
-def _duracion(video_url):
-    return _info(video_url)[0]
-
-
 CALIDAD = "bv*[height<=1080][height>=720]/bv*[height<=1080]"
 
 

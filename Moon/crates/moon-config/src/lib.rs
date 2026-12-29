@@ -792,7 +792,6 @@ pub fn widget_min_size(kind: &str, style: &str) -> (f32, f32) {
         ("system", _) => (270.0, 130.0),
         ("claude", "chart") => (270.0, 200.0),
         ("claude", _) => (270.0, 160.0),
-        ("luna_escritorios", _) => (120.0, 48.0),
         ("luna_lista", _) => (220.0, 160.0),
         ("visualizer", "circle" | "pulse") => (150.0, 150.0),
         ("visualizer", _) => (160.0, 70.0),
@@ -838,7 +837,6 @@ pub fn widget_size(kind: &str, style: &str) -> (f32, f32) {
         ("system", _) => (330.0, 150.0),
         ("claude", "chart") => (330.0, 230.0),
         ("claude", _) => (330.0, 180.0),
-        ("luna_escritorios", _) => (368.0, 72.0),
         ("luna_reloj", _) => (720.0, 260.0),
         ("luna_lista", "abanico") => (808.0, 372.0),
         ("luna_lista", _) => (330.0, 600.0),
@@ -901,34 +899,6 @@ section!(
 );
 
 section!(
-    /// Moon: the bar that switches desktops ("Juegos | Música"). It comes out
-    /// of a screen edge.
-    SwitcherBar {
-        /// Off: there is no such bar.
-        enabled: bool = true,
-        /// The edge it comes out of.
-        side: Side = Side::Top,
-        /// Where along that edge, 0 (left or top) to 1.
-        place: f32 = 0.5,
-        /// Always in sight; otherwise it comes when the pointer nears.
-        always: bool = false,
-        /// Size of its buttons, over the designed one.
-        size: f32 = 1.0,
-        /// How solid its background is, 0–1.
-        opacity: f32 = 0.78,
-        /// Roundness of its buttons, over the designed one.
-        rounding: f32 = 1.0,
-        /// Colour of the desktop that is on: `primary`, `secondary`,
-        /// `tertiary` or a hex.
-        color: String = "primary".into(),
-        /// Its letters; empty: the theme's.
-        font: String = String::new(),
-        /// What each desktop says there, when not its own name.
-        labels: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new(),
-    }
-);
-
-section!(
     /// Moon's own desktop: widgets over the wallpaper, behind windows.
     Desktop {
         /// Moon's own desktop in place of Windows': the wallpaper, the
@@ -976,10 +946,6 @@ section!(
         themes: Vec<DesktopTheme> = Vec::new(),
         /// Moon: the name of the theme that is on.
         current: String = String::new(),
-        /// Moon: the themes offered by the desktop switcher, in order.
-        switcher: Vec<String> = vec!["Juego".into(), "Música".into()],
-        /// Moon: how and where that switcher shows.
-        switcher_bar: SwitcherBar = SwitcherBar::default(),
         /// The widgets of each arrangement of screens (keyed by their sizes,
         /// main screen first: `1536x864+1920x1080`), so the laptop alone
         /// and the laptop with a monitor each keep their own desk.
@@ -1207,16 +1173,6 @@ impl Config {
             w.x = w.x.clamp(0.0, 0.98);
             w.y = w.y.clamp(0.0, 0.98);
             w.tilt = w.tilt.clamp(-35.0, 35.0);
-        }
-        let s = &mut self.desktop.switcher_bar;
-        s.place = s.place.clamp(0.0, 1.0);
-        s.size = s.size.clamp(0.6, 2.0);
-        s.opacity = s.opacity.clamp(0.0, 1.0);
-        s.rounding = s.rounding.clamp(0.0, 2.0);
-        if !matches!(s.color.as_str(), "primary" | "secondary" | "tertiary")
-            && parse_hex(&s.color).is_none()
-        {
-            s.color = "primary".into();
         }
         let s = &mut self.services;
         s.max_volume = s.max_volume.clamp(0.1, 1.0);

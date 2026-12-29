@@ -36,7 +36,6 @@ ESTADO = "norbanner_luna.json"
 TOMAR = ("arreglo", "optimizacion")
 TEXTO = (".rs", ".ts", ".tsx", ".js", ".css", ".html", ".toml", ".json", ".md")
 NUNCA = ("updater", "pubkey", "latest.json", ".github/", "CHANGELOG", "README")  # el actualizador está apagado
-MAX_ARCHIVOS = 4
 MAX_TEXTO = 22000  # lo que se le enseña a la IA de una vez (~6-7 mil tokens)
 
 
@@ -589,60 +588,6 @@ def _correr_vigilado(args, carpeta, log, repetidas=2):
             p.kill()
         p.wait(timeout=30)
     return lineas
-
-
-class Mejora(BaseModel):
-    novedad: str
-    mejora: str
-    como: str
-
-
-class Mejoras(BaseModel):
-    mejoras: list[Mejora]
-
-
-def mejoras_diseno(cfg, desde, hasta, preguntar=None, log=print):
-    """2026-12-16, usuario: "que al actualizar Luna te diga qué es lo nuevo del diseño, qué se puede mejorar y cómo
-    mejorarlo". Lee las notas del autor, se queda con las de DISEÑO, mira los ajustes nuevos que trae su
-    configuración y tu Norbanner de ahora, y propone mejoras concretas (con la frase para pedírselas a Luna).
-    Devuelve [{"novedad", "mejora", "como"}] (lista vacía si no hubo diseño nuevo)."""
-    from . import norbanner_adaptar
-    preguntar = preguntar or norbanner_adaptar.preguntar
-    puntos = _notas(desde, hasta)
-    if not puntos:
-        return []
-    clases = clasificar(cfg, [p for _, p in puntos], preguntar, log)
-    diseno = [p for i, (_, p) in enumerate(puntos) if clases.get(i) == "diseno"]
-    if not diseno:
-        return []
-    lib = "crates/moon-config/src/lib.rs"
-    try:
-        viejo, nuevo = _archivos(desde).get(lib, ""), _archivos(hasta).get(lib, "")
-        ajustes = norbanner.ajustes_nuevos("\n".join(difflib.unified_diff(viejo.splitlines(), nuevo.splitlines(),
-                                                                          lineterm="")))
-    except Exception:  # noqa: BLE001 - sin el código, igual se sugiere con las notas
-        ajustes = []
-    try:
-        ahora = norbanner.resumen()
-    except Exception:  # noqa: BLE001
-        ahora = "(no pude leer tu Norbanner)"
-    r = preguntar(cfg, [{"role": "system", "content": SISTEMA}, {"role": "user", "content": (
-        f"Norbanner (la barra y el escritorio de esta PC) se actualizó de {desde} a {hasta}. Lo NUEVO de diseño, "
-        "según su autor:\n" + "\n".join(f"- {p}" for p in diseno)
-        + (f"\n\nAjustes nuevos que trae su configuración: {', '.join(ajustes)}" if ajustes else "")
-        + f"\n\nAsí está el Norbanner del usuario ahora: {ahora}\n\n"
-        "Para cada novedad que valga la pena (máximo 5): en `novedad` qué es, en una frase sencilla; en `mejora` "
-        "qué se puede mejorar o aprovechar en ESTE escritorio; en `como`, cómo hacerlo: la frase exacta que el "
-        "usuario le puede decir a Luna (p. ej. «pon las carpetas de apps en la barra») o el ajuste a cambiar. "
-        "Español sencillo, sin inventar funciones que no estén en la lista.")}], Mejoras, log)
-    return [m.model_dump() for m in r.mejoras[:5]]
-
-
-def mejoras_texto(mejoras):
-    if not mejoras:
-        return ""
-    return "Lo nuevo del diseño y cómo mejorarlo:\n" + "\n".join(
-        f"• {m['novedad']}\n    Se puede mejorar: {m['mejora']}\n    Cómo: {m['como']}" for m in mejoras)
 
 
 class Conviene(BaseModel):

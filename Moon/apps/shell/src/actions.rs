@@ -47,8 +47,6 @@ pub enum Action {
         windows: Vec<isize>,
     },
     StepDesktop(i32),
-    /// Parche Luna: el panel de escritorios de abajo.
-    LunaEscritorio(usize),
     /// Parche Luna: un clic en un widget de Luna del escritorio.
     LunaWidget(crate::modules::luna_widgets::Accion),
     Media(Control),

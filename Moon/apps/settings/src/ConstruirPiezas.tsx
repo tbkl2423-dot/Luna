@@ -75,7 +75,7 @@ export const MUEBLES: Mueble[] = [
   { kind: "luna_control", nombre: "Controles", que: "Volumen, brillo y accesos", grupo: "Equipo", disenos: [
     d("", "Tarjeta", "Siempre a la vista", [260, 370], [240, 330]),
     d("luna_lateral", "En la orilla", "Sale al llevar el mouse a la orilla derecha", [260, 370], [240, 330]),
-    d("luna_cajon", "Arriba, con los escritorios", "Sale junto al cambiador de la orilla de arriba", [260, 370], [240, 330]),
+    d("luna_cajon", "Arriba, escondidos", "Salen al llevar el mouse a la orilla de arriba", [260, 370], [240, 330]),
   ] },
   { kind: "calendar", nombre: "Calendario", que: "El mes, con el día de hoy marcado", grupo: "Día a día", disenos: [
     d("month", "Mes", "El mes completo", [280, 280], [240, 240]),
@@ -91,9 +91,6 @@ export const MUEBLES: Mueble[] = [
   ] },
   { kind: "luna_chat", nombre: "Chat con Luna", que: "Pídele cosas desde el escritorio", grupo: "Día a día", disenos: [
     d("", "Chat", "La conversación y dónde escribir", [460, 450], [380, 360]),
-  ] },
-  { kind: "luna_escritorios", nombre: "Cambiador de escritorios", que: "Pasa de un escritorio a otro con un clic", grupo: "Día a día", letra: true, disenos: [
-    d("", "Tarjetas", "Un botón por escritorio", [368, 72], [120, 48]),
   ] },
   { kind: "luna_apps", nombre: "Tus programas", que: "Abre tus programas con un clic", grupo: "Día a día", disenos: [
     d("", "Cuadrícula", "Los iconos en una tarjeta", [460, 540], [380, 400]),
@@ -218,7 +215,6 @@ function Dibujo({ w, p, W, H }: { w: DeskWidget; p: Palette; W: number; H: numbe
     case "notes/list": return <>{["Tarea", "Ejercicio", "Editar video"].map((l, i) => <g key={l}><rect x={W * 0.09} y={H * (0.16 + i * 0.26)} width={W * 0.09} height={W * 0.09} rx={6} fill={i ? "none" : c} stroke={c} strokeWidth={3} /><Texto x={W * 0.25} y={H * (0.16 + i * 0.26) + W * 0.075} t={W * 0.085} c={i ? on : gris} f={f} w={500}>{l}</Texto></g>)}</>;
     case "notes/paper": case "notes/": return <>{[0, 1, 2, 3, 4].map((i) => <line key={i} x1={W * 0.08} x2={W * 0.92} y1={H * (0.26 + i * 0.16)} y2={H * (0.26 + i * 0.16)} stroke={gris} strokeOpacity={0.35} strokeWidth={2} />)}<Texto x={W * 0.08} y={H * 0.23} t={W * 0.085} c={c} f={f}>Mis notas</Texto><Texto x={W * 0.08} y={H * 0.39} t={W * 0.07} c={on} f={f} w={400}>Escribe aquí…</Texto></>;
     case "luna_control/": case "luna_control/luna_lateral": case "luna_control/luna_cajon": return <>{[0.72, 0.45].map((q, i) => <g key={i}><rect x={W * (0.16 + i * 0.4)} y={H * 0.08} width={W * 0.28} height={H * 0.55} rx={W * 0.12} fill={alto} /><rect x={W * (0.16 + i * 0.4)} y={H * (0.08 + 0.55 * (1 - q))} width={W * 0.28} height={H * 0.55 * q} rx={W * 0.12} fill={i ? c2 : c} /></g>)}{[0, 1, 2].map((i) => <circle key={i} cx={W * (0.22 + i * 0.28)} cy={H * 0.8} r={W * 0.1} fill={i ? alto : c} />)}</>;
-    case "luna_escritorios/": return <>{["Juegos", "Música"].map((l, i) => <g key={l}><rect x={W * (0.03 + i * 0.48)} y={H * 0.12} width={W * 0.46} height={H * 0.76} rx={H * 0.24} fill={i ? alto : c} fillOpacity={i ? 1 : 0.35} /><Texto x={W * (0.26 + i * 0.48)} y={H * 0.6} t={H * 0.28} c={i ? on : c} a="middle">{l}</Texto></g>)}</>;
     case "luna_lista/": case "luna_lista/sona": case "luna_lista/nombres": return <>{["Tu canción", "La que sigue", "Otra más", "Y otra", "La de siempre"].map((l, i) => { const h = H / 5.4, foto = w.style !== "nombres", x = foto ? h * 0.95 : W * 0.06;
       return <g key={l} opacity={i ? 0.95 - i * 0.12 : 1}>{!i && <rect x={2} y={H * 0.03} width={W - 4} height={h * 0.92} rx={12} fill={c} opacity={0.28} />}{foto && <rect x={W * 0.03} y={H * 0.03 + i * h + h * 0.1} width={h * 0.72} height={h * 0.72} rx={6} fill={i ? alto : c} />}
         <Texto x={x} y={H * 0.03 + i * h + h * 0.45} t={h * 0.24} c={i ? on : c}>{l}</Texto><Texto x={x} y={H * 0.03 + i * h + h * 0.74} t={h * 0.19} c={gris} w={400}>Artista</Texto></g>; })}</>;

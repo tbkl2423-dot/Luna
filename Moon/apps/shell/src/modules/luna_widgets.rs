@@ -563,15 +563,6 @@ pub fn draw(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect, index: usize, vie
         "luna_apps" => apps(ui, r, index, view),
         "luna_reloj" => reloj(ui, widget, r),
         "luna_lista" => luna_vitrina::lista_pieza(ui, widget, card, view.screen >= FOTOS),
-        "luna_escritorios" => {
-            let estilo = crate::modules::window_list::LunaEscEstilo {
-                color: ui.pal.primary,
-                letra: widget.font.clone(),
-                esquinas: 1.0,
-                tamano: (card.h / 72.0).clamp(1.0, 2.0),
-            };
-            crate::modules::window_list::luna_escritorios_tarjetas(ui, card.inset(8.0), &estilo);
-        }
         "luna_control" if widget.style == "luna_cajon" => {},
         "luna_control" if widget.style == "luna_lateral" => lateral(ui, r),
         "luna_control" => control(ui, widget, r),
@@ -2018,29 +2009,22 @@ fn rejilla_bandeja(ui: &mut Ui, col: Rect) {
     }
 }
 
-fn controles_en_cajon(config: &moon_config::Config) -> bool {
+/// ¿Este escritorio lleva los controles escondidos en la orilla de arriba?
+#[must_use]
+pub fn controles_en_cajon(config: &moon_config::Config) -> bool {
     config.desktop.widgets.iter().any(|w| w.kind == "luna_control" && w.style == "luna_cajon")
 }
 
-pub fn escritorios_con_controles_size(ui: &crate::ui::Ctx) -> (f32, f32) {
-    if !ui.config.desktop.switcher_bar.enabled {
-        return (0.0, 0.0);
-    }
-    let (w, h) = crate::modules::window_list::luna_escritorios_size(ui);
-    // 2026-12-17 ("la idea está bien pero la ejecutó mal"): del ancho de los escritorios (antes 480 con un hueco
-    // vacío), brillo en un renglón e iconos del sistema abajo.
-    if controles_en_cajon(ui.config) { (w.max(300.0), h + 104.0) } else { (w, h) }
+pub fn cajon_controles_size(ui: &crate::ui::Ctx) -> (f32, f32) {
+    if controles_en_cajon(ui.config) { (540.0, 110.0) } else { (0.0, 0.0) }
 }
 
-pub fn escritorios_con_controles_draw(ui: &mut Ui, r: Rect) {
-    if !controles_en_cajon(ui.config) {
-        crate::modules::window_list::luna_escritorios_draw(ui, r);
-        return;
-    }
-    // Sin fondo ("quítale el fondo a todo"): las tarjetas de escritorio ya traen el suyo.
-    let tarjetas = Rect::new(r.x, r.y, r.w, r.h - 104.0);
-    crate::modules::window_list::luna_escritorios_draw(ui, tarjetas);
-    let cajon = Rect::new(r.x + 12.0, tarjetas.bottom() + 6.0, r.w - 24.0, 98.0);
+/// El cajón de la orilla de arriba: el brillo en un renglón y los iconos del sistema abajo.
+pub fn cajon_controles_draw(ui: &mut Ui, r: Rect) {
+    // Con fondo propio: en Música sale encima del buscador y sin él se enciman.
+    let fondo = ui.pal.surface.with_alpha(0.96);
+    ui.p.rect(r, ui.t.rounding.large, fondo);
+    let cajon = Rect::new(r.x + 12.0, r.y + 6.0, r.w - 24.0, 98.0);
     let y_brillo = cajon.y;
     sombra_icono(ui, icons::BRIGHTNESS_HIGH, cajon.x + 10.0, y_brillo + 15.0, 18.0, Color::rgba(1.0, 1.0, 1.0, 0.9));
     if let Some((monitor, valor)) = ui.state.brightness.iter().next().map(|(m, v)| (*m, *v)) {

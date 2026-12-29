@@ -298,9 +298,6 @@ def test_luces_por_nota(tmp_path):
     nivel, golpe, c = luces.leer_notas(f, ahora_ms=1200)
     assert nivel == 0.5 and c[9] == 1.0
     assert luces.leer_notas(f, ahora_ms=5000) is None  # vieja: Norbanner ya no escucha
-    pal = luces.paleta_notas(c)
-    assert pal[0] == tuple(map(float, luces.COLORES_NOTAS[9])) and pal[1] == tuple(map(float, luces.COLORES_NOTAS[4]))
-    assert len(pal) == 4
     import pathlib
     import re
     rs = pathlib.Path(luces.__file__).parent / "norbanner_panel" / "luna_notas.rs"
@@ -339,11 +336,6 @@ def test_leds_combinan_con_el_fondo(tmp_path):
         assert abs(colorsys.rgb_to_hls(*(v / 255 for v in c))[0] - tonos_fondo[i % 4]) < 0.01
     assert len({tuple(round(v) for v in c) for c in notas}) == 12  # todas distintas
     assert all(max(c) < 250 and max(c) > 60 for c in notas)  # ni blanco ni negro
-    croma = [0.0] * 12
-    croma[5] = 1.0
-    assert luces.paleta_notas(croma, colores=notas)[0] == notas[5]
-    g = luces.degradado_notas(notas[5], notas[9])  # regla del mármol: degradado entre las 2 notas, sin blanco
-    assert g[0] == pytest.approx(notas[5], abs=0.01) and g[3] == pytest.approx(notas[9], abs=0.01) and all(min(c) < 250 for c in g)
 
 
 RELOJ_PEDIDO = ("el relog en todos los escritorios debe ser asi [Image #4], la barra de musica no se debe poder mover y "
@@ -633,10 +625,6 @@ def test_parches_barras():
     rs = (nu.PANEL_FUENTES / "luna_widgets.rs").read_text(encoding="utf-8")
     assert "fn deslizando" in rs and "Slider::MediaSeek" in rs and wl.MARCAS["lyrics"].decode() in rs
     assert any("split_once" in nuevo for _, _, nuevo in nu.PARCHES_BARRAS)
-    assert nu.ESC_TITULO_VIEJO in nu.MEJORAS
-    assert "Juegos" in nu.ESCRITORIOS_RS and "Música" in nu.ESCRITORIOS_RS
-    assert "LunaEscritorioNuevo" not in nu.ESCRITORIOS_RS
-    assert "Limpio" not in nu.ESCRITORIOS_RS.split("luna_escritorios_draw", 1)[1]
 
 
 def test_atajo_volumen_boton(monkeypatch):
@@ -1060,7 +1048,6 @@ def test_leds_iguales_a_las_ondas(tmp_path):
     f.write_text("1000 10 10 10;200 0 0;150 50 50;250 200 200", encoding="utf-8")
     ondas = luces.leer_ondas(f, ahora_ms=1200)
     assert ondas[1] == (200.0, 0.0, 0.0)
-    assert luces.leds_de_ondas(ondas) == [(200.0, 0.0, 0.0), (150.0, 50.0, 50.0), (200.0, 0.0, 0.0), (250.0, 200.0, 200.0)]
     assert luces.leer_ondas(f, ahora_ms=5000) is None  # vieja: los LED vuelven a lo suyo
 
 

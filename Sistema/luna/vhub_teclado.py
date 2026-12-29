@@ -35,11 +35,6 @@ class _InterfaceData(ctypes.Structure):
                 ("Flags", wintypes.DWORD), ("Reserved", ctypes.c_void_p)]
 
 
-class _Attributes(ctypes.Structure):
-    _fields_ = [("Size", wintypes.ULONG), ("VendorID", wintypes.USHORT),
-                ("ProductID", wintypes.USHORT), ("VersionNumber", wintypes.USHORT)]
-
-
 class _Caps(ctypes.Structure):
     _fields_ = [("Usage", wintypes.USHORT), ("UsagePage", wintypes.USHORT),
                 ("InputReportByteLength", wintypes.USHORT), ("OutputReportByteLength", wintypes.USHORT),

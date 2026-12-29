@@ -145,7 +145,7 @@ fn juntar(a: serde_json::Value, b: serde_json::Value) -> serde_json::Value {
 /// La barra que se está cambiando: Moon la deja a la vista mientras tanto ("none" = ninguna).
 #[tauri::command]
 pub async fn construir_zona(zona: String) {
-    if matches!(zona.as_str(), "barra" | "cambiador" | "none") {
+    if matches!(zona.as_str(), "barra" | "none") {
         let _ = shell_link::send(&format!("desktop zone {zona}"));
     }
 }

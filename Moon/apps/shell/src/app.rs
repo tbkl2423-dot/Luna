@@ -361,7 +361,7 @@ pub fn is_known_command(command: &str) -> bool {
             | ["lyrics", "toggle"]
             | ["desktop", "edit", "on" | "off" | "panel"]
             | ["desktop", "designs"]
-            | ["desktop", "zone", "barra" | "cambiador" | "none"]
+            | ["desktop", "zone", "barra" | "none"]
             | ["desktop", "select", _]
             | ["workspace", _]
             | ["osd", "show" | "mixer"]
@@ -1154,7 +1154,7 @@ pub struct App {
     live_blocked: bool,
     live_checked: Option<Instant>,
     live_musica: bool,
-    /// Moon: the bar being changed in Construir (`barra`, `cambiador` or
+    /// Moon: the bar being changed in Construir (`barra` or
     /// nothing), kept in sight meanwhile.
     obra_zona: String,
     /// When the music last redrew the frame and the bar.
@@ -2190,26 +2190,6 @@ impl App {
             screen.set_fullscreen(fullscreen, self.config.appearance.anim(), Instant::now());
         }
         self.refresh_covered();
-        self.mark_all_dirty();
-    }
-
-    /// Parche Luna: el panel de arriba elige Juegos (0) o Música (1).
-    fn luna_poner_escritorio(&mut self, n: usize) {
-        let elegibles = crate::modules::window_list::luna_elegibles(&self.config);
-        let Some((nombre, _)) = elegibles.get(n).cloned() else { return };
-        let Some(tema) = self.config.desktop.themes.iter().find(|tema| tema.name == nombre).cloned() else {
-            return;
-        };
-        self.save_config(|c| {
-            c.desktop.widgets = tema.widgets.clone();
-            c.desktop.current = tema.name.clone();
-            c.desktop.arrange = tema.arrange.clone();
-            c.desktop.hover_effect = tema.hover_effect.clone();
-            if !c.desktop.layout_key.is_empty() {
-                c.desktop.layouts.insert(c.desktop.layout_key.clone(), tema.widgets.clone());
-            }
-        });
-        self.sync_desks();
         self.mark_all_dirty();
     }
 
@@ -4016,7 +3996,6 @@ impl App {
             }
             Action::ActivateApp { desktop, windows } => self.activate_app(desktop, &windows),
             Action::StepDesktop(delta) => desktops::step(delta),
-            Action::LunaEscritorio(n) => self.luna_poner_escritorio(n),
             Action::LunaWidget(crate::modules::luna_widgets::Accion::IrALetra(ms)) => {
                 use crate::modules::luna_widgets as musica;
                 let ajuste = self.state.lyrics.as_ref().map_or(0, |l| l.offset_ms);
@@ -6197,21 +6176,19 @@ impl App {
                     screen.dirty = true;
                 }
             }
-            // Parche Luna: los escritorios, al acercar el mouse al borde de arriba, en medio (no con el lanzador abierto).
+            // Moon: los controles de arriba (brillo e iconos), al acercar el mouse a la orilla, en medio.
             {
-                let open = p.escritorios_open;
-                let cambiador = &config.desktop.switcher_bar;
-                let edge = Edge::from(cambiador.side);
-                let abierto = screen.escritorios.wanted;
-                let dentro = cambiador.enabled
+                let open = p.controles_open;
+                let shown = if screen.controles.wanted { open.h } else { 0.0 };
+                let dentro = crate::modules::luna_widgets::controles_en_cajon(&config)
                     && !screen.launcher.wanted
-                    && (cambiador.always
-                        || self.obra_zona == "cambiador"
-                        || pointer.is_some_and(|punto| {
-                            crate::screen::cambiador_llamado(open, edge, abierto, rounding, punto)
-                        }));
-                if dentro != screen.escritorios.wanted {
-                    screen.escritorios.set(dentro, scale, now);
+                    && pointer.is_some_and(|(x, y)| {
+                        x >= open.x - rounding
+                            && x <= open.right() + rounding
+                            && y < open.y.max(3.0) + shown
+                    });
+                if dentro != screen.controles.wanted {
+                    screen.controles.set(dentro, scale, now);
                     screen.dirty = true;
                 }
             }

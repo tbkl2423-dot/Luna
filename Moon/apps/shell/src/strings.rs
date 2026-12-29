@@ -52,7 +52,6 @@ pub struct Strings {
     pub action_quit_desc: &'static str,
     pub no_wallpapers: &'static str,
     pub nothing_playing: &'static str,
-    pub os_build: &'static str,
     /// The background apps bubble.
     pub tray_close: &'static str,
     /// The bubble about a newer version.
@@ -80,16 +79,9 @@ pub struct Strings {
     pub action_desktop: &'static str,
     pub action_desktop_desc: &'static str,
     pub unknown_artist: &'static str,
-    pub up_for: &'static str,
     pub cpu: &'static str,
     pub memory: &'static str,
     pub storage: &'static str,
-    pub day: &'static str,
-    pub days: &'static str,
-    pub hour: &'static str,
-    pub hours: &'static str,
-    pub minute: &'static str,
-    pub minutes: &'static str,
 }
 
 const EN: Strings = Strings {
@@ -138,7 +130,6 @@ const EN: Strings = Strings {
     action_quit_desc: "Close Moon and bring back the taskbar",
     no_wallpapers: "No wallpapers yet: upload them in Construir",
     nothing_playing: "Nothing playing",
-    os_build: "Build",
     tray_close: "Close",
     update_title: "New version",
     pin_to_bar: "Pin to bar",
@@ -160,16 +151,9 @@ const EN: Strings = Strings {
     action_desktop: "Desktop widgets",
     action_desktop_desc: "Add, move and style the widgets on the desktop",
     unknown_artist: "Unknown artist",
-    up_for: "Up",
     cpu: "CPU",
     memory: "Memory",
     storage: "Storage",
-    day: "day",
-    days: "days",
-    hour: "hour",
-    hours: "hours",
-    minute: "minute",
-    minutes: "minutes",
 };
 
 const ES: Strings = Strings {
@@ -218,7 +202,6 @@ const ES: Strings = Strings {
     action_quit_desc: "Cierra Moon y devuelve la barra de tareas",
     no_wallpapers: "Aún no subes fondos: hazlo en Construir",
     nothing_playing: "No se reproduce nada",
-    os_build: "Compilación",
     tray_close: "Cerrar",
     update_title: "Nueva versión",
     pin_to_bar: "Fijar en la barra",
@@ -240,16 +223,9 @@ const ES: Strings = Strings {
     action_desktop: "Widgets del escritorio",
     action_desktop_desc: "Añade, mueve y personaliza los widgets del escritorio",
     unknown_artist: "Artista desconocido",
-    up_for: "Encendido",
     cpu: "CPU",
     memory: "Memoria",
     storage: "Disco",
-    day: "día",
-    days: "días",
-    hour: "hora",
-    hours: "horas",
-    minute: "minuto",
-    minutes: "minutos",
 };
 
 const FR: Strings = Strings {
@@ -298,7 +274,6 @@ const FR: Strings = Strings {
     action_quit_desc: "Fermer Moon et rendre la barre des tâches",
     no_wallpapers: "Aucun fond : ajoutez-en dans Construir",
     nothing_playing: "Aucune lecture",
-    os_build: "Build",
     tray_close: "Fermer",
     update_title: "Nouvelle version",
     pin_to_bar: "Épingler à la barre",
@@ -320,16 +295,9 @@ const FR: Strings = Strings {
     action_desktop: "Widgets du bureau",
     action_desktop_desc: "Ajoutez, déplacez et personnalisez les widgets du bureau",
     unknown_artist: "Artiste inconnu",
-    up_for: "Allumé",
     cpu: "CPU",
     memory: "Mémoire",
     storage: "Disque",
-    day: "jour",
-    days: "jours",
-    hour: "heure",
-    hours: "heures",
-    minute: "minute",
-    minutes: "minutes",
 };
 
 const PT: Strings = Strings {
@@ -378,7 +346,6 @@ const PT: Strings = Strings {
     action_quit_desc: "Feche o Moon e devolva a barra de tarefas",
     no_wallpapers: "Nenhum papel de parede: envie em Construir",
     nothing_playing: "Nada tocando",
-    os_build: "Build",
     tray_close: "Fechar",
     update_title: "Nova versão",
     pin_to_bar: "Fixar na barra",
@@ -400,16 +367,9 @@ const PT: Strings = Strings {
     action_desktop: "Widgets da área de trabalho",
     action_desktop_desc: "Adicione, mova e personalize os widgets da área de trabalho",
     unknown_artist: "Artista desconhecido",
-    up_for: "Ligado",
     cpu: "CPU",
     memory: "Memória",
     storage: "Disco",
-    day: "dia",
-    days: "dias",
-    hour: "hora",
-    hours: "horas",
-    minute: "minuto",
-    minutes: "minutos",
 };
 
 static CURRENT: AtomicU8 = AtomicU8::new(0);

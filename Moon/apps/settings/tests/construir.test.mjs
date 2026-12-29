@@ -5,7 +5,7 @@ import { borrar, conDatos, diferencia, guardado, hueco, ir, nuevoEscritorio, pue
 
 const pieza = (kind) => ({ kind, style: "", x: 0, y: 0, width: 100, height: 100 });
 const desk = () => ({
-  widgets: [pieza("clock")], current: "Estudio", switcher: ["Juego", "Estudio"], arrange: "free", hoverEffect: "lift",
+  widgets: [pieza("clock")], current: "Estudio", arrange: "free", hoverEffect: "lift",
   themes: [{ name: "Juego", widgets: [] }, { name: "Estudio", widgets: [pieza("clock")] }, { name: "Copia", widgets: [pieza("clock")] }],
 });
 const con = (d, p) => ({ ...d, ...p });
@@ -39,12 +39,10 @@ test("nuevo, renombrar y borrar", () => {
   assert.deepEqual(n.widgets, [pieza("system")]);
   const r = renombrar(desk(), "Estudio", " Trabajo ");
   assert.equal(r.current, "Trabajo");
-  assert.deepEqual(r.switcher, ["Juego", "Trabajo"]);
   assert.deepEqual(renombrar(desk(), "Juego", "Otro"), {});  // Luna lo busca por su nombre
   assert.deepEqual(borrar(desk(), "Juego"), {});
   const b = borrar(desk(), "Estudio");
   assert.equal(b.current, "Juego");
-  assert.deepEqual(b.switcher, ["Juego"]);
   assert.equal(b.themes.length, 2);
 });
 

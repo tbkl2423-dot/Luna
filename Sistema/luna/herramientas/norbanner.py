@@ -50,7 +50,6 @@ OPCIONES = {"theme.source": ["wallpaper", "accent", "custom"], "theme.mode": ["d
             "launcher.hotkey": ["super", "alt+space", "ctrl+space", "none"],
             "dashboard.mediaStyle": ["front", "classic"],
             "dashboard.performanceStyle": ["rings", "tiles", "caelestia"],  # desde 0.1.90
-            "desktop.switcherBar.side": _LADOS4,
             "bar.userButton.picture": ["photo", "logo", "image", "power"],
             "bar.userButton.shape": ["round", "soft", "square", "none"],
             "bar.userButton.click": ["menu", "session"],

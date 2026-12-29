@@ -12,7 +12,6 @@ Todo pasa en una carpeta aparte (Fuentes\\Moon-nueva). Con tu «sí» se instala
 import difflib
 import json
 import re
-import shutil
 import zipfile
 from collections import Counter
 from contextlib import nullcontext

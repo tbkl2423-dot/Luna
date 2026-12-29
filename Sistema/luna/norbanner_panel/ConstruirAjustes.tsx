@@ -84,14 +84,12 @@ export const RANGOS: Record<string, [number, number, number, string]> = {
   "appearance.transparency.layers": [0, 1, 0.05, ""], "border.smoothing": [0, 80, 1, " px"], "services.maxVolume": [0.1, 1, 0.05, ""], "desktop.customIconSize": [16, 64, 1, " px"],
 };
 
-/** La barra de escritorios tiene su propia sección (ConstruirCambiador). */
-const CAMBIADOR = ["enabled", "side", "place", "always", "size", "opacity", "rounding", "color", "font"].map((k) => `desktop.switcherBar.${k}`);
-/** Y tu botón, la suya (ConstruirBoton). */
+/** Tu botón tiene su propia sección (ConstruirBoton). */
 const BOTON = ["bar.logo", ...["picture", "shape", "ring", "beat", "size", "color", "click", "hover"].map((k) => `bar.userButton.${k}`)];
-const PROPIAS = new Set(["bar.entries", ...BOTON, ...CAMBIADOR, "appearance.font.family.sans", ...ANIMACIONES.flatMap((x) => x[1]), "bar.statusIcons", "dashboard.sections", "theme.variant", "theme.sourceColor",
+const PROPIAS = new Set(["bar.entries", ...BOTON, "appearance.font.family.sans", ...ANIMACIONES.flatMap((x) => x[1]), "bar.statusIcons", "dashboard.sections", "theme.variant", "theme.sourceColor",
   ...Object.values(GRUPOS_AJUSTES).flat().flatMap((t) => t.opciones.flatMap((x) => Object.keys(x.pone)))]);
 /** Lo único que no se construye: datos internos de Moon, y su actualizador viejo (instalaría Moon encima). Las piezas van aparte. */
-const INTERNO = /^(version|launcher\.settingsSeen|general\.(autoUpdate|checkUpdates)|dashboard\.mascot|desktop\.(layoutKey|locked|liveWallpaper|widgets|layouts|themes|current|switcher|switcherBar\.labels|iconCells|iconCategories|fences)|bar\.(pins|folders))(\.|$)/;
+const INTERNO = /^(version|launcher\.settingsSeen|general\.(autoUpdate|checkUpdates)|dashboard\.mascot|desktop\.(layoutKey|locked|liveWallpaper|widgets|layouts|themes|current|iconCells|iconCategories|fences)|bar\.(pins|folders))(\.|$)/;
 
 /** Todos los ajustes de Moon, por ruta. Sale de la configuración real: un ajuste nuevo aparece solo. */
 export function leer(config: Config): Ajustes {
@@ -114,7 +112,7 @@ export const demas = (a: Ajustes) => Object.keys(a).filter((r) => !PROPIAS.has(r
 const SECCION: Record<string, string> = { appearance: "Apariencia", general: "General", border: "Marco", bar: "Barra", dashboard: "Tablero", launcher: "Menú de programas", osd: "Avisos", session: "Apagar y salir", services: "Clima, hora y volumen", paths: "Carpetas", desktop: "Escritorio", theme: "Colores" };
 const NOMBRE: Record<string, string> = {
   "appearance.animScale": "Duración de todas", "appearance.bounce": "Rebote al abrir", "appearance.neonFrame": "Encendida", "desktop.hoverEffect": "Iconos al pasar el mouse",
-  "appearance.paces.launcher": "Menú de programas", "appearance.paces.dashboard": "Tablero", "appearance.paces.windows": "Vistas de ventanas", "appearance.paces.desktops": "Cambiador de escritorios", "appearance.paces.mixer": "Volumen por programa", "appearance.paces.osd": "Aviso de volumen y brillo", "appearance.paces.tray": "Programas ocultos",
+  "appearance.paces.launcher": "Menú de programas", "appearance.paces.dashboard": "Tablero", "appearance.paces.windows": "Vistas de ventanas", "appearance.paces.desktops": "Controles de la orilla de arriba", "appearance.paces.mixer": "Volumen por programa", "appearance.paces.osd": "Aviso de volumen y brillo", "appearance.paces.tray": "Programas ocultos",
   "appearance.paces.session": "Panel de apagar", "appearance.paces.network": "Red y Bluetooth", "appearance.paces.battery": "Batería", "appearance.paces.keyboard": "Teclado", "appearance.paces.folder": "Carpetas", "appearance.paces.lyrics": "Isla de la letra", "appearance.paces.update": "Aviso de versión nueva",
   "appearance.spacing.scale": "Espacio entre elementos", "appearance.padding.scale": "Aire dentro de los paneles", "appearance.font.family.sans": "Letra de todo Moon",
   "appearance.font.family.mono": "Letra de números y código", "appearance.font.family.material": "Letra de los iconos", "appearance.font.size.scale": "Tamaño de la letra",

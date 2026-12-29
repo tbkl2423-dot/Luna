@@ -36,7 +36,6 @@ def _cli():
 
 def _bajar_cli():
     """Baja lively_command_utility.zip del GitHub oficial de Lively a CLI_CARPETA."""
-    import tempfile
     import zipfile
     from .sistema import descargar, ultima_release
     url, _ = ultima_release("lively-community/lively", r"lively_command_utility\.zip")

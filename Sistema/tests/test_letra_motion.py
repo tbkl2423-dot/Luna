@@ -12,7 +12,6 @@ def test_la_clave_coincide_con_rust():
     assert lm.clave("Can’t Stop") == "cantstop"
     assert lm.clave("Chop Suey!") == "chopsuey"
     assert lm.clave("Ex;Curse Velvet (2026 Ver)") == "excursevelvet2026ver"
-    assert lm.artista_limpio("Zoé — MTV Unplugged") == "Zoé"
 
 
 def test_el_indice_publica_por_titulo_y_artista_y_por_titulo_solo(tmp_path):
@@ -59,11 +58,6 @@ def test_la_marca_del_exe_coincide():
     rs = (RS.parent / "luna_widgets.rs").read_text(encoding="utf-8")
     marca = re.search(r'pub const MUSICA2: &str = "(\w+)"', rs).group(1)
     assert widgets_luna.MARCAS["lyrics"] == marca.encode()
-
-
-def test_solo_cuentan_los_renglones_favoritos():
-    assert lm.es_favorita("Pista 1 Black Catcher ビッケブランカ Se agregó a Favoritos 3 minutos")
-    assert not lm.es_favorita("Pista 2 Otra Artista Álbum 3 minutos")
 
 
 PEDIDO_MSI = ("cuando no suena nada de musica conserca el wallpaper que tengo no dejes una pantalla en nehro y hay "

@@ -64,6 +64,8 @@ def pc(tmp_path, monkeypatch):
     from luna import ventiladores
     estado["ventiladores"] = []
     monkeypatch.setattr(ventiladores, "cambiar", lambda p: estado["ventiladores"].append(p) or f"Ventiladores en {p}.")
+    from luna import luces  # el escritorio de la PC de verdad no cuenta: en reposo es Limpio y tick no hace nada
+    monkeypatch.setattr(luces, "escritorio_limpio", lambda *a: False)
     monkeypatch.setattr(pl, "_fanctrl_corriendo", lambda: True)
     monkeypatch.setattr(ventiladores, "pendiente", lambda: False)
     falso_exe = tmp_path / "FanControl.exe"

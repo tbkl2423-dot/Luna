@@ -326,9 +326,6 @@ impl App {
             return None;
         }
         let screen = &self.screens[i];
-        if screen.escritorios.wanted && screen.placements.escritorios_open.contains(x, y) {
-            return Some("cambiador");
-        }
         let a_la_vista = (self.config.bar.persistent && !screen.bar_covered) || screen.bar_hovered;
         (a_la_vista && screen.over_bar(x, y, self.config.bar.side)).then_some("barra")
     }

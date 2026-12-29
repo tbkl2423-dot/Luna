@@ -1,5 +1,10 @@
 # Cambios
 
+## 3.4.1 — 2026-12-28: fuera la barra de escritorios y el código sin uso
+
+- **Moon ya no tiene la barra de arriba «Juegos | Home | Música»**, ni su sección ni su pieza en Construir. Los escritorios siguen: Luna los cambia sola, y a mano se cambian en Construir.
+- En Música, la orilla de arriba saca solo el brillo y los iconos del sistema.
+- **Se quitó código que nada ejecutaba**: la maquinaria para ponerle parches a Norbanner (Moon es el código principal desde la 3.2.0), la pantalla de carga vieja, las investigaciones guardadas, tarjetas viejas del tablero y funciones sueltas.
 ## 3.4.0 — 2026-12-23: motor de música propio y Ollama recortado desde la instalación
 
 ### Música

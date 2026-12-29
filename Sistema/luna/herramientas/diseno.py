@@ -688,7 +688,6 @@ def modo_juego(cfg, activar, pausar_widgets=False):
 
 def instalar_skin(cfg, url):
     """Camino 1 de replicar: descarga el .rmskin original y lo abre con el instalador de Rainmeter."""
-    import tempfile
     from .sistema import descargar
     archivo = descargar(url, carpeta_temporal() / (url.rsplit("/", 1)[1].split("?")[0] or "skin.rmskin"))
     instalador = programas.exe(cfg, "rainmeter").parent / "SkinInstaller.exe"

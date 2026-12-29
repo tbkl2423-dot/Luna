@@ -497,7 +497,7 @@
     "muestrame los escritorios virtuales abajo",
     "panel de escritorios en el borde de abajo"
    ],
-   "sabe": "Ya está (2026-12-16): cajón nuevo de Norbanner en el borde de abajo (PARCHES_ESCRITORIOS en norbanner_update.py; código en norbanner_panel/escritorios_luna.rs, insertado en window_list.rs). Al acercar el mouse abajo (sin el lanzador abierto) sale una tarjeta por escritorio virtual con los íconos de sus apps abiertas; el actual va resaltado. Clic en la tarjeta = cambiar a ese escritorio (desktops::go_to); clic en un ícono = trae esa app; + = escritorio nuevo (Win+Ctrl+D); el botón de cuadritos = Vista de tareas de Windows. Si se cambia escritorios_luna.rs, hay que reemplazar el bloque viejo en window_list.rs del código ya parchado (no se duplica solo) y recompilar."
+   "sabe": "Se quitó el 2026-12-28 porque el usuario ya no la usaba: Moon ya no tiene barra ni pestaña de escritorios. Los escritorios los cambia Luna sola (vigia.seguir_escritorio). Para ponerlos a mano: Construir > Escritorios, o pedírselo a Luna."
   },
   {
    "frase": "hay archivos en el disco de ia que no se usan asi que elimina todo lo que no se usa y el disco ponle de nombre Luna y organisa bien ese disco ya que la configuracion que tenemos es la que quiero que tenga luna en las computadoras con todo y programs que luna ocupa",
@@ -1771,10 +1771,9 @@
    "frase": "el escritorio de juego es el de stream tambien esta disenado solo para testear juego y obs juntos o separados la prioridad de este escritorio son esas dos cosas, la musica y el diseno lo hace claude con ayuda de codex, en la parte superior de la pantalla al darle mas me deben salir las opciones de escritorios que tengo en este caso solo Juegos y Musica, el escritorio limpio esta pensado para cuando la pc no tiene actividad mostrar ese escritorio como un modo suspendido",
    "tambien": [
     "el escritorio de juego tambien es el de stream",
-    "en el panel de arriba solo juegos y musica",
     "el escritorio limpio es cuando la pc no tiene actividad"
    ],
-   "sabe": "El escritorio Juego es también el de stream: sirve para probar el juego y OBS juntos o por separado, y esas dos cosas tienen prioridad. Si hay juego u OBS, la vigía pone Juego. Si no, y suena música, pone Música. El diseño de Música lo hacen Claude y Codex; Luna no lo rediseña. Arriba, al abrir el panel de escritorios, solo salen Juegos y Música. Limpio no se elige ahí: la vigía lo pone cuando no hay juego, ni OBS, ni música, y no hay teclado ni mouse durante 3 minutos, como modo suspendido. Al volver la actividad, regresa el escritorio que estaba."
+   "sabe": "El escritorio Juego es también el de stream: sirve para probar el juego y OBS juntos o por separado, y esas dos cosas tienen prioridad. Si hay juego u OBS, la vigía pone Juego. Si no, y suena música, pone Música. El diseño de Música lo hacen Claude y Codex; Luna no lo rediseña. La pestaña de arriba para elegirlos se quitó el 2026-12-28: Luna los cambia sola. Limpio: la vigía lo pone cuando no hay juego, ni OBS, ni música, y no hay teclado ni mouse durante 3 minutos, como modo suspendido. Al volver la actividad, regresa el escritorio que estaba."
   },
   {
    "frase": "tambien configura las luces led en el escritorio limpio deben apgarce ya que limpio es para reducir el uso de energia asi que apaga todo asta que se vea actividad por parte del usuario solo deja el wallpaper animado, en juego las leds deben mostrar lo que estoy viendo en pantalla y en musica las notas ya esta configurado eso en musica",
@@ -1917,6 +1916,14 @@
     "usa la tecnologia de sona para videos, audio y letra"
    ],
    "sabe": "Lo hace la vigía sola (luna/sona.py) al estar en el escritorio Música: lee, sin escribir, la biblioteca de Sona y le pasa a Moon la letra sincronizada y el video musical de las canciones que el usuario descargó dentro de Sona. El audio, la portada y los botones llegan por Windows. Sirve para los tres diseños. Sin Sona instalado no hace nada. Los videos propios van en Datos\\Musica\\Videos como «Artista - Título.mp4»."
+  },
+  {
+   "frase": "quita este widget ya no se nesecita [la pestaña de arriba con Juegos, Home y Música]",
+   "tambien": [
+    "quita la pestaña donde salen los tipos de escritorios",
+    "quita la barra de escritorios"
+   ],
+   "sabe": "Hecho el 2026-12-28 en el código de Moon, no con un ajuste: ya no existen desktop.switcher ni desktop.switcherBar. Los escritorios siguen y Luna los cambia sola. En Música, la orilla de arriba solo saca el brillo y los iconos del sistema (luna_control, estilo luna_cajon)."
   }
  ]
 }

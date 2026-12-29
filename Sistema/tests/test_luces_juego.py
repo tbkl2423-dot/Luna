@@ -40,9 +40,6 @@ def test_limpio_apaga_juego_copia_pantalla_y_musica_sigue_en_notas(tmp_path):
     assert luces.escritorio_limpio(limpio) and not luces.escritorio_juego(limpio)
     assert luces.escritorio_juego(juego) and not luces.escritorio_limpio(juego)
     assert luces.escritorio_musica(musica)
-    assert luces.modo_leds(True, False, False) == "apagado"
-    assert luces.modo_leds(False, True, False) == "pantalla"
-    assert luces.modo_leds(False, False, True) == "notas"
 
 
 def test_en_juego_los_colores_no_giran():

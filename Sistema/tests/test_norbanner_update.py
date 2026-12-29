@@ -7,80 +7,6 @@ import pytest
 from luna import herramientas
 from luna.herramientas import norbanner, norbanner_update as nu
 
-PANTALLA = """fn draw() {
-        let surface = palette.surface.with_alpha(surface_alpha);
-        let layer = 1;
-            shadow_alpha: 0.55 * (1.0 - fs),
-            glass: if config.appearance.glass() {
-                b
-            },
-            outline: if is_dark(palette) {
-                a
-            }
-}
-"""
-
-
-def _codigo(raiz, texto=PANTALLA):
-    f = Path(raiz) / "apps/shell/src/screen.rs"
-    f.parent.mkdir(parents=True)
-    f.write_text(texto, encoding="utf-8")
-    # Tablero y bandeja (2026-12-16): los demás archivos del parche, con solo sus anclas (menos las que pone otro
-    # parche: la bandeja se ancla en lo que puso el tablero).
-    extra = list(nu.PARCHES)
-    otros = {}
-    for i, (archivo, ancla, _) in enumerate(extra):
-        # (dos parches con la MISMA ancla, como el visualizador: esa línea es del autor, va en el código falso)
-        if not any(ancla in nuevo for j, (_, a, nuevo) in enumerate(extra) if j != i and a != ancla):
-            if ancla not in otros.setdefault(archivo, []):
-                otros[archivo].append(ancla)
-    for archivo, anclas in otros.items():
-        g = Path(raiz) / archivo
-        g.parent.mkdir(parents=True, exist_ok=True)
-        previo = g.read_text(encoding="utf-8") if g.is_file() else ""
-        faltan = [a for a in anclas if a not in previo]
-        # Si el test cambió la pantalla, no volver a poner el ancla que quitó a propósito.
-        if texto != PANTALLA and g == f:
-            faltan = [a for a in faltan if a in texto or a not in PANTALLA]
-        g.write_text(previo + "\n".join(faltan) + ("\n" if faltan else ""), encoding="utf-8")
-    # Un ancla que pone otro parche no se escribe antes, pero el archivo tiene que existir.
-    for archivo, _, _ in nu.PARCHES:
-        g = Path(raiz) / archivo
-        g.parent.mkdir(parents=True, exist_ok=True)
-        if not g.is_file():
-            g.write_text("", encoding="utf-8")
-    return f
-
-
-def test_parchar(tmp_path):
-    f = _codigo(tmp_path)
-    assert not nu.parchado(tmp_path, nu.PARCHES)
-    nu.parchar(tmp_path, nu.PARCHES)
-    t = f.read_text(encoding="utf-8")
-    assert "let invisible = transparency.enabled && transparency.base <= 0.0;" in t
-    assert "shadow_alpha: if invisible { 0.0 } else { 0.55 * (1.0 - fs) }," in t
-    assert "outline: if is_dark(palette) && !invisible {" in t
-    assert "glass: if config.appearance.glass() && !invisible {" in t  # vidrio (rendimiento libre)
-    nu.parchar(tmp_path, nu.PARCHES)  # otra vez: no duplica nada
-    assert f.read_text(encoding="utf-8") == t
-
-
-def test_parche_que_ya_no_cabe_no_toca_nada(tmp_path):
-    cambiado = PANTALLA.replace("shadow_alpha: 0.55 * (1.0 - fs),", "shadow_alpha: 0.4,")
-    f = _codigo(tmp_path, cambiado)
-    antes = f.read_text(encoding="utf-8")
-    with pytest.raises(RuntimeError, match="Claude"):
-        nu.parchar(tmp_path, nu.PARCHES)
-    assert f.read_text(encoding="utf-8") == antes  # ni las anclas que sí estaban
-
-
-def test_parche_real_de_la_088():
-    """Las anclas son el código original de Norbanner: el 0.1.88 parchado tiene los 3 primeros parches."""
-    raiz = nu.FUENTES / "Norbanner-0.1.88"
-    if not raiz.is_dir():
-        pytest.skip("sin el código de Norbanner")
-    assert nu.parchado(raiz, nu.PARCHES[:3])
-
 
 def test_luna_system_sobre_el_codigo_real(tmp_path):
     """2026-12-15: página Luna, sin logo, nombre Luna System, sin el botón Actualizar que borraría los parches."""
@@ -200,11 +126,7 @@ def pc(tmp_path, monkeypatch):
     monkeypatch.setattr(norbanner, "EXE", exe)
     monkeypatch.setattr(norbanner, "PANEL", prog / "norbanner-settings.exe")
     monkeypatch.setattr(norbanner, "_ruta_parche", lambda: tmp_path / "norbanner_parche.json")
-    monkeypatch.setattr(nu, "TODOS", nu.PARCHES)  # el código falso solo trae screen.rs
-    monkeypatch.setattr(nu, "NUEVOS", {})
     monkeypatch.setattr(nu, "_reponer_fondo", lambda cfg: "")  # nunca el Lively de verdad
-    from luna.herramientas import norbanner_adaptar
-    monkeypatch.setattr(norbanner_adaptar, "_ruta", lambda: tmp_path / "adaptados.json")
     monkeypatch.setattr(nu, "escribir_donde_luna", lambda: None)
     monkeypatch.setattr(nu, "marca_windows", lambda: "")  # no tocar el menú Inicio real
     monkeypatch.setattr(nu, "prueba_humo", lambda: None)  # el exe falso no se puede abrir
@@ -221,7 +143,7 @@ def pc(tmp_path, monkeypatch):
 
     def bajar(version):
         raiz = nu.carpeta(version)
-        _codigo(raiz)
+        raiz.mkdir(parents=True, exist_ok=True)
         return raiz
 
     def compilar(raiz, version):
@@ -313,21 +235,6 @@ def test_luna_lo_sabe_pedir():
     assert "actualizar_norbanner" in herramientas.DOMINIO["diseno"]
 
 
-def test_tablero_hora_habitos_y_gpu(tmp_path):
-    """Pedido 2026-12-16: GPU en el tablero, la hora en 12 h donde estaba el perfil y los hábitos donde estaba el
-    reloj. El parche se pone completo y una segunda vez no cambia nada."""
-    _codigo(tmp_path)
-    nu.parchar(tmp_path, nu.PARCHES_TABLERO)
-    assert nu.parchado(tmp_path, nu.PARCHES_TABLERO)
-    dash = (tmp_path / nu.DASH).read_text(encoding="utf-8")
-    assert "luna_hora(ui, user);" in dash and "luna_habitos(ui, date);" in dash
-    assert "for index in 0..4 {" in dash and "fn luna_gpu(" in dash
-    antes = dash
-    nu.parchar(tmp_path, nu.PARCHES_TABLERO)
-    assert (tmp_path / nu.DASH).read_text(encoding="utf-8") == antes
-    assert "LunaHabito(usize)" in (tmp_path / "apps/shell/src/actions.rs").read_text(encoding="utf-8")
-
-
 def test_tablero_en_el_codigo_instalado():
     """El código de la versión instalada tiene el parche del tablero."""
     raiz = nu.carpeta("0.1.94")
@@ -345,17 +252,6 @@ def test_habitos_para_el_tablero(tmp_path, monkeypatch):
     lineas = destino.read_text(encoding="utf-8").splitlines()
     assert lineas[0].startswith("marcar\t") and lineas[0].endswith("habitos_panel.py")
     assert lineas[1:] == ["1\tgym", "0\tLeer"]
-
-
-def test_bandeja_en_el_panel_de_volumen(tmp_path):
-    """Pedido 2026-12-16: la flechita de iconos ocultos arriba del panel de volumen. Se ancla en el parche del
-    tablero (LunaHabito), así que todo se pone de una sola vez y en orden."""
-    _codigo(tmp_path)
-    nu.parchar(tmp_path, nu.PARCHES_TABLERO + nu.PARCHES_BANDEJA)
-    assert nu.parchado(tmp_path, nu.PARCHES_BANDEJA)
-    osd = (tmp_path / nu.OSD).read_text(encoding="utf-8")
-    assert "fn luna_bandeja_boton(" in osd and "bandeja_open: bool" in osd
-    assert "Action::LunaBandeja =>" in (tmp_path / nu.APP_RS).read_text(encoding="utf-8")
 
 
 def test_musica_rapida_y_espectro_en_el_codigo():

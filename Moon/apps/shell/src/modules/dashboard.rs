@@ -48,7 +48,6 @@ mod theme {
     pub const TILE_ALPHA: f32 = 0.42;
     pub const PAGE_SLIDE_SECONDS: f32 = 0.28;
     pub const CALENDAR_SLIDE_SECONDS: f32 = 0.26;
-    pub const UPTIME_REFRESH: std::time::Duration = std::time::Duration::from_secs(60);
     pub const PROFILE_AVATAR_HEIGHT: f32 = 52.0;
     pub const CALENDAR_WEEKDAY_WIDTH: f32 = 0.72;
     pub const CALENDAR_MUTED_ALPHA: f32 = 0.46;
@@ -346,86 +345,6 @@ fn dashboard_page(ui: &mut Ui, area: Rect, dash: &DashState) {
     media_card(ui, media);
 }
 
-fn user_card(ui: &mut Ui, rect: Rect) {
-    let t = *ui.t;
-    let pal = *ui.pal;
-    ui.card(rect, t.rounding.extra_large);
-    let side = rect.h - t.padding.large * 2.0;
-    let avatar = Rect::new(
-        rect.x + t.padding.large,
-        rect.y + t.padding.large,
-        side,
-        side,
-    );
-    if let Some(image) = ui.state.avatar.clone() {
-        ui.p.image(state::image_key("avatar"), &image, avatar, side / 2.0);
-    } else {
-        ui.p.circle(
-            avatar.x + side / 2.0,
-            avatar.y + side / 2.0,
-            side / 2.0,
-            pal.primary_container,
-        );
-        ui.p.icon(
-            icons::ACCOUNT_CIRCLE,
-            avatar.x + side / 2.0,
-            avatar.y + side / 2.0,
-            side * 0.7,
-            1.0,
-            pal.on_primary_container,
-        );
-    }
-    let x = avatar.right() + t.spacing.large;
-    let w = (rect.right() - t.padding.large - x).max(1.0);
-    // Name, how long the machine has been on, and which Windows: three
-    // lines beside the avatar, with the whole card's width for them.
-    let name = ui.state.user_name.clone();
-    let name_style = TextStyle::new(t.font.large).weight(600.0);
-    let name_h = t.font.large * 1.3;
-    let line_font = t.font.smaller;
-    let line_h = line_font * 1.45;
-    let system = moon_shell::system::windows_name().map(|name| {
-        let name = short_windows_name(&name);
-        match moon_shell::system::windows_build_number() {
-            Some(build) => format!("{name} · {} {build}", text().os_build),
-            None => name,
-        }
-    });
-    let lines = if system.is_some() { 2.0 } else { 1.0 };
-    let group_h = name_h + line_h * lines + t.spacing.extra_small;
-    let mut y = rect.y + (rect.h - group_h) / 2.0;
-    ui.p.text(
-        &name,
-        Rect::new(x, y, w, name_h),
-        name_style,
-        pal.on_surface,
-    );
-    y += name_h + t.spacing.extra_small;
-    let uptime = format!("{} {}", text().up_for, format_uptime(cached_uptime(ui.now)));
-    let info = [
-        Some((icons::SCHEDULE, uptime, pal.tertiary)),
-        system.map(|s| (icons::SETTINGS, s, pal.primary)),
-    ];
-    for (glyph, label, ink) in info.into_iter().flatten() {
-        ui.p.icon(
-            glyph,
-            x + t.icon.small / 2.0,
-            y + line_h / 2.0,
-            t.icon.small * 0.9,
-            0.0,
-            ink,
-        );
-        let tx = x + t.icon.small + t.spacing.small;
-        ui.p.text(
-            &label,
-            Rect::new(tx, y, (x + w - tx).max(1.0), line_h),
-            TextStyle::new(line_font),
-            pal.on_surface_variant,
-        );
-        y += line_h;
-    }
-}
-
 // ---- Parche Luna (2026-12-16): el tablero de Moon con la hora en 12 h, los hábitos y la GPU ----
 // Pedido: "agrega una grafica para la GPU, quita el widget de mi perfil y pon ahi solo la hora en 12h y donde esta
 // el relog pon ahi los habitos". Los hábitos los escribe Luna (asistente.tablero_moon) en
@@ -700,98 +619,6 @@ fn luna_leer_cpu_temp() -> Option<f32> {
     let valor = ultima.split(',').nth(i)?;
     limpiar(valor).parse::<f32>().ok().filter(|c| (5.0..130.0).contains(c))
 }
-fn cached_uptime(now: Instant) -> Duration {
-    static CACHE: OnceLock<Mutex<Option<(Instant, Duration)>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(None));
-    let Ok(mut cached) = cache.lock() else {
-        return moon_shell::sysinfo::uptime();
-    };
-    if let Some((sampled, uptime)) = *cached
-        && now.saturating_duration_since(sampled) < theme::UPTIME_REFRESH
-    {
-        return uptime;
-    }
-    let uptime = moon_shell::sysinfo::uptime();
-    *cached = Some((now, uptime));
-    uptime
-}
-
-fn format_uptime(uptime: std::time::Duration) -> String {
-    let s = text();
-    let minutes = uptime.as_secs() / 60;
-    let (days, hours, mins) = (minutes / 1440, (minutes / 60) % 24, minutes % 60);
-    let unit = |n: u64, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-    if days > 0 {
-        format!(
-            "{}, {}",
-            unit(days, s.day, s.days),
-            unit(hours, s.hour, s.hours)
-        )
-    } else if hours > 0 {
-        format!(
-            "{}, {}",
-            unit(hours, s.hour, s.hours),
-            unit(mins, s.minute, s.minutes)
-        )
-    } else {
-        unit(mins, s.minute, s.minutes)
-    }
-}
-
-fn date_card(ui: &mut Ui, rect: Rect) {
-    let t = *ui.t;
-    let pal = *ui.pal;
-    ui.card(rect, t.rounding.large);
-    ui.click(rect, Action::OpenDateSettings);
-    let clock = ui.state.clock;
-    let twelve = ui.config.services.use_twelve_hour_clock;
-    let big = TextStyle::new(t.font.extra_large * 1.25)
-        .weight(600.0)
-        .center();
-    let line = big.size * 1.2;
-    let total = line * 2.0 + t.font.normal * 1.6 + t.font.normal * 1.4 + t.spacing.small * 2.0;
-    let mut y = rect.y + (rect.h - total) / 2.0;
-    ui.p.text(
-        &clock.hour_text(twelve),
-        Rect::new(rect.x, y, rect.w, line),
-        big,
-        pal.secondary,
-    );
-    y += line;
-    ui.p.text(
-        "•••",
-        Rect::new(rect.x, y - line * 0.25, rect.w, line * 0.5),
-        TextStyle::new(t.font.small).center(),
-        pal.primary,
-    );
-    ui.p.text(
-        &format!("{:02}", clock.minute),
-        Rect::new(rect.x, y, rect.w, line),
-        big,
-        pal.secondary,
-    );
-    y += line + t.spacing.small;
-    let weekday = format_date(clock.year, clock.month, clock.day, "ddd");
-    let day = format_date(clock.year, clock.month, clock.day, "d MMM");
-    let weekday_font = t.font.normal.min(
-        (rect.w / (weekday.chars().count().max(1) as f32 * theme::CALENDAR_WEEKDAY_WIDTH))
-            .max(t.font.small),
-    );
-    ui.p.text(
-        &weekday,
-        Rect::new(rect.x, y, rect.w, t.font.normal * 1.6),
-        TextStyle::new(weekday_font).weight(500.0).center(),
-        pal.tertiary,
-    );
-    y += t.font.normal * 1.6;
-    ui.p.text(
-        &day,
-        Rect::new(rect.x, y, rect.w, t.font.normal * 1.4),
-        TextStyle::new(t.font.smaller).center(),
-        pal.on_surface_variant,
-    );
-}
-
 fn calendar_card(ui: &mut Ui, rect: Rect, dash: &DashState) {
     let t = *ui.t;
     let pal = *ui.pal;
@@ -1064,19 +891,6 @@ fn resources_card(ui: &mut Ui, rect: Rect, dash: &DashState) {
     }
 }
 
-/// "Windows 11 CoreSingleLanguage" → "Windows 11": the edition is noise
-/// on a one-line label. Names without a version number stay whole.
-fn short_windows_name(name: &str) -> String {
-    let words: Vec<&str> = name.split_whitespace().collect();
-    match words
-        .iter()
-        .position(|w| w.chars().all(|c| c.is_ascii_digit()))
-    {
-        Some(i) => words[..=i].join(" "),
-        None => name.to_string(),
-    }
-}
-
 /// Bytes as gigabytes, short enough for a narrow meter: "8.1 GB", "349 GB".
 fn gigabytes(bytes: u64) -> String {
     let gb = bytes as f64 / 1_073_741_824.0;
@@ -1298,16 +1112,6 @@ fn media_card(ui: &mut Ui, rect: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn windows_name_drops_the_edition() {
-        assert_eq!(
-            short_windows_name("Windows 11 CoreSingleLanguage"),
-            "Windows 11"
-        );
-        assert_eq!(short_windows_name("Windows 11 Pro"), "Windows 11");
-        assert_eq!(short_windows_name("Windows Server"), "Windows Server");
-    }
 
     #[test]
     fn gigabytes_stay_short() {

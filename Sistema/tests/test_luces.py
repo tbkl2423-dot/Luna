@@ -30,11 +30,6 @@ def controlador(leds, modos=("Direct", "Static"), zonas=(("JRGB", 0), ("JRAINBOW
     return struct.pack("<I", 4 + len(d)) + d
 
 
-def test_leer_leds_del_controlador():
-    assert luces.leds_de_controlador(controlador(7)) == 7
-    assert luces.leds_de_controlador(controlador(0, zonas=())) == 0
-
-
 def test_color_vivo_pesa_mas_que_el_gris():
     pantalla = [(40, 40, 40)] * 90 + [(0, 80, 200)] * 10
     r, g, b = luces.color_dominante(pantalla)
@@ -106,12 +101,6 @@ def test_herramienta_luces_valida():
     if luces.OPENRGB.is_file():
         assert v({"modo": "pantalla"}, {}, {}) is None
         assert v({"modo": "fijo", "color": "#00AAFF"}, {}, {}) is None
-
-
-def test_tercios_de_la_pantalla():
-    fila = [(255, 0, 0)] * 11 + [(0, 255, 0)] * 11 + [(0, 0, 255)] * 10  # tercios de 32: 11, 11, 10
-    izq, centro, der = luces.tercios(fila * 18)
-    assert izq == (255, 0, 0) and centro == (0, 255, 0) and der == (0, 0, 255)
 
 
 def test_ola_recorre_la_paleta_y_respeta_el_brillo():
@@ -284,8 +273,6 @@ def test_cuartos_de_color_por_tira():
     assert verdes == sorted(verdes) and max(b - a for a, b in zip(verdes, verdes[1:])) <= 30
     assert 100 < tira[7][1] < 160  # a la mitad del cuarto, mitad y mitad
     assert [cerca(a, b) for a, b in zip(luces.cuartos(paleta, 4, 0.0), paleta)] == [True] * 4  # la tarjeta
-    placa = luces.por_zonas([1, 1, 60, 60, 6], lambda z: luces.cuartos(paleta, z, 0.0))
-    assert len(placa) == 128 and placa[2:62] == placa[62:122]  # cada tira con sus 4 cuartos
 
 
 def test_emparejar_no_hace_saltar_los_cuartos():

@@ -108,20 +108,3 @@ def test_si_no_compila_moon_sigue_igual_y_avisa_una_vez(pc):
           "preparar": lambda cfg, v, log: {**LISTA, "compila": False, "errores": ["app.rs:3: error"]}}
     assert na.revisar({"norbanner_ia": {"diseno_autor": True}}, **kw) == "fallo"
     assert pc["avisos"][0][0] == na.TITULO_ERROR and "sigue igual" in pc["avisos"][0][1]
-
-
-def test_mejoras_diseno_solo_con_lo_de_diseno(monkeypatch):
-    from luna.herramientas import norbanner_luna as nl
-    monkeypatch.setattr(nl, "_notas", lambda d, h: [("0.1.94", "Carpetas en galería"), ("0.1.94", "La barra no se cae")])
-    monkeypatch.setattr(nl, "_archivos", lambda v: {})
-    monkeypatch.setattr(norbanner, "resumen", lambda: "barra abajo, tema oscuro")
-    vistos = {}
-
-    def falsa(cfg, mensajes, esquema, log=print):
-        if esquema is nl.Clasificacion:
-            return esquema(puntos=[{"n": 0, "categoria": "diseno"}, {"n": 1, "categoria": "arreglo"}])
-        vistos["prompt"] = mensajes[-1]["content"]
-        return esquema(mejoras=[{"novedad": "galería", "mejora": "x", "como": "y"}])
-    assert nl.mejoras_diseno({}, "0.1.90", "0.1.94", falsa, log=lambda t: None)[0]["novedad"] == "galería"
-    assert "Carpetas en galería" in vistos["prompt"] and "no se cae" not in vistos["prompt"]
-    assert "barra abajo, tema oscuro" in vistos["prompt"]
