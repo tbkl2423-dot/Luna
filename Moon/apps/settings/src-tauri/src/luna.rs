@@ -1,6 +1,5 @@
 //! Luna System (2026-12-15): la página "Luna" del panel habla con Luna por su línea de comandos
-//! (`python -m luna panel-luna ...`). Lo escribió Luna (E:\Luna\Sistema\luna\norbanner_panel) y se copia al
-//! código de Moon cada vez que Luna lo compila con sus parches.
+//! (`python -m luna panel-luna ...`).
 //!
 //! Dónde está Luna lo dice `%LOCALAPPDATA%\Norbanner\luna.json` (lo escribe Luna al instalar). El texto
 //! del usuario va como UN argumento al proceso (sin cmd.exe): no se interpreta como comando.

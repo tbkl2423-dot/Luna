@@ -6,6 +6,7 @@ from pathlib import Path
 from datetime import date
 from types import SimpleNamespace
 
+from luna import rutas
 from luna import apps_menu, chat_agentes, herramientas, widgets_datos
 from luna.agentes import windows
 from luna.herramientas import widgets_luna as wl
@@ -300,7 +301,7 @@ def test_luces_por_nota(tmp_path):
     assert luces.leer_notas(f, ahora_ms=5000) is None  # vieja: Norbanner ya no escucha
     import pathlib
     import re
-    rs = pathlib.Path(luces.__file__).parent / "norbanner_panel" / "luna_notas.rs"
+    rs = rutas.MOON / "crates/moon-shell/src/luna_notas.rs"
     rust = [tuple(round(float(x) * 255) for x in m) for m in
             re.findall(r"\((\d\.\d+), (\d\.\d+), (\d\.\d+)\), //", rs.read_text(encoding="utf-8"))]
     assert rust == luces.COLORES_NOTAS  # los mismos colores en la pantalla y en los LED
@@ -366,7 +367,7 @@ def test_parches_de_musica():
     """El visualizador líquido y el menú de la bandeja en el escritorio están en el parche y en luna_widgets.rs."""
     from luna.herramientas import norbanner_update as nu
     assert nu.PARCHES_MUSICA and all(p in nu.PARCHES for p in nu.PARCHES_MUSICA)
-    rs = (nu.PANEL_FUENTES / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "pub fn liquido" in rs and wl.MARCAS["visualizer"].decode() in rs
     assert "no salen todos" in rs  # la cuadrícula de iconos
 
@@ -622,7 +623,7 @@ def test_parches_barras():
     """Las barras del escritorio se arrastran (desk.rs), la línea de tiempo existe y el artista se separa del álbum."""
     from luna.herramientas import norbanner_update as nu
     assert all(p in nu.PARCHES for p in nu.PARCHES_BARRAS)
-    rs = (nu.PANEL_FUENTES / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "fn deslizando" in rs and "Slider::MediaSeek" in rs and wl.MARCAS["lyrics"].decode() in rs
     assert any("split_once" in nuevo for _, _, nuevo in nu.PARCHES_BARRAS)
 
@@ -640,7 +641,7 @@ def test_atajo_volumen_boton(monkeypatch):
                                        "que apriete el boton algo asi")
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
     assert "botón" in plan["explicacion"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "Accion::Volumen" in rs and "VOLUMEN_ABIERTO" in rs
 
 
@@ -672,7 +673,7 @@ def test_atajo_reproductor_vinilo(monkeypatch):
     plan = windows.musica_estilo_atajo("a la linea de musica ponle un diseno asi adaptado a lo que te e pedido")
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
     assert "vinilo" in plan["explicacion"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "fn giro_disco(" in rs and wl.MARCAS["lyrics"].decode() in rs
 
 
@@ -703,7 +704,7 @@ def test_atajo_tarjeta_gif(monkeypatch):
     plan = windows.musica_estilo_atajo("mejor vamos hacer esto pero al darle click que salga algo asi")
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
     assert "disco" in plan["explicacion"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "fn disco(" in rs and "fn con_sombra(" in rs  # 2026-12-17: ahora solo el disco, sin fondos
 
 
@@ -734,7 +735,7 @@ def test_atajo_disco_grande_abajo(monkeypatch):
     monkeypatch.setattr(windows, "_servicio_corriendo", lambda n: False)
     plan = windows.musica_estilo_atajo("el disco debe estar en gande y a la mitad de la parte de abajo")
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "let radio = 300.0;" in rs  # modo disco: grande al centro
 
 
@@ -750,7 +751,7 @@ def test_atajo_canciones_alrededor_del_disco(monkeypatch):
     plan = windows.musica_estilo_atajo("no sube del todo el disco solo un poco ya que esta grande en su alrededor "
                                        "deben salir las canciones que siguen")
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "let orbita = radio + 78.0;" in rs  # (modo disco: el aro de canciones rodea todo el disco)
 
 
@@ -766,7 +767,7 @@ def test_atajo_mas_canciones(monkeypatch):
     monkeypatch.setattr(windows, "_servicio_corriendo", lambda n: False)
     plan = windows.musica_estilo_atajo("que salgan mas canciones a su alrededor del disco")
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "fn angulo_aro(" in rs and fila_musica.CUANTAS >= 18  # (modo disco: hasta 16 alrededor de todo el disco)
 
 
@@ -784,7 +785,7 @@ def test_atajo_anteriores_y_siguientes(monkeypatch):
              "todabia no salen")
     plan = windows.musica_estilo_atajo(frase)
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "fn recorrido_vinilo(" in rs and "luna_vinilo.txt" in rs and "VK_MEDIA_PREV_TRACK" in rs
 
 
@@ -802,7 +803,7 @@ def test_atajo_vinilo_bien_ejecutado(monkeypatch):
                   "el disco tambien esta cortado le dejo un borde y el relog no esta enmedio"]:
         plan = windows.musica_estilo_atajo(frase)
         assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"], frase
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "Rect::new(cx - etiqueta, cy - etiqueta" in rs and "fn ruta_en_catalogo(" in rs
     assert "ui.pal.surface.with_alpha(0.95)" not in rs and "ui.p.clip(r);\n    ui.p.push_scale" not in rs
 
@@ -822,7 +823,7 @@ def test_musica_modo_disco_plan():
 
 def test_vinilo_sin_iconos_que_no_existen():
     """La fuente de iconos no trae expand_more (\\u{e5cf}): salía un cuadrito que parecía reloj de arena."""
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "\\u{e5cf}" not in rs
 
 
@@ -837,7 +838,7 @@ def test_vinilo_controles_con_la_portada(monkeypatch):
     monkeypatch.setattr(windows, "_servicio_corriendo", lambda n: False)
     plan = windows.musica_estilo_atajo("pero esta mal puesto esto")
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "Rect::new(cx - ancho / 2.0, y_t, ancho, 24.0)" in rs  # título y botones en la columna de la portada
 
 
@@ -852,7 +853,7 @@ def test_atajo_flechas(monkeypatch):
     monkeypatch.setattr(windows, "_servicio_corriendo", lambda n: False)
     plan = windows.musica_estilo_atajo("tambien las flechar arreglalas")
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "Accion::GirarVinilo(0)" in rs  # (modo disco: sin flechas, se recorre con la ruedita)
 
 
@@ -868,7 +869,7 @@ def test_atajo_disco_desliza_a_la_izquierda(monkeypatch):
     plan = windows.musica_estilo_atajo("la animacion del disco ya no debeser hacia arriva sino salir de la derecha "
                                        "hacia la izquierda")
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "let radio = 300.0;" in rs  # modo disco: ya no se desliza; con música va al centro
 
 
@@ -883,7 +884,7 @@ def test_atajo_medio_disco(monkeypatch):
     monkeypatch.setattr(windows, "_servicio_corriendo", lambda n: False)
     plan = windows.musica_estilo_atajo("pero el disco solo debe asomar la mitad")
     assert [a["herramienta"] for a in plan["acciones"]] == ["actualizar_norbanner", "widgets_luna"]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "let (cx, cy) = r.center();" in rs  # (modo disco: el disco ya no asoma de la orilla)
 
 
@@ -901,7 +902,7 @@ def test_atajo_notas_distintas_y_titulo_oculto(monkeypatch):
                                        "cada nota deben ser diferentes solo las leds deben tener difuminado")
     nombres = [a["herramienta"] for a in plan["acciones"]]
     assert nombres[0] == "actualizar_norbanner" and nombres[-1] == "widgets_luna"  # (y "luces": toman los colores)
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "fn color_nota(" in rs and "let objetivo_b = objetivo_a;" in rs
 
 
@@ -917,7 +918,7 @@ def test_atajo_experiencia_mas_visual(monkeypatch):
     plan = windows.musica_estilo_atajo("agregale mas cosas a la pantalla para tener una experiencia musical mas visual")
     nombres = [a["herramienta"] for a in plan["acciones"]]
     assert nombres[0] == "actualizar_norbanner" and nombres[-1] == "widgets_luna"
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     # (luego "el disco solo déjale el efecto de slime": sin halo, ecualizador ni chispas)
     assert "fn vinilo_vivo(" not in rs and "fn chispas(" not in rs and "fn disco(" in rs
 
@@ -934,7 +935,7 @@ def test_atajo_colores_del_fondo(monkeypatch):
     plan = windows.musica_estilo_atajo("los colores deben ser los que estan de fondo de pantalla")
     nombres = [a["herramienta"] for a in plan["acciones"]]
     assert nombres[0] == "actualizar_norbanner" and nombres[-1] == "widgets_luna"
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "fn colores_fondo(" in rs and "color_nota(&fondo" in rs
 
 
@@ -961,7 +962,7 @@ def test_atajo_modo_disco(monkeypatch):
         assert nombres[0] == "actualizar_norbanner" and nombres[-1] == "widgets_luna", frase
         assert plan["acciones"][-1]["args"]["quitar"] == ["reloj"]
     assert "luces" in [a["herramienta"] for a in windows.musica_estilo_atajo(MODO_DISCO)["acciones"]]
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     for pieza in ["fn zonas_vinilo(", "fn anillo_letra(", "fn album(", "fn musica_activa(",
                   "Accion::GirarVinilo(0)", "Accion::OpcionesVinilo"]:
         assert pieza in rs, pieza
@@ -992,7 +993,7 @@ def test_atajo_arreglo_modo_disco(monkeypatch):
     monkeypatch.setattr(windows, "_servicio_corriendo", lambda n: False)
     plan = windows.musica_estilo_atajo(ARREGLO_DISCO)
     assert [a["herramienta"] for a in plan["acciones"]][0] == "actualizar_norbanner"
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     # el fondo cubre la pantalla (no image_fit), la ruedita se registra antes que los botones, el aro da la vuelta
     assert "let lado = r.w.max(r.h);" in rs
     vin = rs[rs.index("fn dibujar_vinilo("):]
@@ -1011,7 +1012,7 @@ def test_disco_limpio_y_abre_al_clic(monkeypatch):
     monkeypatch.setattr(windows, "_servicio_corriendo", lambda n: False)
     plan = windows.musica_estilo_atajo("el disco solo dejale el efecto de slime algo asi")
     assert plan["acciones"][0]["herramienta"] == "actualizar_norbanner"
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     vin = rs[rs.index("fn dibujar_vinilo("):]
     assert "fn slime(" not in rs and "brillo_iridiscente(ui" not in vin
     assert vin.index("disco(ui, dx, dy") < vin.index("Accion::OpcionesVinilo") < vin.index("linea_de_tiempo(ui,")
@@ -1036,7 +1037,7 @@ def test_atajo_tiempo_leds_y_letra(monkeypatch):
     monkeypatch.setattr(windows, "_servicio_corriendo", lambda n: False)
     nombres = [a["herramienta"] for a in windows.musica_estilo_atajo(TRES_ARREGLOS)["acciones"]]
     assert nombres[0] == "actualizar_norbanner" and "luces" in nombres
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "fn tiempo_visto(" in rs and "fn avisar_ondas(" in rs and "luna_color_ondas.txt" in rs
     assert "fn letra_cinetica(" in rs and "let semilla" in rs  # (luego: tipografía de las referencias)
 
@@ -1063,7 +1064,7 @@ def test_atajo_letra_tipografia_y_slime(monkeypatch):
     for frase in ["mejora el diseno del slime se ve muy basico aslo como las ondas con curvas",
                   "algo asi me imagino las letras", "tambien usa la parte de arriva y abajo"]:
         assert windows.musica_estilo_atajo(frase)["acciones"][0]["herramienta"] == "actualizar_norbanner", frase
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "fn armar_cartel(" in rs and "fn texto_en_arco(" not in rs
     vin = rs[rs.index("fn dibujar_vinilo("):]
     assert vin.index("disco(ui, dx, dy") < vin.index("anillo_letra(ui,")
@@ -1081,7 +1082,7 @@ def test_atajo_slime_liquido_brillante(monkeypatch):
     monkeypatch.setattr(windows, "_servicio_corriendo", lambda n: False)
     plan = windows.musica_estilo_atajo("el efecto de slime se tiene que ver asi https://mx.pinterest.com/pin/1/")
     assert plan["acciones"][0]["herramienta"] == "actualizar_norbanner"
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     vin = rs[rs.index("fn dibujar_vinilo("):]
     assert "fn brillo_iridiscente(" not in rs and "const CHORROS: usize" not in rs
     assert "fn zonas_vinilo(" in rs and "ui.click(cola_boton," in vin
@@ -1090,7 +1091,7 @@ def test_atajo_slime_liquido_brillante(monkeypatch):
 def test_reflejos_de_la_luz_de_las_ondas():
     """2026-12-17: "los reflejos deben ser del reflejo que proyecta el efecto de luz"."""
     assert windows._ESTILO_MUSICA.search("los reflejos deben ser del reflejo que proyecta el efecto de luz")
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     letra = rs[rs.index("fn anillo_letra("):rs.index("fn punto_arco_vinilo(")]
     assert "ui.p.arc(cx, cy, radio + 7.0," in letra and "colores_actuales(ui)" in letra
     assert "ui.click(" not in letra and "ui.scroll(" not in letra
@@ -1101,7 +1102,7 @@ def test_el_salto_y_la_letra_en_moon():
              "pasa por todas las canciones en lugar de saltarla")
     assert windows._ESTILO_MUSICA.search(frase)
     assert windows._ESTILO_MUSICA.search("lo que me interesa de la letra es que salga justo cuando se escucha")
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "Accion::SaltarA(salto" in rs and '"sona_poner"' in rs and '"sona_ir"' in rs
     assert "fn saltando(" in rs and "    if sonando {" in rs
     assert "if alfa == 0.0 {" in rs  # la palabra no se ve antes de cantarse

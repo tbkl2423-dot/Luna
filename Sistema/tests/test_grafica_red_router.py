@@ -7,9 +7,9 @@ from urllib.parse import parse_qs
 
 import pytest
 
+from luna import rutas
 from luna import grafica, herramientas, mando, metricas, nucleo, nvidia_panel, panel_luna, red_pc, red_router, router
 
-PANEL = Path(panel_luna.__file__).parent / "norbanner_panel"
 
 
 # ---------------------------------------------------------------- tarjeta
@@ -221,7 +221,7 @@ def test_ollama_tiene_los_mandos_y_su_estado(monkeypatch):
 
 def test_los_botones_son_pedidos_a_luna_sin_valores():
     """Usuario: "recuerda que ollama debe gestionar esas configuraciones no un Py"."""
-    codigo = (PANEL / "Botones.tsx").read_text(encoding="utf-8")
+    codigo = (rutas.MOON / "apps/settings/src/Botones.tsx").read_text(encoding="utf-8")
     grupos = codigo[codigo.index("export const GRUPOS"):codigo.index("const NOMBRES")]
     assert len(re.findall(r"\bpedido: \"", grupos)) == len(re.findall(r"\bdetalle: ", grupos)) >= 20
     assert set(re.findall(r'invoke<\w+>\("(\w+)"', codigo)) == {"luna_plan", "luna_aplicar"}

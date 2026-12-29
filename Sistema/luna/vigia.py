@@ -780,6 +780,12 @@ def bucle(cfg=None):
     while True:
         try:
             cfg = nucleo.cargar_config()  # toma cambios de config sin reiniciar
+            if os.name == "nt" and not juego_en_curso:  # 2026-12-28: Luna se actualiza sola desde GitHub
+                from . import actualizar_luna, luces
+                if actualizar_luna.hay_codigo_nuevo():
+                    _log(cfg, "Luna se actualizó: la vigía se cierra y vuelve a abrir con el código nuevo")
+                    return
+                actualizar_luna.tick(cfg, False, luces.escritorio_limpio(), lambda t: _log(cfg, t))
             if os.name == "nt":  # semana de uso: FPS, red, calor, bajones y subidas, minuto a minuto (2026-12-22)
                 from . import registro
                 registro.asegurar(lambda t: _log(cfg, t))

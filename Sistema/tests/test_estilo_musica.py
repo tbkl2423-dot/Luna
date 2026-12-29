@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
+from luna import rutas
 from luna import estilo_musica as em
 from luna import herramientas, mando, sona
 from luna.herramientas import norbanner_update
 
-PANEL = Path(em.__file__).parent / "norbanner_panel"
-RS = (PANEL / "luna_vitrina.rs").read_text(encoding="utf-8")
+RS = (rutas.MOON / "apps/shell/src/modules/luna_vitrina.rs").read_text(encoding="utf-8")
 H = herramientas.HERRAMIENTAS["estilo_musica"]
 
 
@@ -121,8 +121,7 @@ def test_sin_sona_o_con_otra_base_no_truena(tmp_path, monkeypatch):
 def test_construir_ofrece_las_mismas_letras_y_ajustes():
     """2026-12-23: "me deben dejar modificar su diseño con Construir de Moon". El panel de Construir y el engrane cambian el mismo archivo."""
     from luna.herramientas import widgets_luna as wl
-    tsx = (norbanner_update.PANEL / "MusicaMoon.tsx").read_text(encoding="utf-8") if hasattr(norbanner_update, "PANEL") else \
-        (em._RS.parent / "MusicaMoon.tsx").read_text(encoding="utf-8")
+    tsx = (rutas.MOON / "apps/settings/src/MusicaMoon.tsx").read_text(encoding="utf-8")
     suyas = re.findall(r'"([^"]+)"', re.search(r"export const LETRAS = \[(.*?)\];", tsx, re.S).group(1))
     assert suyas == [x for x in em.letras() if x not in ("auto", "sube", "pez")]
     assert {"pestana", "onda", "centro", "luces", "uso", "barra", "sona_opaco", "sona_menu"} <= {k for k in em.BASE if re.search(rf"\b{k}\b", tsx)}

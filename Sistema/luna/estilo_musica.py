@@ -1,7 +1,7 @@
 """Cómo se ve el escritorio Música: tres diseños (disco, sona, vitrina) y su personalización (2026-12-23).
 
 Usuario: "constrúyelo como segundo estilo y conserva el disco", "el disco es un diseño, Sona otro, el que duplicamos
-otro" y "tener una personalización más". El panel del engrane (norbanner_panel/luna_vitrina.rs) y esta herramienta
+otro" y "tener una personalización más". El panel del engrane (Moon/apps/shell/src/modules/luna_vitrina.rs) y esta herramienta
 escriben el mismo archivo, así que todo lo que hace el panel también lo hace Luna. Moon lo lee al momento, sin
 reiniciar. Cada diseño guarda lo suyo:
 fondo, letra, color y oscuro ("respeta el diseño y configuración de cada uno")."""
@@ -10,11 +10,11 @@ import os
 import re
 from pathlib import Path
 
-from . import genero
+from . import genero, rutas
 
 ARCHIVO = genero.NORBANNER / "luna_musica.json"
 MARCA = b"musica_estilos_luna_v13"  # la misma de luna_vitrina.rs
-_RS = Path(__file__).resolve().parent / "norbanner_panel" / "luna_letra_estilos.rs"
+_RS = rutas.MOON / "apps/shell/src/modules/luna_letra_estilos.rs"
 
 ESTILOS = ("disco", "sona", "vitrina")
 FONDOS = ("videos", "edits", "album")
@@ -37,7 +37,7 @@ DE = {"pestana": "sona", "controles": "sona", "onda": "sona",
       **dict.fromkeys(("fuerza", "grosor", "borde", "reloj", "lista", "centro"), "vitrina")}
 NUMEROS = {"oscuro": (0, 80), "fuerza": (10, 100), "grosor": (10, 100),
            **{k: (50, 180) if k.endswith("_tam") else (-90, 90) for k in LUGARES}}
-# Las piezas de Sona en el escritorio (norbanner_panel/luna_motor.rs): cuánto se corre cada una, en centésimas de la pantalla.
+# Las piezas de Sona en el escritorio (Moon/apps/shell/src/modules/luna_motor.rs): cuánto se corre cada una, en centésimas de la pantalla.
 PIEZAS = ("menu", "buscador", "pantalla", "reproductor", "cola", "sonando")
 MOVER = tuple(f"{p}_{eje}" for p in PIEZAS for eje in "xy")
 NUMEROS.update({"sona_opaco": (0, 100), "sona_radio": (0, 46), "sona_texto": (70, 160), **dict.fromkeys(MOVER, (-90, 90))})

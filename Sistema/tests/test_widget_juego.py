@@ -2,10 +2,11 @@
 import json
 from pathlib import Path
 
+from luna import rutas
 from luna import chat_agentes, prueba_stream, widgets_datos
 from luna.herramientas import widgets_luna
 
-RS = Path(__file__).resolve().parents[1] / "luna" / "norbanner_panel" / "luna_widgets.rs"
+RS = rutas.MOON / "apps/shell/src/modules/luna_widgets.rs"
 
 
 def test_tipo_de_cada_disco():

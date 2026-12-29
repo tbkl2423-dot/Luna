@@ -38,6 +38,7 @@ HÁBITOS, PENDIENTES, RECORDATORIOS Y RESPALDO (código, sin IA)
   luna recordatorio <día> <HH:MM> <texto> | luna recordatorio en <minutos> <texto>
   luna recordatorios | luna cancela-recordatorio <n>
   luna respaldo [carpeta]
+  luna actualizar [revisar|deshacer]   pone la versión nueva de Luna y quita lo que ya no usa (también lo hace sola)
   luna bitacora [n] | luna automaticos [instalar|quitar|estado]
 LUNA (el modelo de Ollama)
   luna <lo que quieras>           Ollama lo entiende, crea la herramienta que falte para esta PC y contesta
@@ -486,6 +487,9 @@ def main():
     if comando == "autoreparar":  # los errores de Luna que Ollama arregla: ver y aprobar | deshacer
         from . import autoreparar
         return print(autoreparar.deshacer() if args[:1] == ["deshacer"] else autoreparar.interactivo(cfg, _si))
+    if comando == "actualizar" and args in ([], ["revisar"], ["deshacer"], ["--solo"]):
+        from . import actualizar_luna
+        return print(actualizar_luna.main(args, _si))
     if comando == "mejoras":
         from . import mejoras
         return mejoras.main(args)

@@ -11,7 +11,7 @@ from . import genero
 
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 # 2026-12-23, usuario: "Sona se hace el motor musical de Luna" y "conéctala con Moon": nuestra copia, que pone sus propias
-# piezas en el escritorio. La abre Moon y le habla directo (norbanner_panel/luna_motor.rs); Luna solo lee cómo va.
+# piezas en el escritorio. La abre Moon y le habla directo (Moon/apps/shell/src/modules/luna_motor.rs); Luna solo lee cómo va.
 PROPIA = Path(__file__).resolve().parents[2] / "Programas" / "LunaMusica" / "LunaMusica.exe"
 CANDADO = "Local\\LunaAbrirMusica"
 SONA = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Sona" / "Sona.exe"

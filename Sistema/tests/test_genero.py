@@ -4,9 +4,10 @@ import json
 import re
 from pathlib import Path
 
+from luna import rutas
 from luna import genero
 
-RS = Path(genero.__file__).parent / "norbanner_panel" / "luna_widgets.rs"
+RS = rutas.MOON / "apps/shell/src/modules/luna_widgets.rs"
 
 
 def test_estilo_por_genero():

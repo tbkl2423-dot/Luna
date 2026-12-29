@@ -185,7 +185,7 @@ PARCHES = PARCHES + PARCHES_BANDEJA
 # Widgets de Luna en el escritorio (2026-12-16): "gráficas de los hábitos y para agregar hábitos, gráficas del sistema
 # GPU, CPU, RAM, discos, ventiladores, un chat donde se juntan los agentes incluyendo Luna y un menú de las
 # aplicaciones separado por juegos, internet, redes". Todo el código vive en un archivo nuevo de Luna
-# (norbanner_panel/luna_widgets.rs, se copia entero); en el código del autor solo van estas anclas chicas.
+# (Moon/apps/shell/src/modules/luna_widgets.rs); en el código del autor solo van estas anclas chicas.
 WIDGETS = "apps/shell/src/modules/widgets.rs"
 DESK = "apps/shell/src/app/desk.rs"
 NUEVOS_SHELL = {"apps/shell/src/modules/luna_widgets.rs": "luna_widgets.rs",
@@ -662,7 +662,6 @@ PARCHES = PARCHES + PARCHES_ESPECTRO
 # "quita el logo de norbanner del panel de control y su nombre ahora va a ser luna system". Su licencia (MIT) pide
 # conservar el aviso: "Acerca de" dice que está basado en Norbanner.
 NOMBRE = "Moon"
-PANEL_FUENTES = Path(__file__).resolve().parent.parent / "norbanner_panel"
 NUEVOS = {"apps/settings/src/LunaPage.tsx": "LunaPage.tsx", "apps/settings/src-tauri/src/luna.rs": "luna.rs",
           "apps/settings/src/assets/moon.png": "moon.png", "apps/settings/src-tauri/icons/icon.ico": "moon.ico"}
 APP = "apps/settings/src/App.tsx"
@@ -982,7 +981,7 @@ def marca_windows(inicio=None, cache_iconos=None):
     # el exe de siempre seguía mostrando el dragón (2026-12-20). Un archivo que nunca vio lo lee de nuevo.
     icono = norbanner.PANEL.with_name("moon.ico")
     if norbanner.PANEL.parent.is_dir():
-        shutil.copy2(PANEL_FUENTES / "moon.ico", icono)
+        shutil.copy2(rutas.MOON / "assets/brand/moon.ico", icono)
     # Se rehace siempre: es barato y así nunca queda con otro ícono o con un destino viejo.
     q = lambda p: str(p).replace("'", "''")  # noqa: E731
     if True:

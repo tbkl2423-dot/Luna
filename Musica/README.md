@@ -19,7 +19,8 @@ Licencia: **GPL-3.0-only**, la misma de Sona. Ver [LICENSE](LICENSE) y [NOTICE.m
 - Nombre, carpetas de datos y perfil propios; sin actualizador, para no chocar con un Sona instalado.
 - Se compila sin ATL ni modo de desarrollador (`windows/compat/`).
 
-No se incluyen `.github`, `.agent` ni las imágenes de `docs/media` del original.
+No se incluyen `.github`, `.agent`, las imágenes de `docs/media`, `android`, `workers` (su servidor de comentarios) ni lo que usa su
+autor para publicar Sona (`installer`, `scripts`, winget). Están en el repositorio original.
 
 ## Compilar
 

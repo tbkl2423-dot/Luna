@@ -1,6 +1,7 @@
 """Sona, el motor de Música (2026-12-23). No abre ninguna app ni toca los ajustes reales."""
 import pytest
 
+from luna import rutas
 from luna import estilo_musica, plataforma_musica as pm
 
 
@@ -28,9 +29,9 @@ def test_si_no_esta_instalada_lo_dice(pc):
 
 def test_no_queda_nada_que_dependa_de_apple():
     """Usuario: "desconecta Apple, todas las conexiones deben venir de Sona"."""
-    luna = estilo_musica._RS.parent.parent
+    luna = estilo_musica.Path(estilo_musica.__file__).parent
     for nombre in ("luna_widgets.rs", "luna_vitrina.rs"):
-        rs = (luna / "norbanner_panel" / nombre).read_text(encoding="utf-8")
+        rs = (rutas.MOON / "apps/shell/src/modules" / nombre).read_text(encoding="utf-8")
         assert "es_apple" not in rs and "seek_apple" not in rs and "saltar_apple" not in rs
     for nombre in ("fila_musica", "genero", "widgets_accion", "luces", "vigia_musica", "diagnostico_musica", "letra_motion"):
         py = (luna / f"{nombre}.py").read_text(encoding="utf-8")

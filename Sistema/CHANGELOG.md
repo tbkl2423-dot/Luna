@@ -1,5 +1,11 @@
 # Cambios
 
+## 3.6.0 — 2026-12-28: Luna se actualiza sola
+
+- **Sin volver a instalar**: Luna revisa GitHub una vez al día, baja solo los archivos que cambiaron, quita los que ya no usa y pone la versión nueva cuando nadie usa la PC. También a mano: `luna actualizar`, `luna actualizar revisar` y `luna actualizar deshacer`.
+- Guarda lo de antes en `Respaldos\Luna`; si la versión nueva no abre, la regresa sola. No toca tus datos, tus modelos ni tus ajustes.
+- Lo que cambió en tu PC (por ejemplo, un arreglo de la autorreparación) no se pisa sin preguntarte. Se apaga con `vigia.actualizar_luna` en `config.json`.
+- **Repositorio más chico**: fuera las 29 copias de archivos de Moon que había en `Sistema` y lo que Luna no usa de Sona (Android, su servidor de comentarios y su instalador).
 ## 3.5.0 — 2026-12-28: Luna se arregla sola, prueba de verdad los aparatos y cambia los escritorios
 
 - **Autorreparación**: cuando algo suyo falla, Ollama escribe el arreglo y su prueba; el código solo mide y pone límites.

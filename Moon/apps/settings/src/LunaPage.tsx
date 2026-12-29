@@ -1,5 +1,4 @@
-// Luna System (2026-12-15): la página "Luna" del panel de Ajustes. La escribió Luna (E:\Luna\Sistema\luna\norbanner_panel)
-// y se copia al código de Moon cada vez que Luna lo compila con sus parches.
+// Luna System (2026-12-15): la página "Luna" del panel de Ajustes.
 // Escribes lo que quieres, Luna arma su plan (validado y revisado por su verificador) y tú decides Aplicar o Cancelar.
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";

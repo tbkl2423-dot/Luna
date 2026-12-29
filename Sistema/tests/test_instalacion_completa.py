@@ -4,6 +4,7 @@ import struct
 import time
 from pathlib import Path
 
+from luna import rutas
 from luna import luces, primer_arranque as pa, ventiladores
 
 
@@ -125,7 +126,7 @@ def test_moon_estilo_poster_sin_tlalli():
     assert "if (LUNA_POSTER) return true;" in textos and 'import "./moon-poster.css";' in textos
     assert all(p in n.TODOS for p in n.PARCHES_POSTER)
     assert any('DESKTOP_LABEL: &str = "Moon"' in nuevo for _, _, nuevo in n.PARCHES_MOON)
-    css = (Path(n.__file__).parents[1] / "norbanner_panel" / "moon-poster.css").read_text(encoding="utf-8")
+    css = (rutas.MOON / "apps/settings/src/moon-poster.css").read_text(encoding="utf-8")
     assert "tlalli" not in css.lower() and "#2b3cf0" not in css  # sin Tlalli y sin el azul
     assert n.NUEVOS["apps/settings/src/moon-poster.css"] == "moon-poster.css"
 

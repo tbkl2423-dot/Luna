@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from luna import rutas
 from luna import escritorio_uso as eu, luces, panel_luna
 from luna.herramientas import norbanner, widgets_luna
 
@@ -94,7 +95,7 @@ def test_ventiladores_del_escritorio_salvo_jugando(monkeypatch):
 
 
 def test_construir_y_luna_recomiendan_lo_mismo():
-    ts = (Path(eu.__file__).parent / "norbanner_panel" / "ConstruirUsos.ts").read_text(encoding="utf-8")
+    ts = (rutas.MOON / "apps/settings/src/ConstruirUsos.ts").read_text(encoding="utf-8")
     ts = ts[ts.index("export const USOS"):ts.index("/** Lo que Luna puede poner")]
     ids = re.findall(r'\{ id: "(\w+)"', ts)
     pone = [json.loads(re.sub(r"(\w+):", r'"\1":', x)) for x in re.findall(r"pone: (\{[^}]*\})", ts)]

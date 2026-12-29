@@ -1,4 +1,5 @@
 """La lista de lo que viene en Sona y su estilo de letra (2026-12-17)."""
+from luna import rutas
 from luna import fila_musica as f, genero
 
 
@@ -39,7 +40,7 @@ def test_tick_escribe_y_pregunta_por_los_nuevos(tmp_path, monkeypatch):
 def test_boton_de_lista_en_norbanner():
     from luna.herramientas import widgets_luna as wl
     from pathlib import Path
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "luna_fila.txt" in rs and "Accion::Fila" in rs and wl.MARCAS["lyrics"].decode() in rs
 
 
@@ -65,7 +66,7 @@ def test_catalogo_da_genero_y_portada(tmp_path):
 def test_lista_salta_gira_y_tapa_la_letra():
     from luna.herramientas import widgets_luna as wl
     from pathlib import Path
-    rs = (Path(wl.__file__).parent.parent / "norbanner_panel" / "luna_widgets.rs").read_text(encoding="utf-8")
+    rs = (rutas.MOON / "apps/shell/src/modules/luna_widgets.rs").read_text(encoding="utf-8")
     assert "VK_MEDIA_NEXT_TRACK" in rs and "Accion::Girar" in rs and "ui.p.clip(panel)" in rs
     assert "if lista_abierta()" in rs and '"reggae"' in rs
 

@@ -6,7 +6,7 @@ acuerdo a los componentes de la PC para no esforzarla: entre más liviano, mejor
 
   completo  estás viendo el escritorio Música: video y movimiento, hasta donde diga Ollama para esta PC.
   audio     otras ventanas tapan más de media pantalla, o juegas: Sona se queda en canción (sin video), Moon no anima ni analiza el
-            sonido y queda la barra musical (norbanner_panel/luna_explorar.rs).
+            sonido y queda la barra musical (Moon/apps/shell/src/modules/luna_explorar.rs).
 
 Detectar el uso es una regla sin IA (se mira a cada momento). Ollama decide una vez por equipo qué aguanta el completo, y
 otra vez si la PC se satura con él puesto. Lo publica en luna_musica_perfil.json; Moon lo obedece."""

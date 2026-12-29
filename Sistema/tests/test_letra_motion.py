@@ -3,9 +3,10 @@ import json
 import re
 from pathlib import Path
 
+from luna import rutas
 from luna import letra_motion as lm
 
-RS = Path(__file__).resolve().parents[1] / "luna" / "norbanner_panel" / "luna_letra_motion.rs"
+RS = rutas.MOON / "apps/shell/src/modules/luna_letra_motion.rs"
 
 
 def test_la_clave_coincide_con_rust():

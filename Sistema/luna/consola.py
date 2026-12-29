@@ -168,7 +168,7 @@ COMANDOS = set("""ayuda help sensores informe anomalias anomalías resuelve mejo
 escanea-mouse driver-inf optimizar inicio procesos limpiar-programas limpiar-restos primer-arranque semana perfil calibra
 prueba mide registra obs replicar-diseno panel investiga lee memoria recuerda olvida equipo modelos habito hábito habitos
 hábitos pendiente pendientes hecho recordatorio recordatorios cancela-recordatorio respaldo bitacora automaticos fps
-retirar-disco herramientas chat""".split())
+retirar-disco herramientas chat actualizar""".split())
 
 
 def _argumentos(peticion):

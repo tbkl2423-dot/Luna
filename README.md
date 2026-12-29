@@ -21,7 +21,9 @@ La pantalla de carga de Luna aparece en ese momento y ya no se va: ahí se ve la
 
 Acepta el aviso de administrador de Windows. Luna detecta el equipo, te pregunta para qué lo usas y la pantalla de carga muestra cómo se instalan Ollama, los modelos locales, los drivers, Moon y las dependencias que necesita esa computadora; al final reinicia y revisa que todo funcione. La primera instalación requiere Internet y al menos 30 GB libres. Sirve también en Windows LTSC (sin winget).
 
-Si ya tienes Luna, la misma línea actualiza el código y conserva tus datos, modelos y configuración.
+Desde la versión 3.6.0 Luna **se actualiza sola**: baja lo que cambió, quita lo que ya no usa y conserva tus datos, modelos y
+configuración. También a mano con `luna actualizar`, y se regresa con `luna actualizar deshacer`. Si tu Luna es anterior, pega la misma
+línea una sola vez.
 
 Cuando termine, abre una consola nueva y escribe `luna ayuda`.
 

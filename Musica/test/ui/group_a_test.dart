@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/gestures.dart';
@@ -238,47 +237,6 @@ void main() {
     expect(other.hasSeenAccountOnboarding, isTrue);
     expect(other.hasSeenSettingsOnboarding, isTrue);
     expect(other.ytmLyricsPreviewEnabled, isTrue);
-  });
-  test('Native setup timing, emblem mask and keyboard focus', () {
-    final html = File('installer/sona_installer/installer.html')
-        .readAsStringSync();
-    final cs = File('installer/sona_installer/InstallerWindow.cs')
-        .readAsStringSync();
-    expect(cs, contains('minimumInstallMs = 7000'));
-    final progress = File('installer/sona_installer/InstallProgress.cs')
-        .readAsStringSync();
-    expect(cs, contains('await InstallProgress.RunAsync(_minimumInstallMs'));
-    expect(
-      cs.indexOf('await InstallProgress.RunAsync'),
-      lessThan(cs.indexOf('kind = "done"')),
-    );
-    expect(progress, contains('clock.ElapsedMilliseconds < minimumMs'));
-    expect(progress, contains('await worker;'));
-    expect(
-      progress.indexOf('await worker;'),
-      lessThan(progress.indexOf('display(100,')),
-    );
-    expect(cs, contains('ApplyDpiBounds'));
-    expect(cs, contains('CalculateNativeWinOcclusion'));
-    expect(html, contains('paintProgress(data.value, data.status)'));
-    for (final token in [
-      '--rise-time:2s',
-      'translateY(var(--start-y))',
-      'animation:rise var(--rise-time)',
-      'animation:fadeDetails var(--rise-time)',
-      'animation:fadeBackdrop var(--rise-time)',
-      'animation:sweep 950ms linear var(--rise-time) 1 both',
-      'from { background-position:100% 0 } to { background-position:0% 0 }',
-      'class="details reveal" inert',
-      'mask:url(data:image/svg+xml',
-      '#install:is(:hover,:focus-visible)::before',
-      '@keyframes drift',
-      'ResizeObserver',
-      'wakeBackdrop()',
-    ]) {
-      expect(html, contains(token));
-    }
-    expect(html, isNot(contains('prefers-reduced-motion')));
   });
   testWidgets('Startup waits for both explicit minimum and readiness', (
     tester,
