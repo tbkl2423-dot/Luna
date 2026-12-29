@@ -1,6 +1,9 @@
 """centinela: escaneo permanente de anomalías, avisos sin spam y arreglo solo de lo seguro (2026-12-09)."""
 import json
+import os
 from datetime import datetime, timedelta
+
+import pytest
 
 from luna import centinela, informe
 
@@ -27,7 +30,7 @@ def test_errores_de_disco_que_suben_se_avisan(tmp_path):
     cfg, estado = _cfg(tmp_path), {}
     _smart(tmp_path, 952)
     r = centinela.discos(cfg, estado)
-    assert r[0]["clave"] == "smart:HDD" and estado["smart"]["HDD"] == 952
+    assert r[0]["clave"] == "smart:HDD" and estado["smart_disco"]["HDD"] == 952
     _smart(tmp_path, 1104)
     r = centinela.discos(cfg, estado)
     assert "SUBIERON de 952 a 1104" in r[0]["texto"] and r[0]["grave"]
@@ -187,3 +190,24 @@ def test_informe_pone_primero_el_disco_danado():
     s = informe._sugerencia(cfg, [(False, "Rainmeter no está corriendo")], None, {},
                             [{"nombre": "APPLE HDD", "ReadErrorsUncorrected": 952}])
     assert s.startswith("Disco APPLE HDD: 952 errores")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="usa PowerShell")
+@pytest.mark.parametrize("cual", ["centinela", "salud"])
+def test_la_grabacion_de_xbox_apagada_no_es_falla(tmp_path, monkeypatch, cual):
+    """2026-12-27: Luna apaga GameDVR; su servicio sin arrancar salía como grave. Otro servicio sí debe salir."""
+    from luna import salud
+    falso = r"""
+function Get-WinEvent {
+  foreach ($m in 'El servicio Servicio de usuario de difusión y GameDVR_197128 no pudo iniciarse', 'El servicio Audio no pudo iniciarse') {
+    [pscustomobject]@{ProviderName='Service Control Manager'; Id=7000; Message=$m; TimeCreated=Get-Date} }
+}
+"""
+    real = salud._ps
+    monkeypatch.setattr(salud, "_ps", lambda s, **k: real(falso + s, **k))
+    if cual == "centinela":
+        r = [a["texto"] for a in centinela.eventos_nuevos(_cfg(tmp_path), {}, datetime.now())]
+    else:
+        r = salud.eventos()
+        assert "Audio" in r[0]
+    assert len(r) == 1 and "1 vez" in r[0]

@@ -71,7 +71,7 @@ fn run_with_sleep_window(action: Action, sleep_window: Option<HWND>) -> windows:
             })),
             Action::Hibernate => suspend(true),
             Action::Reboot => shutdown(&["/r", "/t", "0"]),
-            Action::Shutdown => shutdown(&["/s", "/hybrid", "/t", "0"]),
+            Action::Shutdown => shutdown(&["/s", "/t", "0"]),
         }
     }
 }

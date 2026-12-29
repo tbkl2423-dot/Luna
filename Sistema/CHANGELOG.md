@@ -1,5 +1,12 @@
 # Cambios
 
+## 3.5.0 — 2026-12-28: Luna se arregla sola, prueba de verdad los aparatos y cambia los escritorios
+
+- **Autorreparación**: cuando algo suyo falla, Ollama escribe el arreglo y su prueba; el código solo mide y pone límites.
+- **Pruebas reales**: Luna no se fía del «OK» de Windows. Mide discos, sensores, Bluetooth, sonido y cámara. Pide permiso para usar el micrófono, la cámara o las bocinas, y no guarda fotos ni direcciones.
+- **Aparatos**: detecta los que no responden y propone cómo arreglarlos.
+- **Escritorios automáticos**: Home de base, Juego y Música solos, Limpio sin uso y luego suspensión. Cada cambio dice por qué.
+- **Apagar desde Moon** apaga por completo.
 ## 3.4.1 — 2026-12-28: fuera la barra de escritorios y el código sin uso
 
 - **Moon ya no tiene la barra de arriba «Juegos | Home | Música»**, ni su sección ni su pieza en Construir. Los escritorios siguen: Luna los cambia sola, y a mano se cambian en Construir.

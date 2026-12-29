@@ -224,7 +224,7 @@ _hilos = []
 
 
 def _anotar_sensores(log, seguir=lambda: True, dormir=time.sleep):
-    from . import nucleo, red_router, semana_uso, vigia
+    from . import autoreparar, nucleo, red_router, semana_uso, vigia
     lecturas, latencias, avisador = [], deque(maxlen=60), None
     minuto, procesos_t, error_t, paso, frenado = None, float("-inf"), float("-inf"), 60, False
     while seguir():
@@ -258,6 +258,7 @@ def _anotar_sensores(log, seguir=lambda: True, dormir=time.sleep):
                 procesos_t = time.monotonic()
                 _pesados(cfg)
         except Exception as e:  # noqa: BLE001 - un error raro no apaga el registro
+            autoreparar.anotar(e)
             if time.monotonic() - error_t > 3600:
                 error_t = time.monotonic()
                 log(f"registro de la semana: {type(e).__name__}: {e}")
@@ -284,7 +285,7 @@ def medir_fps(cfg, avisador, historia):
 
 
 def _anotar_fps(log, seguir=lambda: True, dormir=time.sleep):
-    from . import nucleo, semana_uso
+    from . import autoreparar, nucleo, semana_uso
     historia, avisador, dicho = {}, None, None
     while seguir():
         plan = LIGERO
@@ -298,6 +299,7 @@ def _anotar_fps(log, seguir=lambda: True, dormir=time.sleep):
                     dicho = motivo
                     log(f"registro de la semana: FPS sin medir: {motivo}")
         except Exception as e:  # noqa: BLE001
+            autoreparar.anotar(e)
             if str(e) != dicho:
                 dicho = str(e)
                 log(f"registro de la semana (FPS): {type(e).__name__}: {e}")

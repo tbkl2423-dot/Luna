@@ -483,6 +483,9 @@ def main():
                 return print("No instalé nada.")
             return print(automaticos.instalar(cfg))
         return print(automaticos.quitar(cfg) if sub == "quitar" else automaticos.estado(cfg))
+    if comando == "autoreparar":  # los errores de Luna que Ollama arregla: ver y aprobar | deshacer
+        from . import autoreparar
+        return print(autoreparar.deshacer() if args[:1] == ["deshacer"] else autoreparar.interactivo(cfg, _si))
     if comando == "mejoras":
         from . import mejoras
         return mejoras.main(args)
@@ -592,4 +595,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as error:
+        from . import autoreparar
+        autoreparar.anotar(error)
+        raise

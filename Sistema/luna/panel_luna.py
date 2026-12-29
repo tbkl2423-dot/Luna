@@ -126,6 +126,51 @@ def decidir(lectura, perfil_base, cargas=None):
     return perfil_base, "uso normal"
 
 
+def _quien_carga():
+    """El programa que más procesador usa ahora, o None. Tarda ~1 s: solo se llama cuando hubo un cambio."""
+    from . import sensores
+    try:
+        p = sensores.procesos(1)[1]
+    except Exception as e:  # noqa: BLE001 - explicar no puede impedir el cambio
+        from . import autoreparar
+        autoreparar.anotar(e)
+        return None
+    return p[0] if p and p[0]["cpu_pct"] >= 5 else None
+
+
+def explicar(s, antes, escritorio=None):
+    """Por qué cambió AHORA, con lo medido en este momento (2026-12-27, usuario: "luna debe decir por qué hace esos cambios").
+    s y antes = situaciones de rendimiento_ollama; antes = la del cambio anterior."""
+    partes = []
+    if antes:
+        for clave, que in (("juego", "juego"), ("stream", "programa de transmitir")):
+            if s[clave] != antes.get(clave):
+                partes.append(f"abriste un {que} ({s[clave]})" if s[clave] else f"cerraste el {que} ({antes[clave]})")
+        if s["carga"] != antes["carga"]:
+            niveles = ("baja", "media", "alta")
+            sube = niveles.index(s["carga"]) > niveles.index(antes["carga"])
+            partes.append(f"la carga {'subió' if sube else 'bajó'} de {antes['carga']} a {s['carga']}")
+        if s["caliente"] != antes["caliente"]:
+            partes.append("la PC se calentó" if s["caliente"] else "la PC ya se enfrió")
+        for que, apps in (("abriste", set(s["apps"]) - set(antes["apps"])), ("cerraste", set(antes["apps"]) - set(s["apps"]))):
+            if apps:
+                partes.append(f"{que} {', '.join(sorted(apps)[:3])}")
+    partes.append(f"CPU o GPU al {s['promedio']} % de promedio")
+    if quien := _quien_carga():
+        partes.append(f"el programa que más procesador usa es {quien['nombre']} ({quien['cpu_pct']:.0f} %)")
+    if s.get("escritorio"):
+        partes.append(f"el escritorio {escritorio or 'actual'} pide {NOMBRES[s['escritorio']]}")
+    return "; ".join(partes)
+
+
+def _porque_plan(quiere, hoy):
+    if quiere == "juego":
+        return "va junto con el perfil Rendimiento máximo"
+    if quiere == "ahorro":
+        return "la PC lleva unos 10 minutos casi sin uso"
+    return "la PC volvió a tener uso" if hoy == "ahorro" else "el perfil ya no es Rendimiento máximo"
+
+
 def poner_perfil(perfil):
     from .herramientas import norbanner
     d = norbanner.leer()
@@ -154,7 +199,7 @@ def tick(cfg, lectura, avisar=print, ahora=None, *, al_cambiar_plan=None):
     if perfil is None:
         return None
     from . import cerebro, escritorio_uso, rendimiento_ollama
-    propios = escritorio_uso.ajustes_puestos()[1]  # lo que el usuario le puso a este escritorio en Construir
+    escritorio, propios = escritorio_uso.ajustes_puestos()  # lo que el usuario le puso a este escritorio en Construir
     texto = None
     caso = None  # la situación que ve Ollama: apps abiertas, juego, stream, carga y temperatura
     if est.get("automatico", True) and cerebro.activo(cfg):
@@ -186,7 +231,12 @@ def tick(cfg, lectura, avisar=print, ahora=None, *, al_cambiar_plan=None):
         elif ahora - _candidato["desde"] >= ESTABLE_S:
             poner_perfil(quiere)
             texto = f"Rendimiento automático: {NOMBRES[perfil]} → {NOMBRES[quiere]} ({motivo})."
-            sistema.bitacora("rendimiento", "aplicado", {"perfil": quiere, "antes": perfil, "motivo": motivo},
+            s = caso[1] if caso else rendimiento_ollama.situacion(lectura, _cargas, [], propios.get("rendimiento"))[1]
+            porque = explicar(s, est.get("situacion"), escritorio)
+            texto += f" Por qué ahora: {porque}."
+            est["situacion"] = {k: s[k] for k in ("juego", "stream", "carga", "caliente", "apps")}
+            est["ultimo_cambio"] = f"{datetime.now():%d/%m %H:%M}, {texto}"
+            sistema.bitacora("rendimiento", "aplicado", {"perfil": quiere, "antes": perfil, "motivo": motivo, "porque": porque},
                              None, texto, "Luna System (automático)")
             perfil = quiere
             _candidato.update(perfil=None, desde=0.0)
@@ -201,7 +251,7 @@ def tick(cfg, lectura, avisar=print, ahora=None, *, al_cambiar_plan=None):
         if (plan_quiere and plan_quiere != plan_hoy and _plan_candidato["plan"] == plan_quiere
                 and (plan_hoy == "ahorro" or ahora - _plan_candidato["desde"] >= ESTABLE_S)):
             _poner_plan(cfg, plan_quiere, "Luna System (automático)", al_cambiar_plan)
-            aviso = f"Plan de energía: {PLANES[plan_hoy]} → {PLANES[plan_quiere]}."
+            aviso = f"Plan de energía: {PLANES[plan_hoy]} → {PLANES[plan_quiere]}, porque {_porque_plan(plan_quiere, plan_hoy)}."
             sistema.bitacora("energia", "aplicado", {"plan": plan_quiere, "antes": plan_hoy}, None, aviso,
                              "Luna System (automático)")
             texto = f"{texto} {aviso}" if texto else aviso
@@ -302,13 +352,14 @@ def _ventiladores(est, lectura, perfil, plan, ahora, propio=None):
 
 def _quien_decide(cfg, est):
     from . import cerebro, rendimiento_ollama
+    ultimo = f" Último cambio: {est['ultimo_cambio']}" if est.get("ultimo_cambio") else ""
     if not cerebro.activo(cfg):
         return ("Automático: Luna lo ajusta con sus sensores (juego, carga, temperatura): Equilibrado en uso normal, "
                 "Economizador tras ~10 min sin uso, Máximo rendimiento con juego o trabajo fuerte; tu perfil base es "
-                f"{NOMBRES[est.get('perfil_base', 'balanced')]}.")
+                f"{NOMBRES[est.get('perfil_base', 'balanced')]}.{ultimo}")
     x = rendimiento_ollama.ultima()
     return ("Automático: Ollama lo decide según las apps que abres y las estadísticas de la PC."
-            + (f" Su última decisión: {NOMBRES[x['perfil']]} ({x['motivo']})." if x else ""))
+            + (ultimo or (f" Su última decisión: {NOMBRES[x['perfil']]} ({x['motivo']})." if x else "")))
 
 
 def estado(cfg):

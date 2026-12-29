@@ -483,13 +483,18 @@ def _musica_suena():
 
 # Sin teclado ni mouse este tiempo, y sin juego, OBS ni música, el escritorio pasa a Limpio.
 INACTIVIDAD_S = 180
-_escritorio_auto = {"foto": None, "objetivo": None}
+MUSICA_GRACIA_S = 45  # entre canción y canción no se sale de Música
+BASE, AUTOMATICOS = "Home", ("Juego", "Música", "Limpio")
+_escritorio_auto = {"foto": None, "objetivo": "arranque", "musica": None}
 
 
 def segundos_sin_actividad():
     """Segundos desde el último teclado o mouse. Si Windows no lo dice, se toma como actividad."""
     if os.name != "nt":
         return 0.0
+    from . import actividad
+    if (real := actividad.segundos()) is not None:  # sin los temblores del ratón
+        return real
     import ctypes
 
     class _Ultima(ctypes.Structure):
@@ -515,18 +520,26 @@ def segundos_suspendido():
 
 
 def seguir_escritorio(juego, stream, log=print, inactivo=None):
-    """Juego u OBS -> Juego. Música -> Música. Sin actividad -> Limpio. Al volver, lo que estaba."""
+    """Juego u OBS -> Juego. Música -> Música. Sin actividad -> Limpio. Si no hay nada de eso, Home (2026-12-27, usuario: "los
+    escritorios son diseñados para que carguen en la ejecución, no para que yo los cambie; por defecto en home")."""
     from .herramientas import norbanner
     if norbanner.en_obra():  # el usuario está construyendo: el escritorio no se le cambia de las manos
         return
+    ahora = time.monotonic()
+    if suena := _musica_suena():
+        _escritorio_auto["musica"] = ahora
+    elif _escritorio_auto["objetivo"] == "Música" and _escritorio_auto.get("musica") is not None:
+        suena = ahora - _escritorio_auto["musica"] < MUSICA_GRACIA_S
     if juego or stream:
-        objetivo = "Juego"
-    elif _musica_suena():
-        objetivo = "Música"
+        objetivo, porque = "Juego", f"está abierto {juego or stream}"
+    elif suena:
+        objetivo, porque = "Música", "está sonando música"
     elif (segundos_sin_actividad() if inactivo is None else inactivo) >= INACTIVIDAD_S:
-        objetivo = "Limpio"
+        objetivo, porque = "Limpio", f"nadie usa la PC desde hace {INACTIVIDAD_S // 60} minutos"
     else:
         objetivo = None
+        porque = {"Juego": "se cerró el juego", "Música": "ya no suena música", "Limpio": "volviste a usar la PC"}.get(
+            _escritorio_auto["objetivo"], "no hay juego ni música")
     if objetivo == _escritorio_auto["objetivo"]:
         return
     actual = _tema_puesto()
@@ -535,21 +548,27 @@ def seguir_escritorio(juego, stream, log=print, inactivo=None):
             return
         if _escritorio_auto["foto"] is None:
             try:
-                _escritorio_auto["foto"] = norbanner.foto_escritorio()
+                _escritorio_auto["foto"] = {**norbanner.foto_escritorio(), "tema": actual}
             except (OSError, ValueError):
                 _escritorio_auto["foto"] = {"tema": actual}
         if actual != objetivo:
             norbanner.aplicar_escritorio(objetivo)
-            log(f"Escritorio {objetivo} puesto.")
+            log(f"Escritorio {objetivo} puesto, porque {porque}.")
         _escritorio_auto["objetivo"] = objetivo
         return
     foto = _escritorio_auto["foto"]
     _escritorio_auto.update(foto=None, objetivo=None)
+    if (not foto or foto.get("tema") in AUTOMATICOS) and BASE in norbanner.temas():
+        # Antes se regresaba a "lo que estaba": si Luna se reiniciaba con Juego puesto, Juego se quedaba para siempre.
+        if actual in AUTOMATICOS:
+            norbanner.aplicar_escritorio(BASE)
+            log(f"Escritorio {BASE} puesto, porque {porque}.")
+        return
     if not foto:
         return
     if foto.get("widgets") is not None:
         norbanner.aplicar_foto(foto)
-        log("Escritorio de antes de vuelta.")
+        log(f"Escritorio {foto.get('tema') or 'de antes'} de vuelta, porque {porque}.")
     elif foto.get("tema") and foto["tema"] != actual and foto["tema"] in norbanner.temas():
         norbanner.aplicar_escritorio(foto["tema"])
         log(f"Escritorio {foto['tema']} de vuelta.")
@@ -578,6 +597,49 @@ def avisar_ram(juego, log=print):
         "Si quieres que lo cierre, dímelo y lo hago con tu sí.")
 
 
+ESPERA_SI_PIDEN = 4  # si un programa pide que no se duerma, se le espera 4 veces ese tiempo; con un video, siempre
+SUSPENDER_MIN = 15  # sin nadie este tiempo, ya en Limpio, la PC se suspende (config: vigia.suspender_min; 0 = nunca)
+_carga = {"cpu": None, "gpu": None, "ocupada_hasta": 0.0}
+_suspension = {"dicho": None}
+
+
+def _trabajo_pesado(ahora):
+    """Un trabajo largo sin nadie enfrente (la IA pensando, exportar un video) no se corta."""
+    t = psutil.cpu_times()
+    total, libre = sum(t), t.idle
+    antes, _carga["cpu"] = _carga["cpu"], (total, libre)
+    cpu = 100 * (1 - (libre - antes[1]) / (total - antes[0])) if antes and total > antes[0] else 0
+    if cpu >= 30 or (_carga["gpu"] or 0) >= 60:
+        _carga["ocupada_hasta"] = ahora + 120
+    return ahora < _carga["ocupada_hasta"]
+
+
+def segundos_para_suspender(cfg):
+    """None = la suspensión se queda como la tenga Windows (semana de uso, si no se eligió un tiempo)."""
+    from . import semana_uso
+    minutos = cfg["vigia"].get("suspender_min")
+    if minutos is None:
+        return None if semana_uso.activo(cfg) else SUSPENDER_MIN * 60
+    return int(max(minutos * 60, INACTIVIDAD_S + 30)) if minutos else None
+
+
+def suspender_si_toca(inactivo, tras_s, log=print):
+    """Ya en Limpio y sin trabajo. Lo hace Luna porque a Windows un aparato USB le reinicia la cuenta (actividad.py)."""
+    from . import actividad
+    if tras_s is None or inactivo < tras_s:
+        _suspension["dicho"] = None
+        return False
+    piden = actividad.piden_despierta()
+    if piden & 2 or piden and inactivo < tras_s * ESPERA_SI_PIDEN:
+        if _suspension["dicho"] is None:
+            log("No suspendo la PC, porque un programa le pidió a Windows que no se duerma.")
+            _suspension["dicho"] = True
+        return False
+    log(f"Suspendo la PC, porque nadie la usa desde hace {inactivo / 60:.0f} minutos.")
+    actividad.suspender()
+    return True
+
+
 _red = {"t": 0.0, "bytes": 0, "ocupada_hasta": 0.0, "dicho": False}
 
 
@@ -604,6 +666,8 @@ def trabajando(log=print, umbral_mb_s=1.0):
     _red["t"], _red["bytes"] = ahora, recibido
     if not ocupado and ahora < _red["ocupada_hasta"]:
         ocupado = "hay una descarga en curso"
+    if _trabajo_pesado(ahora) and not ocupado:
+        ocupado = "la PC está haciendo un trabajo pesado"
     if ocupado and not _red["dicho"]:
         log(f"Limpio: no pongo el ahorro de energía porque {ocupado}.")
     _red["dicho"] = bool(ocupado)
@@ -725,7 +789,9 @@ def bucle(cfg=None):
             stream = detectar_stream(cfg) if auto else None  # OBS abierto = modo stream (con o sin juego)
             activo = juego or stream
             if os.name == "nt":
-                from . import ahorro_limpio, luces
+                from . import actividad, ahorro_limpio, luces
+                actividad.asegurar()
+                inactivo = 0.0
                 log = lambda t: _log(cfg, t)
                 try:
                     suspendido = segundos_suspendido()
@@ -744,9 +810,10 @@ def bucle(cfg=None):
                               and not trabajando(log))
                     if limpio or ahorro_limpio.puesto():
                         _plan_visto["plan"] = None
-                        from . import semana_uso  # suspendida no se registra nada: en la semana no se adelanta (2026-12-22)
-                        ahorro_limpio.seguir(cfg, limpio, log,
-                                             suspender_s=None if semana_uso.activo(cfg) else INACTIVIDAD_S + 30)
+                        tras_s = segundos_para_suspender(cfg)
+                        ahorro_limpio.seguir(cfg, limpio, log, suspender_s=tras_s)
+                        if limpio:
+                            suspender_si_toca(inactivo, tras_s, log)
                     elif not activo and not juego_en_curso:
                         cuidar_plan_msi(log)
                     else:
@@ -820,6 +887,7 @@ def bucle(cfg=None):
             # Tarjetas temperatura_gpu / uso_gpu / temperatura_cpu del panel: Rainmeter solo lee este archivo
             # ("GPU °C|GPU uso %|CPU °C"). El CPU solo si los sensores encontraron una fuente (sensores.temp_cpu).
             g = sensores._nvidia() if os.name == "nt" else None
+            _carga["gpu"] = g and g.get("uso_pct")
             num = lambda k: "" if not g or g[k] is None else str(round(g[k]))
             fuente = cfg["sensores"].get("temp_cpu")
             cpu = sensores._temp_cpu_lhm(cfg) if os.name == "nt" else None  # LibreHardwareMonitor, si está

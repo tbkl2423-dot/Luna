@@ -36,14 +36,35 @@ Start-ScheduledTask -TaskPath '\MiSistema\' -TaskName 'Vigia'
 'Tareas Vigia e Informe creadas; vigía iniciada.'
 """
 
+# 2026-12-27: Windows daba 0 % de desgaste en discos con 22 % y 12 %. Se leen los datos crudos de cada disco (la librería de
+# LibreHardwareMonitor) y los juzga Luna (informe.smart). Lo de Windows queda solo si la librería no está.
 SMART_LECTURA = r"""
-$f = '{archivo}'
-$d = @(Get-PhysicalDisk | ForEach-Object {{ $c = $_ | Get-StorageReliabilityCounter
-  [pscustomobject]@{{ nombre = $_.FriendlyName; tipo = "$($_.MediaType)"; salud = "$($_.HealthStatus)";
-    Temperature = $c.Temperature; Wear = $c.Wear; PowerOnHours = $c.PowerOnHours;
-    ReadErrorsUncorrected = $c.ReadErrorsUncorrected; ReadErrorsTotal = $c.ReadErrorsTotal }} }})
+$f = '{archivo}'; $lib = '{libreria}'; $d = @()
+try {{
+  Get-ChildItem -LiteralPath $lib -Filter *.dll -ErrorAction Stop | ForEach-Object {{ try {{ [void][Reflection.Assembly]::LoadFrom($_.FullName) }} catch {{}} }}
+  $m = [DiskInfoToolkit.StorageManager]; $m::ReloadStorages()
+  $d = @($m::Storages | Where-Object {{ $_.Smart }} | ForEach-Object {{ $_.Update(); $s = $_.Smart
+    [pscustomobject]@{{ fuente = 'disco'; nombre = "$($_.Model)".Trim(); ssd = [bool]$_.IsSSD; nvme = [bool]$_.IsNVMe; estado = "$($s.DiskStatus)";
+      vida = $s.Life; temp = $s.Temperature; horas = $s.MeasuredPowerOnHours; horas2 = $s.DetectedPowerOnHours
+      atributos = @($s.SmartAttributes | ForEach-Object {{ [pscustomobject]@{{ id = [int]$_.Info.ID; nombre = "$($_.Info.Name)";
+        actual = [int]$_.Attribute.CurrentValue; peor = [int]$_.Attribute.WorstValue; umbral = [int]$_.Attribute.Threshold; crudo = [uint64]$_.Attribute.RawValueULong }} }}) }} }})
+}} catch {{ $falla = "$_" }}
+if (-not $d.Count) {{
+  $d = @(Get-PhysicalDisk | ForEach-Object {{ $c = $_ | Get-StorageReliabilityCounter
+    [pscustomobject]@{{ fuente = 'windows'; falla = $falla; nombre = $_.FriendlyName; tipo = "$($_.MediaType)"; salud = "$($_.HealthStatus)";
+      Temperature = $c.Temperature; Wear = $c.Wear; PowerOnHours = $c.PowerOnHours;
+      ReadErrorsUncorrected = $c.ReadErrorsUncorrected; ReadErrorsTotal = $c.ReadErrorsTotal }} }}) }}
 if (Test-Path $f) {{ Remove-Item $f -Force }}  # borrar antes de escribir: si alguien dejó un enlace en su lugar, no se sigue
-ConvertTo-Json -InputObject $d | Out-File -Encoding utf8 $f
+ConvertTo-Json -InputObject $d -Depth 5 | Out-File -Encoding utf8 $f
+# Espacio libre contado en el mapa de cada disco; el de Windows solo se anota al lado para compararlos.
+$g = '{espacio}'; $e = @()
+try {{ Add-Type -TypeDefinition ([IO.File]::ReadAllText('{contador}'))
+  $e = @([IO.DriveInfo]::GetDrives() | Where-Object {{ $_.DriveType -eq 'Fixed' -and $_.IsReady }} | ForEach-Object {{ $l = $_.Name.Substring(0,1); $n = $null; $m = ''
+    try {{ $n = [Espacio]::Libre($l) }} catch {{ $m = "$($_.Exception.GetBaseException().Message)" }}
+    [pscustomobject]@{{ letra = $l; libre = $n; windows = $_.TotalFreeSpace; total = $_.TotalSize; falla = $m }} }})
+}} catch {{ $e = @([pscustomobject]@{{ letra = ''; libre = $null; falla = "$_" }}) }}
+if (Test-Path $g) {{ Remove-Item $g -Force }}
+ConvertTo-Json -InputObject $e | Out-File -Encoding utf8 $g
 """
 
 SMART_PS = r"""
@@ -58,8 +79,21 @@ Start-ScheduledTask -TaskPath '\MiSistema\' -TaskName 'SMART'
 """
 
 
-def instalar(cfg, con_smart=True):
+def instalar_smart(cfg):
+    """La tarea diaria que lee los discos. Se rehace si Luna cambia de carpeta: la vieja seguía escribiendo en la anterior."""
     import os
+    from . import sensores
+    q = lambda x: str(x).replace("'", "''")  # noqa: E731
+    lib = os.path.expandvars(cfg["windows"]["programas"]["librehardwaremonitor"]["carpeta"])
+    script = SMART_LECTURA.format(archivo=q((sensores.carpeta(cfg) / "smart.json").resolve()), libreria=q(lib),
+                                  espacio=q((sensores.carpeta(cfg) / "espacio_disco.json").resolve()),
+                                  contador=q(Path(__file__).with_name("contar_espacio.cs")))
+    datos = {"codificado": base64.b64encode(script.encode("utf-16-le")).decode(),
+             "usuario": f"{os.environ.get('USERDOMAIN', '')}\\{os.environ['USERNAME']}".lstrip("\\")}
+    return como_admin(datos_ps(datos) + SMART_PS)[0]
+
+
+def instalar(cfg, con_smart=True):
     from . import sensores
     log = []
     texto, _ = ps(datos_ps({"pythonw": str(Path(sys.executable).with_name("pythonw.exe")), "dir": str(RAIZ)}) + USUARIO_PS)
@@ -70,12 +104,8 @@ def instalar(cfg, con_smart=True):
     except Exception as e:  # noqa: BLE001 - lo demás queda instalado; `luna salud` lo marca
         log.append(f"Sensor de red: no quedó ({e})")
     if con_smart and cfg["sensores"].get("smart_diario") and cfg["sensores"].get("smart") == "admin":
-        archivo = sensores.carpeta(cfg) / "smart.json"
-        script = SMART_LECTURA.format(archivo=str(archivo).replace("'", "''"))
-        datos = {"codificado": base64.b64encode(script.encode("utf-16-le")).decode(),
-                 "usuario": f"{os.environ.get('USERDOMAIN', '')}\\{os.environ['USERNAME']}".lstrip("\\")}
         try:
-            log.append(como_admin(datos_ps(datos) + SMART_PS)[0])
+            log.append(instalar_smart(cfg))
         except PermissionError:
             log.append("SMART: cancelaste el permiso de administrador; lo demás quedó instalado.")
     resultado = "\n".join(log)

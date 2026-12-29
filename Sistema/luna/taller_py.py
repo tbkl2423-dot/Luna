@@ -2,7 +2,7 @@
 
 Solo leen. El código se revisa SIN correrlo: solo pasan los módulos, funciones y atributos de estas listas; no hay forma
 de abrir archivos, usar internet, lanzar programas ni cerrar procesos. Además de psutil tiene los sensores ya hechos:
-  gpu() discos() consulta(clase, ...) registro(cual)
+  gpu() discos() chips() probar(cual) consulta(clase, ...) registro(cual)
 """
 import ast
 import os
@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 MODULOS = {"psutil", "math", "statistics", "datetime", "json", "re", "collections", "platform", "time"}
-FUNCIONES = {"gpu", "discos", "consulta", "registro"}
+FUNCIONES = {"gpu", "discos", "consulta", "registro", "chips", "probar"}
 NOMBRES = set("""print len sum min max round sorted range enumerate zip int float str list dict set tuple bool abs any all
 map filter isinstance reversed True False None Exception ValueError KeyError TypeError ZeroDivisionError IndexError
 """.split()) | FUNCIONES
@@ -44,7 +44,7 @@ def revisar(codigo):
         if isinstance(n, (ast.Import, ast.ImportFrom)):
             nombres = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""]
             if getattr(n, "level", 0) or any(x not in MODULOS for x in nombres):
-                return f"solo se puede importar: {', '.join(sorted(MODULOS))}. gpu(), discos(), consulta() y registro() ya están."
+                return f"solo se puede importar: {', '.join(sorted(MODULOS))}. gpu(), discos(), chips(), probar(), consulta() y registro() ya están."
             if isinstance(n, ast.ImportFrom) and any(a.name not in ATRIBUTOS for a in n.names):
                 return f"no se permite importar {', '.join(a.name for a in n.names)}."
             propios |= {(a.asname or a.name) for a in n.names}
@@ -59,7 +59,7 @@ def revisar(codigo):
         elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
             propios.add(n.id)
     if propios & FUNCIONES:
-        return "no uses gpu, discos, consulta ni registro como nombre de variable."
+        return "no uses gpu, discos, chips, probar, consulta ni registro como nombre de variable."
     for n in ast.walk(arbol):
         if isinstance(n, PROHIBIDOS) or type(n).__name__ == "Match":
             return f"no se permite {type(n).__name__}."
@@ -137,10 +137,24 @@ def registro(cual, buscar=""):
     with contextlib.redirect_stdout(io.StringIO()):
         return registros_ia.leer(nucleo.cargar_config(), cual, buscar)
 
+def chips():
+    from luna import nucleo, pruebas_reales
+    return {f"{n} ({i})": v for i, (n, v) in pruebas_reales.chips(nucleo.cargar_config()).items() if v is not None}
+
+def probar(cual):
+    from luna import nucleo, pruebas_reales
+    if cual in pruebas_reales.A_PEDIDO:  # nada de encender el micrófono o la cámara desde un script o una vigía
+        raise ValueError("sonido, microfono y camara van por pedir_sistema area=aparatos, solo si el usuario lo pide")
+    r = pruebas_reales.correr(nucleo.cargar_config(), (cual,))
+    if not r:
+        raise ValueError("cual es wifi, bluetooth, internet, usb, memoria, video o placa")
+    return pruebas_reales.lineas(r)[0]
+
 codigo = open(ARCHIVO, encoding="utf-8").read()
 try:
     exec(compile(codigo, "herramienta.py", "exec"), {"__name__": "herramienta", "gpu": gpu, "discos": discos,
-                                                      "consulta": consulta, "registro": registro})
+                                                      "consulta": consulta, "registro": registro,
+                                                      "chips": chips, "probar": probar})
 except Exception as e:
     linea = getattr(e.__traceback__.tb_next, "tb_lineno", "?")
     print(f"[fallo] línea {linea}: {type(e).__name__}: {e}")

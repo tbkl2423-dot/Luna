@@ -15,6 +15,7 @@ CON = {**CFG, "cerebro": {"activo": True, "modelo": "m"}}
 def ollama(pc, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(ro, "_ruta", lambda: tmp_path / "rendimiento_ollama.json")
     ro._visto.update(clave=None, desde=0.0)
+    monkeypatch.setitem(ro._nivel, "carga", None)
     ro._turno.update(hilo=None, desde=None)
     monkeypatch.setattr(ro, "ENTRE_PREGUNTAS_S", 0)
     e = {"apps": ["Brave"], "perfil": "visual", "preguntas": [], "falla": None}
@@ -25,6 +26,8 @@ def ollama(pc, tmp_path, monkeypatch):  # noqa: F811
             raise e["falla"]
         return {"perfil": e["perfil"], "motivo": "por lo que hay abierto", "por": "ollama", "situacion": s, "fecha": "x"}
     monkeypatch.setattr(ro, "preguntar", preguntar)
+    monkeypatch.setattr(ro, "preguntar_niveles", lambda cfg, s, elegidas=(): {
+        n: {**x, "perfil": e.get(n) or x["perfil"]} for x in [preguntar(cfg, s, elegidas)] for n in ("baja", "media", "alta")})
     monkeypatch.setattr(ro, "apps_abiertas", lambda: list(e["apps"]))
     from luna import cerebro
     monkeypatch.setattr(cerebro.equipo_ia, "ajustes", lambda cfg: {"modelo": "m"})
@@ -98,3 +101,51 @@ def test_el_rendimiento_no_queda_fijo(tmp_path, monkeypatch):
     (tmp_path / "fijos.json").write_text(json.dumps(viejo), encoding="utf-8")
     d["appearance"]["performance"] = "balanced"
     assert norbanner.cambiados(d) == {}
+
+
+def test_luna_dice_por_que_con_lo_de_ahora(ollama):
+    """2026-12-27, usuario: "luna debe decir por que hace esos cambios"."""
+    ollama["alta"] = "max"
+    _vueltas(CALMA, 0)
+    texto = _vueltas({**CALMA, "cpu_pct": 95}, 200, 20)
+    assert len(ollama["preguntas"]) == 1  # los tres niveles se deciden de una vez
+    assert "la carga subió de baja a alta" in texto and "blender.exe (61 %)" in texto
+    assert "Máximo rendimiento, porque va junto con el perfil" in texto
+    assert "la carga subió" in pl._quien_decide(CON, pl.leer_estado())  # el panel y el chat leen esto
+
+
+def test_no_repite_cifras_viejas(ollama):
+    s = {"juego": None, "stream": None, "carga": "alta", "caliente": False}
+    ro._guardar({"decisiones": {"k": {"perfil": "max", "motivo": "Carga del 76% detectada", "por": "ollama"}}, "pendientes": {}})
+    assert "76" not in ro.decidir(CON, "k", s, 0)[1]
+
+
+def test_explica_el_escritorio_y_lo_que_abriste(monkeypatch):
+    monkeypatch.setattr(pl, "_quien_carga", lambda: None)
+    antes = {"juego": None, "stream": None, "carga": "media", "caliente": False, "apps": ["Warp"]}
+    ahora = {**antes, "carga": "baja", "apps": ["Brave", "Warp"], "promedio": 14, "escritorio": "max"}
+    assert pl.explicar(ahora, antes, "Juego") == ("la carga bajó de media a baja; abriste Brave; CPU o GPU al 14 % de promedio; "
+                                                  "el escritorio Juego pide Rendimiento máximo")
+
+
+def test_los_niveles_tienen_margen():
+    """2026-12-27: la carga rondaba el 40 % y el 75 %, y el perfil cambió 68 veces en un día."""
+    visto, antes = [], None
+    for x in (20, 41, 38, 42, 31, 29, 38, 76, 70, 74, 66, 64, 76):
+        antes = ro.nivel(x, antes)
+        visto.append(antes)
+    assert visto == ["baja", "media", "media", "media", "media", "baja", "baja", "alta", "alta", "alta", "alta", "media", "alta"]
+
+
+def test_con_mas_carga_no_puede_haber_menos_fuerza():
+    m = {f"motivo_{n}": "un motivo cualquiera" for n in ("baja", "media", "alta")}
+    assert ro.PorCarga(**m, baja="balanced", media="balanced", alta="max").alta == "max"
+    with pytest.raises(ValueError, match="se contradice"):
+        ro.PorCarga(**m, baja="max", media="balanced", alta="max")
+
+
+def test_lo_decidido_por_separado_se_vuelve_a_decidir(ollama):
+    vieja = {"perfil": "max", "motivo": "x", "por": "ollama"}
+    ro._ruta().write_text(json.dumps({"decisiones": {"apps=warp|baja||max": vieja, "juego=a.exe|stream=": vieja,
+                                                     "apps=paint|baja||": {**vieja, "por": "usuario"}}}), encoding="utf-8")
+    assert set(ro.leer()["decisiones"]) == {"juego=a.exe|stream=", "apps=paint|baja||"}

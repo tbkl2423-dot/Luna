@@ -13,12 +13,16 @@ import time
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 SOSTENIDA_S = 45  # abrir y cerrar algo de paso no cuenta
 ENTRE_PREGUNTAS_S = 180
 TRAS_FALLA_S = 1800
 MAXIMO = 300  # situaciones guardadas
+VERSION = 2  # 2026-12-27: los tres niveles de carga se deciden juntos; lo decidido antes por separado se contradecía
+CARGA_MEDIA, MARGEN = 40, 10  # para bajar de nivel hay que quedar 10 puntos abajo: rondar el límite no cambia nada
+FUERZA = {"visual": 0, "balanced": 1, "max": 2}
+_nivel = {"carga": None}
 _visto = {"clave": None, "desde": 0.0}
 _turno = {"hilo": None, "desde": None}
 _candado = threading.Lock()
@@ -28,6 +32,29 @@ class Decision(BaseModel):
     # El motivo primero: eligiendo antes de razonar puso balanced con el motivo «requiere rendimiento máximo».
     motivo: str = Field(min_length=10, max_length=220)
     perfil: Literal["max", "balanced", "visual"]
+
+
+class PorCarga(BaseModel):
+    motivo_baja: str = Field(min_length=10, max_length=160)
+    baja: Literal["max", "balanced", "visual"]
+    motivo_media: str = Field(min_length=10, max_length=160)
+    media: Literal["max", "balanced", "visual"]
+    motivo_alta: str = Field(min_length=10, max_length=160)
+    alta: Literal["max", "balanced", "visual"]
+
+    @model_validator(mode="after")
+    def _con_sentido(self):
+        if not FUERZA[self.baja] <= FUERZA[self.media] <= FUERZA[self.alta]:
+            raise ValueError("se contradice: con más carga no puede haber menos fuerza (visual < balanced < max)")
+        return self
+
+
+def nivel(promedio, antes=None, lecturas=3):
+    """baja, media o alta, con margen para bajar."""
+    from .panel_luna import CARGA_ALTA
+    if lecturas >= 3 and promedio >= CARGA_ALTA - (MARGEN if antes == "alta" else 0):
+        return "alta"
+    return "media" if promedio >= CARGA_MEDIA - (MARGEN if antes in ("media", "alta") else 0) else "baja"
 
 
 SISTEMA = (
@@ -52,12 +79,16 @@ def _ruta():
 def leer():
     try:
         d = json.loads(_ruta().read_text(encoding="utf-8"))
-        return {"decisiones": dict(d.get("decisiones") or {}), "pendientes": dict(d.get("pendientes") or {})}
+        hechas = dict(d.get("decisiones") or {})
+        if d.get("version") != VERSION:
+            hechas = {k: x for k, x in hechas.items() if x.get("por") == "usuario" or k.startswith("juego=")}
+        return {"decisiones": hechas, "pendientes": dict(d.get("pendientes") or {})}
     except (OSError, ValueError, AttributeError):
         return {"decisiones": {}, "pendientes": {}}
 
 
 def _guardar(d):
+    d["version"] = VERSION
     for k in ("decisiones", "pendientes"):
         d[k] = dict(list(d[k].items())[-MAXIMO:])
     ruta = _ruta()
@@ -75,10 +106,10 @@ def apps_abiertas():
 
 def situacion(lectura, cargas, apps, escritorio=None):
     """(clave, situación). La clave cambia solo cuando cambia algo que importa, no con cada lectura."""
-    from .panel_luna import CARGA_ALTA, CPU_CALIENTE, GPU_CALIENTE
+    from .panel_luna import CPU_CALIENTE, GPU_CALIENTE
     serie = list(cargas) or [max(lectura.get("cpu_pct") or 0, lectura.get("gpu_pct") or 0)]
     promedio = sum(serie) / len(serie)
-    carga = "alta" if len(serie) >= 3 and promedio >= CARGA_ALTA else "media" if promedio >= 40 else "baja"
+    carga = _nivel["carga"] = nivel(promedio, _nivel["carga"], len(serie))
     caliente = (lectura.get("cpu_c") or 0) >= CPU_CALIENTE or (lectura.get("gpu_c") or 0) >= GPU_CALIENTE
     juego, stream = lectura.get("juego"), lectura.get("stream")
     s = {"apps": list(apps), "juego": juego and str(juego), "stream": stream and str(stream), "carga": carga,
@@ -86,7 +117,11 @@ def situacion(lectura, cargas, apps, escritorio=None):
          "escritorio": escritorio}
     if juego or stream:  # manda lo que se juega o transmite; lo demás abierto no cambia nada
         return f"juego={juego or ''}|stream={stream or ''}", s
-    return "|".join(["apps=" + ",".join(a.lower() for a in apps), carga, "caliente" if caliente else "", escritorio or ""]), s
+    return _clave(s, carga), s
+
+
+def _clave(s, carga):
+    return "|".join(["apps=" + ",".join(a.lower() for a in s["apps"]), carga, "caliente" if s["caliente"] else "", s["escritorio"] or ""])
 
 
 def describir(s):
@@ -100,28 +135,50 @@ def describir(s):
     return "\n".join(lineas)
 
 
+def preguntar_niveles(cfg, s, elegidas=()):
+    """{nivel: decisión}: los tres niveles de carga de la misma situación, juntos para que no se contradigan."""
+    lineas = [x for x in describir(s).splitlines() if not x.startswith(("Carga sostenida", "Juego abierto", "Programa de transmitir"))]
+    texto = "\n".join(lineas) + "\nNo hay ningún juego ni programa de transmitir abierto: no los menciones." + (
+        "\nLa PC está CALIENTE: no uses max en ningún caso." if s["caliente"] else "") + ("\n\nDecide el perfil para los tres casos: carga baja (menos de 40 %), media (40 a 74 %) y alta (75 % o más). "
+                                "Con más carga nunca va menos fuerza.")
+    d = _al_modelo(cfg, texto, PorCarga, elegidas, 500)
+    return {n: _decision(getattr(d, n), getattr(d, f"motivo_{n}"), {**s, "carga": n}, texto) for n in ("baja", "media", "alta")}
+
+
 def preguntar(cfg, s, elegidas=()):
     """La decisión del modelo para esa situación. Lanza si Ollama no contesta."""
-    from . import cerebro, nucleo
     texto = describir(s)
+    d = _al_modelo(cfg, texto, Decision, elegidas, 200)
+    return _decision(d.perfil, d.motivo, s, texto)
+
+
+def _al_modelo(cfg, texto, esquema, elegidas, palabras):
+    from . import cerebro, nucleo
     ejemplos = "".join(f"\n- {describir(e['situacion'])}\n  El usuario eligió: {e['perfil']}" for e in elegidas)
     if ejemplos:
         texto += "\n\nLo que el usuario eligió a mano otras veces (respétalo si se parece):" + ejemplos
     ajustes = cerebro.equipo_ia.ajustes(cfg)
     with nucleo.turno_ollama(timeout=0):  # si Luna está contestando otra cosa, será en otra vuelta
-        d = nucleo.chat_json(cfg, cerebro._modelo(cfg), [{"role": "system", "content": SISTEMA}, {"role": "user", "content": texto}],
-                             Decision, options={"num_ctx": ajustes.get("num_ctx", 4096), "num_predict": 200}, keep_alive="1m")
-    motivo = d.motivo.strip().rstrip(".")
+        return nucleo.chat_json(cfg, cerebro._modelo(cfg), [{"role": "system", "content": SISTEMA}, {"role": "user", "content": texto}],
+                                esquema, options={"num_ctx": ajustes.get("num_ctx", 4096), "num_predict": palabras}, keep_alive="1m")
+
+
+def _decision(perfil, motivo, s, texto):
+    from . import cerebro
+    motivo = motivo.strip().rstrip(".")
     if cerebro._numeros_sin_dato(motivo, texto):
         motivo = f"carga {s['carga']}, {len(s['apps'])} apps abiertas"  # cifras inventadas no se guardan
-    return {"perfil": d.perfil, "motivo": motivo, "por": "ollama", "situacion": s, "fecha": f"{datetime.now():%Y-%m-%d %H:%M}"}
+    return {"perfil": perfil, "motivo": motivo, "por": "ollama", "situacion": s, "fecha": f"{datetime.now():%Y-%m-%d %H:%M}"}
 
 
 def _pensar(cfg, clave, s, log):
     from filelock import Timeout
     try:
         elegidas = [x for x in leer()["decisiones"].values() if x.get("por") == "usuario"][-4:]
-        hecha = preguntar(cfg, s, elegidas)
+        if s["juego"] or s["stream"]:
+            hechas = {clave: preguntar(cfg, s, elegidas)}
+        else:
+            hechas = {_clave(s, n): x for n, x in preguntar_niveles(cfg, s, elegidas).items()}
     except Timeout:
         return  # el modelo está ocupado: se intenta en la siguiente vuelta permitida
     except Exception as e:  # noqa: BLE001 - sin Ollama siguen valiendo las reglas
@@ -131,9 +188,10 @@ def _pensar(cfg, clave, s, log):
     with _candado:
         d = leer()
         d["pendientes"].pop(clave, None)
-        if (d["decisiones"].get(clave) or {}).get("por") != "usuario":  # lo que elegiste mientras pensaba manda
-            d["decisiones"].pop(clave, None)
-            d["decisiones"][clave] = hecha
+        for k, hecha in hechas.items():
+            if (d["decisiones"].get(k) or {}).get("por") != "usuario":  # lo que elegiste mientras pensaba manda
+                d["decisiones"].pop(k, None)
+                d["decisiones"][k] = hecha
         _guardar(d)
 
 
@@ -174,7 +232,10 @@ def decidir(cfg, clave, s, ahora, log=print):
         return None
     if x["perfil"] == "max" and s["caliente"] and not ocupado:
         return "balanced", "la PC está caliente"
-    return x["perfil"], f"{'Ollama: ' if x.get('por') == 'ollama' else ''}{x['motivo']}"
+    motivo = x["motivo"]
+    if any(c.isdigit() for c in motivo.replace(str(s["juego"] or ""), "").replace(str(s["stream"] or ""), "")):
+        motivo = f"con la carga {s['carga']} conviene este perfil"  # la frase es de cuando lo decidió: sus cifras ya no son las de ahora
+    return x["perfil"], f"{'Ollama: ' if x.get('por') == 'ollama' else ''}{motivo}"
 
 
 def ultima():

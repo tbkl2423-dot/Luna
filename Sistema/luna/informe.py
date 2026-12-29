@@ -104,12 +104,62 @@ def auditar(cfg, estado):
 
 # ---------------- SMART (lo escribe la tarea diaria con admin) ----------------
 
+def juzgar_disco(d):
+    """Los datos crudos del disco, juzgados por Luna (2026-12-27: Windows decía «Healthy» y 0 % de desgaste en todos)."""
+    if d.get("fuente") != "disco":
+        return d
+    a = {x["id"]: x["crudo"] for x in d.get("atributos") or []}
+    cuenta = lambda i: a.get(i, 0) & 0xFFFFFFFF  # noqa: E731 - algunos discos guardan otra cosa en los bytes altos
+    graves, avisos, suben = [], [], {}
+    if d.get("nvme"):
+        errores, usado = a.get(14, 0), a.get(5)
+        if a.get(1):
+            graves.append(f"el propio disco avisa de una falla (código {a[1]})")
+        if 3 in a and a[3] < a.get(4, 0):
+            graves.append(f"le queda {a[3]} % de bloques de repuesto")
+        suben["freno"] = a.get(28, 0) + a.get(29, 0)
+        if suben["freno"] >= 3600:
+            avisos.append(f"se ha calentado y frenado solo unas {suben['freno'] // 3600} h en toda su vida; le falta aire o disipador")
+    else:
+        errores, usado = cuenta(197) + cuenta(198), None if d.get("vida") is None else 100 - d["vida"]
+        if cuenta(5):
+            graves.append(f"ya cambió {cuenta(5)} sectores dañados por los de repuesto")
+        graves += [f"{x['nombre']} llegó a su límite de falla" for x in d.get("atributos") or [] if 0 < x["actual"] <= x["umbral"]]
+        suben["transmision"] = cuenta(199)
+        if cuenta(199) >= 100:
+            avisos.append(f"{cuenta(199)} errores de transmisión en toda su vida: suele ser el cable SATA; cámbialo si siguen subiendo")
+    if d.get("estado") == "Bad":
+        graves.append("sus propios datos dicen que está mal")
+    return {**d, "tipo": "SSD" if d.get("ssd") else "HDD", "salud": "; ".join(graves) or "Healthy", "avisos": avisos, "suben": suben,
+            "Temperature": d.get("temp"), "Wear": usado, "PowerOnHours": d.get("horas") or d.get("horas2"),
+            "ReadErrorsUncorrected": errores}
+
+
+def espacio_disco(cfg):
+    """[(ok, texto, letra)]: lo libre según el mapa del propio disco, contra lo que dice Windows. ok=None si no se pudo contar."""
+    try:
+        datos = json.loads((sensores.carpeta(cfg) / "espacio_disco.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return []
+    r = []
+    for d in datos if isinstance(datos, list) else [datos]:
+        if d.get("libre") is None:
+            r.append((None, f"Espacio en {d['letra']}: no pude contarlo en el disco ({d.get('falla')}).", d["letra"]))
+            continue
+        mio, suyo = d["libre"] / 2**30, d["windows"] / 2**30
+        igual = abs(d["libre"] - d["windows"]) <= max(2 * 2**30, d["total"] * 0.01)
+        r.append((igual, f"Espacio en {d['letra']}: conté {mio:.0f} GB libres en el mapa del disco"
+                  + (f"; Windows dice {suyo:.0f} GB, dentro de lo normal." if igual else f", pero Windows dice {suyo:.0f} GB: el sistema de archivos puede estar "
+                     f"dañado; conviene revisar {d['letra']}: con chkdsk."), d["letra"]))
+    return r
+
+
 def smart(cfg):
     f = sensores.carpeta(cfg) / "smart.json"
     if not f.exists():
         return None, None
     datos = json.loads(f.read_text(encoding="utf-8-sig"))
-    return (datos if isinstance(datos, list) else [datos]), datetime.fromtimestamp(f.stat().st_mtime)
+    return [juzgar_disco(d) for d in (datos if isinstance(datos, list) else [datos])], datetime.fromtimestamp(f.stat().st_mtime)
 
 
 # ---------------- Informe ----------------

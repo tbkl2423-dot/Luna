@@ -154,24 +154,29 @@ def leer(inv=None):
         m["cpu_temp_c"] = _temp_cpu_windows()
     elif fuente == "lhm":
         m["cpu_temp_c"] = _temp_cpu_lhm()
+        # 2026-12-27, usuario: "los sensores no le deben preguntar a windows": el uso sale de los contadores del procesador.
+        from . import nucleo, pruebas_reales
+        uso = pruebas_reales.uso_cpu(pruebas_reales.chips(nucleo.cargar_config()))
+        m["cpu_pct"] = m["cpu_pct"] if uso is None else uso
     return m
 
 
 def procesos(n=5):
     """Los que más RAM y CPU usan ahora (para "¿qué se come la RAM?"). Solo lee: no mata ni cambia nada."""
-    ps = list(psutil.process_iter(["name", "memory_info"]))
-    for p in ps:
+    # 2026-12-27: psutil comparte los Process entre hilos y otro process_iter cambia p.info durante la espera; se guarda antes.
+    ps = [(p, p.info) for p in psutil.process_iter(["name", "memory_info"])]
+    for p, _ in ps:
         try:
             p.cpu_percent(None)
         except psutil.Error:
             pass
     time.sleep(1)
     filas = []
-    for p in ps:
+    for p, info in ps:
         if p.pid in (0, 4):  # "System Idle Process" (tiempo libre, no un proceso) y System
             continue
         try:
-            filas.append({"nombre": p.info["name"], "ram_mb": round(p.info["memory_info"].rss / 2 ** 20),
+            filas.append({"nombre": info["name"], "ram_mb": round(info["memory_info"].rss / 2 ** 20),
                           "cpu_pct": round(p.cpu_percent(None) / psutil.cpu_count(), 1)})
         except (psutil.Error, TypeError, AttributeError):
             continue

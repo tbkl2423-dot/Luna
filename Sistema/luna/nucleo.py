@@ -44,10 +44,21 @@ def _ollama(cfg, ruta, datos=None, timeout=120):
                                  headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read() or b"{}")
+            dicho = json.loads(r.read() or b"{}")
+        o = (datos or {}).get("options") or {}
+        # Cortada antes de su límite de palabras = se llenó el espacio: la respuesta salía a medias sin avisar (2026-12-27).
+        if dicho.get("done_reason") == "length" and o.get("num_ctx", 16384) < 16384 \
+                and dicho.get("eval_count", 0) < o.get("num_predict", 0):
+            print("  [Ollama] se me acabó el espacio a media respuesta, la repito completa")
+            return _ollama(cfg, ruta, {**datos, "options": {**o, "num_ctx": o["num_ctx"] * 2}}, timeout)
+        return dicho
     except urllib.error.HTTPError as error:
         with error:
             detalle = error.read(1024).decode("utf-8", errors="replace")
+        o = (datos or {}).get("options") or {}
+        if error.code == 400 and "context length" in detalle and o.get("num_ctx", 4096) < 16384:  # no cupo: con el doble (2026-12-27)
+            print("  [Ollama] no me cupo todo, lo leo con más espacio")
+            return _ollama(cfg, ruta, {**datos, "options": {**o, "num_ctx": o.get("num_ctx", 4096) * 2}}, timeout)
         raise ErrorOllama(error.code, ruta, detalle) from error
     except urllib.error.URLError as error:
         # Apagado = nadie lo ocupaba. Para pensar (chat) se enciende; para preguntar qué hay cargado, no.

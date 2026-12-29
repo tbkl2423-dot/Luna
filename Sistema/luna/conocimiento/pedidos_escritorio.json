@@ -1918,6 +1918,15 @@
    "sabe": "Lo hace la vigía sola (luna/sona.py) al estar en el escritorio Música: lee, sin escribir, la biblioteca de Sona y le pasa a Moon la letra sincronizada y el video musical de las canciones que el usuario descargó dentro de Sona. El audio, la portada y los botones llegan por Windows. Sirve para los tres diseños. Sin Sona instalado no hace nada. Los videos propios van en Datos\\Musica\\Videos como «Artista - Título.mp4»."
   },
   {
+   "frase": "los escritorios son disenados para que carguen en la ejecucion no para que yo los cambie, el escritorio por defecto es home",
+   "tambien": [
+    "si abro un juego se quita home y se abre juegos",
+    "si pongo musica se abre musica",
+    "si la pc esta inactiva se pone limpio y despues se suspende"
+   ],
+   "sabe": "La vigía cambia el escritorio sola (vigia.seguir_escritorio): Home es el de siempre; juego u OBS abre Juego; música abre Música; 3 minutos sin nadie abre Limpio, y a los 15 minutos (config vigia.suspender_min; 0 = nunca) la PC se suspende, no se apaga. Al terminar regresa a Home. No suspende con un video, una descarga o un trabajo pesado. Cada cambio dice por qué en vigia.log."
+  },
+  {
    "frase": "quita este widget ya no se nesecita [la pestaña de arriba con Juegos, Home y Música]",
    "tambien": [
     "quita la pestaña donde salen los tipos de escritorios",

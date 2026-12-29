@@ -163,6 +163,10 @@ def atender(peticion, cfg=None, confirmar=preguntar_confirmacion):
         return _r("luna", "Luna está atendiendo otra solicitud.", False, 0)
     except (urllib.error.URLError, TimeoutError) as error:
         return _r("luna", f"Ahora no puedo pensar: no pude encenderme (Ollama no contesta). Detalle: {error}", False, 0)
+    except Exception as error:  # se anota para que Luna se repare sola (autoreparar.py); el error sigue su camino
+        from . import autoreparar
+        autoreparar.anotar(error)
+        raise
 
 
 def con_limpieza(peticion, cfg, confirmar, dominio):

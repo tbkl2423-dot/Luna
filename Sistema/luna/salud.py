@@ -52,7 +52,9 @@ EVENTOS = {
     ("Service Control Manager", 7009): "un servicio tardó demasiado en iniciar",
     ("Service Control Manager", 7023): "un servicio terminó con error",
     # 2026-12-08: los audífonos Bluetooth se cortaban; el adaptador RZ616 (MediaTek) dejaba de responder (BTHUSB 17).
-    ("BTHUSB", None): "el adaptador Bluetooth dejó de responder y Windows lo apagó (se corta el audio Bluetooth)",
+    ("BTHUSB", 17): "el adaptador Bluetooth dejó de responder y Windows lo apagó (se corta el audio Bluetooth)",
+    ("BTHUSB", 16): None,  # 2026-12-27: solo falló emparejar un aparato; el adaptador está bien
+    ("BTHUSB", None): "el adaptador Bluetooth reportó un error",
 }
 
 # 2026-12-08 (usuario: "dale los sensores que ocupa para un diagnóstico mejor"): Bluetooth y dispositivos
@@ -74,10 +76,15 @@ $r = @(Get-PnpDevice -PresentOnly | Where-Object {{ $n -contains $_.FriendlyName
 ConvertTo-Json -InputObject $r -Compress
 """
 
+# 2026-12-27 (informe de la PC de prueba): Luna apaga la grabación de Xbox (sin_grabacion_xbox), así que si su servicio
+# no arranca (7000/7009) no es una falla. Se quita ANTES de agrupar: el mismo id de otro servicio sí debe salir.
+SIN_RUIDO_PS = r"""$ev = @($ev | Where-Object { -not ($_.ProviderName -eq 'Service Control Manager' -and $_.Id -in 7000, 7009 -and $_.Message -match 'GameDVR|BcastDVRUserService') })
+"""
+
 EVENTOS_PS = r"""
 $ErrorActionPreference = 'SilentlyContinue'
 $ev = Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2; StartTime=(Get-Date).AddDays(-7)} -MaxEvents 400
-$ev | Group-Object ProviderName, Id | Sort-Object Count -Descending | Select-Object -First 25 | ForEach-Object {
+""" + SIN_RUIDO_PS + r"""$ev | Group-Object ProviderName, Id | Sort-Object Count -Descending | Select-Object -First 25 | ForEach-Object {
   $e = $_.Group[0]
   $m = ($e.Message -split "`n")[0]; if ($m.Length -gt 100) { $m = $m.Substring(0,100) }
   @{prov=$e.ProviderName; id=$e.Id; n=$_.Count; ultimo=$e.TimeCreated.ToString('yyyy-MM-dd HH:mm'); msg=$m}
@@ -106,6 +113,65 @@ $graficos = @(Get-CimInstance Win32_VideoController | Select-Object Name, Driver
 """
 
 
+# 2026-12-27: el Bluetooth (RZ616) se trabó y Windows lo mostraba como "Dispositivo USB desconocido" (43). Luna leía las
+# dos cosas y no las unía. Lo ausente solo se consulta si hay algo fallando (es lento).
+APARATOS_PS = r"""
+$ErrorActionPreference = 'SilentlyContinue'
+function Rutas($id) { @((Get-PnpDeviceProperty -InstanceId $id -KeyName DEVPKEY_Device_LocationPaths).Data | Where-Object { $_ }) }
+$todos = @(Get-PnpDevice)
+$mal = @(Get-CimInstance Win32_PnPEntity | Where-Object { $_.ConfigManagerErrorCode -notin 0, 22, 45, $null } | ForEach-Object {
+  @{id="$($_.PNPDeviceID)"; nombre="$($_.Name)"; codigo=[int]$_.ConfigManagerErrorCode; rutas=@(Rutas $_.PNPDeviceID)} })
+$antes = @()
+if ($mal.Count) { $antes = @($todos | Where-Object { -not $_.Present -and $_.InstanceId -match '^(USB|PCI)\\' } | ForEach-Object {
+  $f = (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_LastArrivalDate).Data
+  @{nombre="$($_.FriendlyName)"; clase="$($_.Class)"; visto=$(if ($f) { $f.ToString('yyyy-MM-dd HH:mm') } else { '' }); rutas=@(Rutas $_.InstanceId)} }) }
+$internos = @($todos | Where-Object { $_.Present -and $_.FriendlyName -and (($_.InstanceId -like 'PCI\*' -and
+  $_.Class -in 'Display', 'Net', 'MEDIA', 'Bluetooth', 'SCSIAdapter') -or ($_.InstanceId -like 'USB\*' -and $_.Class -eq 'Bluetooth')) } |
+  ForEach-Object { "$($_.FriendlyName)" } | Select-Object -Unique)
+@{mal=$mal; antes=$antes; internos=$internos} | ConvertTo-Json -Depth 4 -Compress
+"""
+REVIVIR = ("apaga la PC por completo (Shift + Apagar), quítale la corriente 1 minuto y enciéndela; si sigue igual, "
+           "actualiza su controlador y la BIOS")
+OLVIDAR_DIAS = 7  # si quitaste la pieza tú, deja de mencionarse
+
+
+def _era(rutas, antes):
+    """Qué aparato conocido estaba en ese mismo puerto. Prefiere el nombre útil al genérico de Windows, y el más reciente."""
+    mismos = [a for a in antes if any(x == r or x.startswith(r + "#") for r in rutas for x in a["rutas"])]
+    return max(mismos, key=lambda a: (a["clase"] not in ("USB", "HIDClass"), a["visto"]), default=None)
+
+
+def aparatos(estado=None, ahora=None, leer=None):
+    """Aparatos que fallan (con el nombre de lo que había en su puerto) y piezas internas que desaparecieron.
+    Devuelve [(clave, texto, grave)]. `estado` recuerda las piezas internas vistas."""
+    from datetime import datetime, timedelta
+    ahora = ahora or datetime.now()
+    d = leer() if leer else (_ps(APARATOS_PS) or [None])[0]
+    if not d:
+        raise RuntimeError("Windows no devolvió la lista de aparatos")
+    r, nombrados = [], set()
+    for m in d["mal"]:
+        era = _era(m["rutas"], d["antes"])
+        if era:
+            nombrados.add(era["nombre"])
+            r.append((f"aparato:{era['nombre']}", f"{era['nombre']} no funciona: en su mismo puerto Windows ve ahora "
+                      f"«{m['nombre']}» (código {m['codigo']}). La última vez que Windows lo reconoció ahí fue "
+                      f"{era['visto'] or 'en fecha desconocida'}. Qué hacer: {REVIVIR}.", True))
+        else:
+            r.append((f"aparato:{m['nombre']}", f"{m['nombre']}: Windows reporta el código {m['codigo']} (no funciona bien).",
+                      False))
+    vistos = estado.setdefault("internos", {}) if estado is not None else {}
+    for n in d["internos"]:
+        vistos[n] = ahora.isoformat(timespec="seconds")
+    for n, t in list(vistos.items()):
+        if datetime.fromisoformat(t) < ahora - timedelta(days=OLVIDAR_DIAS):
+            del vistos[n]
+        elif n not in d["internos"] and n not in nombrados:
+            r.append((f"aparato:{n}", f"{n} ya no aparece en Windows (visto por última vez {t[:16].replace('T', ' ')}). "
+                      f"Si no lo quitaste ni lo desactivaste tú: {REVIVIR}.", True))
+    return r
+
+
 def _ps(script, timeout=120, *, estricto=False):
     prefijo = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n"
     proceso = subprocess.run(["powershell", "-NoProfile", "-Command", prefijo + script], capture_output=True,
@@ -120,7 +186,7 @@ def _ps(script, timeout=120, *, estricto=False):
 
 
 def _significado(prov, id_):
-    return EVENTOS.get((prov, id_)) or EVENTOS.get((prov, None))
+    return EVENTOS[(prov, id_)] if (prov, id_) in EVENTOS else EVENTOS.get((prov, None))
 
 
 def eventos():
@@ -205,7 +271,8 @@ def discos_smart(cfg):
         n = f"Disco {d.get('nombre')} ({d.get('tipo')})"
         malos = []
         if (d.get("salud") or "Healthy") != "Healthy":
-            malos.append(f"Windows dice salud '{d.get('salud')}'")
+            malos.append(d["salud"] if d.get("fuente") == "disco" else f"Windows dice salud '{d['salud']}'")
+        malos += d.get("avisos") or []
         if (d.get("ReadErrorsUncorrected") or 0) > 0:
             malos.append(f"{d['ReadErrorsUncorrected']} errores de lectura SIN corregir (sectores dañados: puede perder "
                          "archivos; respalda lo importante y planea cambiarlo)")
@@ -215,7 +282,8 @@ def discos_smart(cfg):
             malos.append(f"temperatura {d['Temperature']} °C (límite {tope})")
         horas = f", {d['PowerOnHours']} h encendido" if d.get("PowerOnHours") else ""
         r.append((False, f"{n}: " + "; ".join(malos) + horas + ".") if malos else
-                 (True, f"{n} sano ({d.get('Temperature')} °C{horas})."))
+                 (True, f"{n} sano según sus propios datos ({d.get('Temperature')} °C, desgaste {d.get('Wear')} %{horas}).") if d.get("fuente") == "disco" else
+                 (None, f"{n}: Windows dice que está sano, pero no pude leer los datos del disco para comprobarlo."))
     return r
 
 
@@ -281,6 +349,18 @@ def apagados(cfg):
     return r
 
 
+def _aparatos_revisar(cfg):
+    from . import centinela
+    r = [(False, t) for _, t, _ in aparatos(centinela.cargar_estado(cfg))]
+    from . import luces, pruebas_reales
+    # 2026-12-27: aquí decía "todos los aparatos que ve Windows funcionan". Que Windows diga OK no prueba nada.
+    if luces.en_juego():
+        return r + [(True, "Prueba real de aparatos: pendiente, no la corro mientras juegas.")]
+    for v, linea in zip((p := pruebas_reales.correr(cfg)).values(), pruebas_reales.lineas(p)):
+        r.append((v["ok"] is True, "Prueba real de Luna. " + linea))
+    return r + [(True, f"Sin probar: {pruebas_reales.NO_PROBADO}.")]
+
+
 def revisar(cfg):
     """Texto compacto para la IA: primero lo que está mal."""
     from . import informe
@@ -321,13 +401,16 @@ def revisar(cfg):
         poner(hay, "Driver PawnIO instalado (temperatura del CPU)." if hay else
               "FALTA el driver PawnIO: LibreHardwareMonitor no puede leer la temperatura del CPU. Se arregla con "
               "`luna instala LibreHardwareMonitor` (al abrirse ofrece instalar PawnIO: acéptalo).")
-    for nombre, f in (("los discos (SMART)", lambda: discos_smart(cfg)), ("las temperaturas", lambda: temperaturas(cfg)),
+    for nombre, f in (("los aparatos", lambda: _aparatos_revisar(cfg)), ("los discos (SMART)", lambda: discos_smart(cfg)), ("las temperaturas", lambda: temperaturas(cfg)),
                       ("el Bluetooth", bluetooth), ("los dispositivos apagados", lambda: apagados(cfg))):
         try:
             for ok, t in f():
                 poner(ok, t)
         except Exception as ex:
             mal.append(f"No se pudo revisar {nombre}: {type(ex).__name__}: {ex}")
+    from . import informe as _inf
+    for ok, t, _ in _inf.espacio_disco(cfg):
+        poner(ok, t)
     try:
         total, sin = firmas()
         if not total:

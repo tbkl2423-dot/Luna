@@ -6,6 +6,8 @@ pedía `luna revisa la salud`. Ahora la vigía llama a `tick` y, cada `vigia.ano
 el CÓDIGO (sin IA: el 9B inventa y omite) revisa:
   - Temperaturas de GPU/CPU ahora contra los umbrales; RAM casi llena.
   - Discos (SMART): errores sin corregir que SUBEN, salud distinta de Healthy, desgaste.
+  - Aparatos que fallan o desaparecen (Bluetooth, Wi-Fi, video, sonido...), con su nombre (2026-12-27).
+  - Pruebas reales cada 6 h (pruebas_reales.py): Luna usa la pieza y mira si responde, sin creerle a Windows.
   - Errores críticos NUEVOS de Windows (pantallazos, apagones, GPU, disco, Bluetooth...; lista de salud.EVENTOS).
   - Ollama, tareas de MiSistema, y el diseño/panel (reparar.diagnosticar).
   - Espacio libre, solo cada `vigia.espacio_h` horas (consultarlo seguido despierta el HDD).
@@ -34,7 +36,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import sensores
+from . import autoreparar, sensores
 from . import rutas
 
 REPETIR_H = 24
@@ -45,7 +47,7 @@ SALUD = "`luna revisa la salud del equipo`"
 EVENTOS_NUEVOS_PS = r"""
 $ErrorActionPreference = 'SilentlyContinue'
 $ev = Get-WinEvent -FilterHashtable @{{LogName='System'; Level=1,2; StartTime=[datetime]'{desde}'}} -MaxEvents 300
-$ev | Group-Object ProviderName, Id | ForEach-Object {{
+{sin_ruido}$ev | Group-Object ProviderName, Id | ForEach-Object {{
   $e = $_.Group[0]
   $m = ($e.Message -split "`n")[0]; if ($m.Length -gt 100) {{ $m = $m.Substring(0,100) }}
   @{{prov=$e.ProviderName; id=$e.Id; n=$_.Count; ultimo=$e.TimeCreated.ToString('yyyy-MM-dd HH:mm'); msg=$m}}
@@ -102,9 +104,15 @@ def temperaturas(cfg, m=None):
 def discos(cfg, estado):
     """SMART (lo escribe la tarea diaria). Lo grave es que los errores SUBAN: el disco se está muriendo."""
     from . import informe
-    datos, _ = informe.smart(cfg)
-    previos = estado.setdefault("smart", {})
-    r = []
+    datos, fecha = informe.smart(cfg)
+    r = [_anomalia(f"espacio_no_cuadra:{letra}", t, True, f"`chkdsk {letra}: /scan` como administrador")
+         for ok, t, letra in informe.espacio_disco(cfg) if ok is False]
+    # "smart_disco": desde el 2026-12-27 se cuentan los errores que da el disco, no los de Windows; no se comparan entre sí.
+    previos = estado.setdefault("smart_disco", {})
+    # La tarea terminaba «bien» según Windows y escribía en otra carpeta: 11 días con datos viejos sin que nadie avisara.
+    if fecha and datetime.now() - fecha > timedelta(days=2):
+        r.append(_anomalia("smart_viejo", f"La salud de los discos no se lee desde el {fecha:%Y-%m-%d}, aunque la tarea diga que "
+                           "corrió bien.", True, "`luna automaticos instalar`"))
     for d in datos or []:
         n = d.get("nombre") or "?"
         err = d.get("ReadErrorsUncorrected") or 0
@@ -118,8 +126,18 @@ def discos(cfg, estado):
             r.append(_anomalia(f"smart:{n}", f"Disco {n}: {err} errores de lectura sin corregir (sectores dañados). "
                                "Eso no se arregla por software: conviene respaldar y cambiar el disco.",
                                True, cambiar, auto="respaldo", datos={"disco": n}))
+        contadores = estado.setdefault("smart_suben", {}).setdefault(n, {})
+        for que, valor in (d.get("suben") or {}).items():
+            antes_v = contadores.get(que, valor)
+            contadores[que] = valor
+            if que == "transmision" and valor > antes_v:
+                r.append(_anomalia(f"smart_cable:{n}", f"Disco {n}: {valor - antes_v} errores de transmisión nuevos.", True,
+                                   "apaga la PC y cambia o vuelve a conectar su cable SATA"))
+            if que == "freno" and valor - antes_v >= 60:
+                r.append(_anomalia(f"smart_freno:{n}", f"Disco {n}: se calentó y se frenó {(valor - antes_v) // 60} min desde la última "
+                                   "lectura.", False, "revisa que le llegue aire o ponle disipador"))
         if (d.get("salud") or "Healthy") != "Healthy":
-            r.append(_anomalia(f"smart_salud:{n}", f"Disco {n}: Windows dice salud '{d.get('salud')}'.", True,
+            r.append(_anomalia(f"smart_salud:{n}", f"Disco {n}: {d.get('salud')}.", True,
                                cambiar, auto="respaldo", datos={"disco": n}))
         if (d.get("Wear") or 0) >= 80:
             r.append(_anomalia(f"smart_desgaste:{n}", f"Disco {n}: desgaste {d['Wear']} %.", False, cambiar,
@@ -132,7 +150,8 @@ def eventos_nuevos(cfg, estado, ahora, ps=None):
     """Errores críticos de Windows desde la última revisión (solo los de salud.EVENTOS: el resto es ruido)."""
     from . import salud
     desde = estado.get("eventos_desde") or (ahora - timedelta(days=1)).isoformat(timespec="seconds")
-    filas = ps(desde) if ps else salud._ps(EVENTOS_NUEVOS_PS.format(desde=desde.replace("T", " ")), timeout=90)
+    filas = ps(desde) if ps else salud._ps(EVENTOS_NUEVOS_PS.format(desde=desde.replace("T", " "),
+                                                                    sin_ruido=salud.SIN_RUIDO_PS), timeout=90)
     estado["eventos_desde"] = ahora.isoformat(timespec="seconds")
     r = []
     for e in filas:
@@ -159,6 +178,20 @@ def servicios(cfg):
         r.append(_anomalia(f"tarea:{n}", texto, False, salud.arreglo_tarea(n),
                            auto="tareas" if que else None, datos={"tarea": n, "que": que}))
     return r
+
+
+def aparatos(estado, ahora):
+    """Bluetooth, Wi-Fi, video, sonido... que fallan o desaparecieron (salud.aparatos)."""
+    from . import salud
+    return [_anomalia(clave, texto, grave) for clave, texto, grave in salud.aparatos(estado, ahora)]
+
+
+def pruebas(cfg):
+    """Lo que Luna puso a trabajar y no respondió, aunque Windows diga que está bien. «No lo sé» no alarma."""
+    from . import pruebas_reales
+    return [_anomalia(f"prueba:{k}", f"{pruebas_reales.NOMBRES.get(k, k)} falló mi prueba: {v['texto']}. Windows puede decir que "
+                      "está bien.", True, f"`luna arregla el {pruebas_reales.NOMBRES.get(k, k)}`" if k in ("wifi", "bluetooth") else SALUD)
+            for k, v in pruebas_reales.correr(cfg).items() if v["ok"] is False]
 
 
 def norbanner_cpu(estado):
@@ -233,6 +266,10 @@ def escanear(cfg, estado=None, ahora=None, revisiones=None, en_juego=False):
                       ("msi", lambda: msi_escenario(estado))]
         if os.name == "nt" and not en_juego:  # jugando el panel está pausado a propósito: no es una falla
             revisiones.append(("panel", lambda: panel(cfg)))
+            revisiones.append(("aparatos", lambda: aparatos(estado, ahora)))
+            from . import pruebas_reales
+            if pruebas_reales.toca(cfg, ahora):  # cada 6 h: usa la antena y escribe 8 MB por disco
+                revisiones.append(("las pruebas reales", lambda: pruebas(cfg)))
         ult = estado.get("espacio_t")
         if not en_juego and (not ult or datetime.fromisoformat(ult) < ahora - timedelta(hours=v.get("espacio_h", 6))):
             revisiones.append(("espacio", lambda: espacio(cfg)))
@@ -242,6 +279,7 @@ def escanear(cfg, estado=None, ahora=None, revisiones=None, en_juego=False):
         try:
             r += f()
         except Exception as ex:  # noqa: BLE001 - una revisión rota no apaga el centinela
+            autoreparar.anotar(ex)
             r.append(_anomalia(f"falla:{nombre}", f"No pude revisar {nombre}: {type(ex).__name__}: {ex}"))
     return r
 
@@ -414,6 +452,7 @@ def resolver_solo(cfg, anomalias, estado, ahora, acciones=None, log=None):
                 bitacora(f"auto_{nombre}", "aplicado" if ok else "falló", {"problemas": [a["clave"] for a in grupo]},
                          None, texto, origen="centinela")
         except Exception as ex:  # noqa: BLE001 - un arreglo roto no tumba a los demás
+            autoreparar.anotar(ex)
             ok, texto = False, f"{nombre}: falló ({type(ex).__name__}: {ex})"
             bitacora(f"auto_{nombre}", "falló", {"problemas": [a["clave"] for a in grupo]}, None, texto, origen="centinela")
         if texto:
@@ -507,7 +546,10 @@ def tick(cfg, juego_en_curso, log):
     def trabajo():
         try:
             ciclo(cfg, log, en_juego=en_juego)
+            if not en_juego and (texto := autoreparar.ciclo(cfg, log)):
+                notificar(texto, "Luna se reparó")
         except Exception as ex:  # noqa: BLE001
+            autoreparar.anotar(ex)
             log(f"centinela falló: {type(ex).__name__}: {ex}")
 
     _hilo["hilo"] = threading.Thread(target=trabajo, daemon=True)

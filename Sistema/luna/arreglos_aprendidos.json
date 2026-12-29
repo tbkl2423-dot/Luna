@@ -1,0 +1,18 @@
+[
+ {
+  "error": "KeyError",
+  "usa": [
+   "process_iter",
+   "sleep"
+  ],
+  "archivo": "ejemplo.py",
+  "nombre": "duenos",
+  "origen": "sensores.procesos, lo arregló Claude el 2026-12-27; aquí en pequeño",
+  "causa": "psutil reutiliza los mismos objetos Process en todos los hilos: durante el sleep otro hilo pidió otros datos y cambió p.info.",
+  "arreglo": "1) al recorrer process_iter, ANTES del sleep, guarda (p, p.info). 2) Después del sleep usa el info guardado, nunca p.info. 3) Conserva todo lo demás que hacía la función con p. Copiar p.info después del sleep, usar .get o saltarse el proceso no arregla nada: el dato ya se perdió.",
+  "como_probarlo": "1) procesos falsos con pid, info y los métodos que use la función. 2) Un sleep falso que a TODOS les pone un diccionario NUEVO sin el dato (p.info = {...}), como hace psutil; no borres la clave con del, porque también la borrarías de lo guardado. El sleep falso no llama a time.sleep. 3) Llama a la función una vez y compara con assert el resultado completo.",
+  "antes": "def duenos():\n    ps = list(psutil.process_iter([\"name\", \"username\"]))\n    time.sleep(1)\n    return {p.info[\"name\"]: p.info[\"username\"] for p in ps}\n",
+  "despues": "def duenos():\n    ps = [(p, p.info) for p in psutil.process_iter([\"name\", \"username\"])]\n    time.sleep(1)\n    return {info[\"name\"]: info[\"username\"] for p, info in ps}\n",
+  "prueba": "from luna import ejemplo\n\n\nclass Proceso:\n    def __init__(self, pid, info):\n        self.pid = pid\n        self.info = info\n\n\ndef test_otro_hilo_cambia_info_en_la_espera(monkeypatch):\n    ps = [Proceso(10, {\"name\": \"a.exe\", \"username\": \"ana\"})]\n\n    def espera(s):\n        for p in ps:\n            p.info = {\"name\": \"a.exe\"}\n\n    monkeypatch.setattr(ejemplo.psutil, \"process_iter\", lambda attrs: iter(ps))\n    monkeypatch.setattr(ejemplo.time, \"sleep\", espera)\n    assert ejemplo.duenos() == {\"a.exe\": \"ana\"}\n"
+ }
+]

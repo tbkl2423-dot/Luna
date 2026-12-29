@@ -55,10 +55,13 @@ VARIABLES_ENV = {"computername", "username", "userprofile", "localappdata", "app
 REGISTRO = {"set-itemproperty", "new-itemproperty"}
 SERVICIOS = {"set-service", "start-service", "stop-service", "restart-service"}
 ENERGIA = {"powercfg", "powercfg.exe"}
+APARATOS = {"pnputil", "pnputil.exe"}
 # Ni con s/N: seguridad de Windows, arranque automático y piezas sin las que la PC no enciende o no se protege.
 REG_VEDADO = re.compile(r"defender|\\policies\\|\\run(once)?(\\|$)|winlogon|image file execution|\\lsa(\\|$)|safeboot|"
                         r"bootexecute|session manager|\\services\\|\\sam(\\|$)|\\security(\\|$)|appinit|\\classes\\|"
                         r"firewall|\\system\\setup|windowsupdate|environment", re.I)
+# 2026-12-27, usuario: "ollama debe configurar el inicio rapido o quitarlo". La única excepción de esa zona; pide administrador.
+INICIO_RAPIDO = (r"hklm:\system\currentcontrolset\control\session manager\power", "hiberbootenabled")
 SERV_VEDADO = re.compile(r"^(windefend|wdnissvc|sense|mpssvc|bfe|wuauserv|usosvc|trustedinstaller|rpcss|rpceptmapper|"
                          r"dcomlaunch|lsm|samss|eventlog|winmgmt|cryptsvc|securityhealthservice|wscsvc|profsvc|"
                          r"schedule|power|plugplay|lanmanworkstation|dhcp|dnscache|nsi|gpsvc|coremessagingregistrar|"
@@ -135,6 +138,18 @@ def _argumentos(comando, posicionales):
     return datos
 
 
+def es_inicio_rapido(ruta, nombre):
+    return (str(ruta).rstrip("\\").lower(), str(nombre).lower()) == INICIO_RAPIDO
+
+
+def valor_puesto(codigo):
+    return str((_argumentos(_lista(analizar(codigo).get("comandos"))[-1], ("path", "name", "value")) or {}).get("value"))
+
+
+def _admin(objetivos):
+    return any(o["tipo"] == "registro" and es_inicio_rapido(o["ruta"], o["nombre"]) for o in objetivos)
+
+
 def _cambio(c):
     """(objetivo, error) de un comando que cambia algo. El objetivo permite guardar el valor anterior."""
     n = c["nombre"].lower()
@@ -146,6 +161,10 @@ def _cambio(c):
         ruta = a["path"].replace("/", "\\")
         if not re.match(r"HK(CU|LM):\\", ruta, re.I) or re.search(r"[*?\[\]]|\.\.", ruta + a["name"]):
             return None, f"{c['nombre']}: solo rutas exactas de HKCU:\\ o HKLM:\\."
+        if es_inicio_rapido(ruta, a["name"]):
+            if str(a.get("value")) not in ("0", "1"):
+                return None, "HiberbootEnabled solo vale 0 (quitar el Inicio rápido) o 1 (ponerlo)."
+            return {"tipo": "registro", "ruta": ruta, "nombre": a["name"]}, None
         if REG_VEDADO.search(ruta):
             return None, f"no se permite tocar {ruta} (seguridad o arranque de Windows)."
         return {"tipo": "registro", "ruta": ruta, "nombre": a["name"]}, None
@@ -157,6 +176,19 @@ def _cambio(c):
             return None, f"no se permite tocar el servicio {a['name']}."
         return {"tipo": "servicio", "nombre": a["name"]}, None
     valores = [e.get("valor") for e in _lista(c.get("elementos"))]
+    if n in APARATOS:
+        if any(e["tipo"] not in ("constante", "StringConstantExpressionAst") for e in _lista(c.get("elementos"))):
+            return None, "pnputil: escribe todo literalmente, sin variables."
+        orden = str(valores[0]).lower() if valores else ""
+        if orden == "/scan-devices" and len(valores) == 1:
+            return {"tipo": "aparato", "id": ""}, None
+        if orden != "/restart-device" or len(valores) != 2:
+            return None, 'pnputil: solo se permite /restart-device "ID" y /scan-devices.'
+        from . import aparatos
+        malos = aparatos.fallando()
+        if str(valores[1]).lower() not in [x.lower() for x in malos]:
+            return None, "pnputil: solo se reinicia un aparato que esté fallando ahora: " + (", ".join(malos) or "ninguno")
+        return {"tipo": "aparato", "id": str(valores[1])}, None
     if len(valores) == 2 and str(valores[0]).lower() in ("/setactive", "-setactive", "/s", "setactive", "s") \
             and re.fullmatch(r"[0-9a-f-]{36}|scheme_\w+", str(valores[1]), re.I):
         return {"tipo": "energia"}, None
@@ -214,7 +246,7 @@ def revisar(codigo, tipo):
             if n.startswith("systeminfo") and elementos:
                 return "systeminfo va sin argumentos.", []
             continue
-        if n in REGISTRO | SERVICIOS | ENERGIA:
+        if n in REGISTRO | SERVICIOS | ENERGIA | APARATOS:
             if tipo == "leer":
                 return f"{c['nombre']} cambia la PC: crea la herramienta con tipo 'cambiar'.", []
             objetivo, error = _cambio(c)
@@ -239,6 +271,11 @@ def revisar(codigo, tipo):
     for s in _lista(a.get("textos")):
         if s and re.match(r"[\\/]{2}(?![.?][\\/])|\s*env:", s, re.I):
             return "no se permiten rutas de red ni la unidad Env:.", []
+    clases = {o["tipo"] == "aparato" for o in objetivos}
+    if len(clases) > 1:
+        return "un arreglo de aparatos va solo, sin otros cambios.", []
+    if _admin(objetivos) and len({(o["tipo"], o.get("ruta"), o.get("nombre")) for o in objetivos}) > 1:
+        return "el Inicio rápido va solo, sin otros cambios (corre como administrador).", []
     if tipo == "cambiar" and not objetivos:
         return "no cambia nada: usa tipo 'leer', o cambia el registro, un servicio o el plan de energía.", []
     return None, objetivos
@@ -312,6 +349,8 @@ def _con_datos(script, datos):
 
 
 def leer_antes(objetivos):
+    if objetivos and all(o["tipo"] == "aparato" for o in objetivos):
+        return objetivos  # reiniciar un aparato no guarda valores: se comprueba después
     r = _con_datos(ANTES_PS, objetivos)
     if r.returncode:
         raise RuntimeError(f"no pude guardar el valor anterior: {(r.stderr or '').strip()[:200]}")
@@ -346,11 +385,26 @@ def cambiar(h):
     error, objetivos = revisar(h["codigo"], "cambiar")
     if error:
         return False, f"No la corrí: {error}"
+    if objetivos[0]["tipo"] == "aparato":
+        from . import aparatos
+        try:
+            salida = sistema.como_admin(h["codigo"])[0]
+        except PermissionError as e:
+            return False, f"{e} No cambié nada."
+        bien, texto = aparatos.comprobar()
+        sistema.bitacora(f"ia:{h['nombre']}", "aplicado" if bien else "falló", {"codigo": h["codigo"]}, None, salida, origen="luna")
+        return bien, texto
     try:
         antes = leer_antes(objetivos)
     except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
         return False, f"No cambié nada: {e}"
-    ok, salida = correr(h["codigo"])
+    if _admin(objetivos):
+        try:
+            ok, salida = True, sistema.como_admin(h["codigo"])[0]
+        except PermissionError as e:
+            return False, f"{e} No cambié nada."
+    else:
+        ok, salida = correr(h["codigo"])
     despues = leer_antes(objetivos)
     if despues != antes and h["nombre"] in guardadas():  # ya la aprobaste y funcionó: la puede volver a proponer
         h = {**h, "aplicada": True}
@@ -372,12 +426,23 @@ def deshacer():
     if not lineas:
         return "No hay cambios míos que deshacer."
     ultimo = json.loads(lineas[-1])
-    r = _con_datos(DESHACER_PS, ultimo["antes"])
-    if r.returncode:
-        return f"No pude deshacer {ultimo['nombre']}: {(r.stderr or '').strip()[:300]}"
+    if _admin(ultimo["antes"]):
+        o = ultimo["antes"][0]
+        valor = int(o["valor"]) if o["existia"] else 1  # 1 = como viene Windows
+        try:
+            salida = sistema.como_admin(f"Set-ItemProperty -LiteralPath '{o['ruta']}' -Name '{o['nombre']}' -Value {valor}\n'Inicio rápido: restaurado'")[0]
+        except PermissionError as e:
+            return f"{e} No deshice nada."
+        if leer_antes(ultimo["antes"])[0]["valor"] != valor:
+            return f"No pude deshacer {ultimo['nombre']}: {salida[:300]}"
+    else:
+        r = _con_datos(DESHACER_PS, ultimo["antes"])
+        if r.returncode:
+            return f"No pude deshacer {ultimo['nombre']}: {(r.stderr or '').strip()[:300]}"
+        salida = r.stdout
     ruta.write_text("".join(x + "\n" for x in lineas[:-1]), encoding="utf-8")
     sistema.bitacora(f"ia:{ultimo['nombre']}", "deshecho", {}, origen="luna")
-    return f"Regresé {ultimo['nombre']} ({ultimo['fecha']}).\n{r.stdout.strip()}"
+    return f"Regresé {ultimo['nombre']} ({ultimo['fecha']}).\n{salida.strip()}"
 
 
 # ---------------------------------------------------------------- guardadas en esta PC

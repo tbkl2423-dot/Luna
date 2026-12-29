@@ -37,6 +37,8 @@ CHAT = [
     ("cambia el canal del wifi en el router", "controlar:router"), ("prueba el router", "pruebas"),
     ("configura mis componentes de acuerdo a las métricas que tengo", "toda_la_pc"),
     ("optimiza windows de acuerdo a lo que pusiste a mis componentes", "toda_la_pc"),
+    ("revisa que todo en mi computadora funcione de verdad", "aparatos"), ("mi pc tiene alguna falla que windows no ve", "aparatos"),
+    ("mis discos están bien o se van a morir", "aparatos"), ("prueba si sirve mi micrófono", "aparatos"), ("el wifi no jala", "aparatos"),
     ("hola", "platica"), ("gracias", "platica"), ("qué es la vram", "platica"), ("quién eres", "platica"),
 ]
 

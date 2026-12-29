@@ -81,6 +81,20 @@ def test_el_hilo_guarda_cada_minuto_y_apagar_no_borra_lo_anterior(cfg, monkeypat
         assert con.execute("SELECT 1 FROM sqlite_master WHERE name = 'procesos_pesados'").fetchone()
 
 
+@pytest.mark.parametrize("hilo", ["_anotar_sensores", "_anotar_fps"])
+def test_si_un_hilo_truena_luna_lo_anota_para_repararse(hilo, monkeypatch):
+    """2026-12-27: KeyError 'memory_info' salió 7 veces solo en vigia.log y la autorreparación nunca lo vio."""
+    from luna import autoreparar, nucleo
+    error, anotados, vueltas = KeyError("memory_info"), [], iter((True, False))
+
+    def truena():
+        raise error
+    monkeypatch.setattr(nucleo, "cargar_config", truena)
+    monkeypatch.setattr(autoreparar, "anotar", anotados.append)
+    getattr(registro, hilo)(lambda t: None, seguir=lambda: next(vueltas), dormir=lambda s: None)
+    assert anotados == [error]
+
+
 def test_sin_semana_en_curso_no_registra(cfg, monkeypatch):
     cfg["test_semana"]["estado"] = "terminado"
     _correr(cfg, monkeypatch, 3)
