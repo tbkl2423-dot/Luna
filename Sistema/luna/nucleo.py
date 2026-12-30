@@ -39,6 +39,17 @@ def guardar_config(cfg, ruta=RUTA_CONFIG):
 
 def _ollama(cfg, ruta, datos=None, timeout=120):
     """Llamada mínima a la API HTTP de Ollama (GET si no hay datos, POST si los hay)."""
+    if datos is None:  # solo pregunta algo: no cuenta como uso
+        return _llamar(cfg, ruta, datos, timeout)
+    from . import ollama_vida
+    ollama_vida.anotar_uso()
+    try:
+        return _llamar(cfg, ruta, datos, timeout)
+    finally:
+        ollama_vida.anotar_uso()
+
+
+def _llamar(cfg, ruta, datos, timeout):
     cuerpo = json.dumps(datos).encode() if datos is not None else None
     req = urllib.request.Request(cfg["ollama_url"] + ruta, data=cuerpo,
                                  headers={"Content-Type": "application/json"})

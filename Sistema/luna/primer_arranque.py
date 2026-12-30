@@ -220,6 +220,24 @@ def preguntar_mejoras(avance, cfg):
     return acepta
 
 
+TELEFONO = "Microsoft.YourPhone"
+
+
+def preguntar_telefono(avance, cfg):
+    """True si dijo que NO conecta su celular: solo entonces se quita Enlace Móvil (2026-12-29). Sin respuesta, se queda."""
+    from .herramientas import optimizacion
+    if not avance.pantalla_viva() or TELEFONO not in optimizacion.apps_instaladas(cfg):
+        return False
+    r = preguntar(avance, {
+        "titulo": "¿Conectas tu celular a esta computadora?",
+        "texto": ("Windows trae Enlace Móvil para ver en la PC los mensajes, llamadas y fotos del celular. Si no lo usas, "
+                  "Luna lo quita."),
+        "grupos": [],
+        "botones": [{"id": "si", "texto": "Sí, déjalo", "principal": True}, {"id": "no", "texto": "No, quítalo"}],
+    }, defecto=None)
+    return (r or {}).get("boton") == "no"
+
+
 def texto_usos(usos):
     return ", ".join(t.split(":")[0].lower() for k, t in USOS if k in usos)
 
@@ -635,6 +653,7 @@ def _escritorios_luna():
 # Si la IA no puede elegir (sin Ollama, o tarda), se ponen estos: no cambian gustos del usuario (ratón, apps de la
 # tienda) ni agrupan servicios. "No se optimizó la computadora" (2026-12-20): antes solo se apagaba la telemetría.
 AJUSTES_SEGUROS = ("modo_juego_windows", "sin_grabacion_xbox", "gpu_hags", "prioridad_juegos", "sin_sugerencias",
+                   "inicio_sin_recomendaciones", "edge_sin_segundo_plano", "sin_widgets", "busqueda_sin_bing", "menus_rapidos",
                    "inicio_sin_retraso", "sin_limite_energia", "telemetria", "servicios_innecesarios")
 
 
@@ -644,8 +663,6 @@ def ajustes_para(e, cat, ids=()):
     e = e or {}
     usos = set(e.get("usos") or [])
     lista = [i for i in AJUSTES_SEGUROS if i in cat] + [i for i in ids if i in cat and i not in AJUSTES_SEGUROS]
-    if e.get("tipo") == "escritorio" and (e.get("ram_gb") or 0) >= 16 and "agrupar_svchost" in cat:
-        lista.append("agrupar_svchost")  # con 16 GB o más Windows abre un svchost por servicio
     quitar = set()
     if not juega(e):  # oficina, escuela, etc.: nada de ajustes de juego (2026-12-20)
         quitar |= AJUSTES_DE_JUEGO - ({"gpu_hags"} if "creacion" in usos else set())
@@ -653,11 +670,8 @@ def ajustes_para(e, cat, ids=()):
             quitar.add("sin_limite_energia")  # sin juegos, stream ni render, Windows puede ahorrar con lo de fondo
     if {"oficina", "general"} & usos and "sin_apps_segundo_plano" in lista:
         quitar.add("sin_apps_segundo_plano")  # sus apps (Teams, WhatsApp, correo) deben poder avisar
-    if e.get("tipo") == "laptop":
-        quitar.add("sin_limite_energia")  # en batería, frenar lo de fondo es lo que da autonomía
-    if e.get("tipo") and not e.get("gpu_dedicada"):
-        quitar.add("gpu_hags")  # HAGS es para tarjetas dedicadas; en una integrada no ayuda
-    return list(dict.fromkeys(i for i in lista if i not in quitar))
+    from . import equipo
+    return equipo.segun_componentes(e, [i for i in lista if i not in quitar], cat)
 
 
 MANTENIMIENTO_PS = r"""
@@ -750,6 +764,8 @@ def _optimizar(cfg, avance=None, e=None, solo_windows=False):
             hay = [a for a in hay if a != "MicrosoftCorporationII.QuickAssist"]
         if "creacion" in usos:  # editor de video
             hay = [a for a in hay if a != "Clipchamp.Clipchamp"]
+        if not (e or {}).get("sin_telefono"):
+            hay = [a for a in hay if a != TELEFONO]
         if not hay:
             return "no hay apps preinstaladas que sobren"
         return herramientas.ejecutar(cfg, {"apps_instaladas": hay},
@@ -866,6 +882,7 @@ def correr(cfg, avance, pantalla=None):
         if "stream" in e["usos"]:  # creador de contenido: dónde transmite (OBS queda conectado a eso)
             from . import obs_cuentas
             contenido = " · contenido: " + obs_cuentas.preguntar(avance, cfg)
+        e["sin_telefono"] = preguntar_telefono(avance, cfg)
         preguntar_mejoras(avance, cfg)  # opt-in anónimo para mejorar Luna (guarda en cfg["mejoras"])
         from . import nucleo
         nucleo.guardar_config(cfg)

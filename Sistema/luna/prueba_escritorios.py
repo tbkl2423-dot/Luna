@@ -294,16 +294,23 @@ def corriendo():
         return False
 
 
+def resultados():
+    carpeta = ultima_carpeta()
+    try:
+        return (carpeta / "informe.txt").read_text(encoding="utf-8") + (
+            "\n(La prueba sigue corriendo.)" if corriendo() else "")
+    except (OSError, TypeError):
+        return "Todavía no hay resultados del test de los escritorios."
+
+
 def atajo(peticion, cfg=None):
+    """Solo con el cerebro apagado."""
     if PEDIDO_RESULTADOS.search(peticion or ""):
-        carpeta = ultima_carpeta()
-        try:
-            return (carpeta / "informe.txt").read_text(encoding="utf-8") + (
-                "\n(La prueba sigue corriendo.)" if corriendo() else "")
-        except (OSError, TypeError):
-            return "Todavía no hay resultados del test de los escritorios."
-    if not es_pedido(peticion):
-        return None
+        return resultados()
+    return empezar() if es_pedido(peticion) else None
+
+
+def empezar():
     if corriendo():
         return "El test de los escritorios ya está corriendo. Pide «resultados del test de los escritorios»."
     pythonw = Path(sys.executable).with_name("pythonw.exe")

@@ -25,10 +25,14 @@ MANDOS = {
     "grafica": ("tarjeta de video: panel de NVIDIA (energía, latencia, vsync, texturas, tope de FPS) y watts", "optimizar"),
     "red_pc": ("DNS y cable de red de esta PC", "optimizar"),
     "router": ("conectarse al router y cambiar sus ajustes", "optimizar"),
+    "ajustes_juego": ("ajustes de Windows que Luna ya trae hechos: Bing en la búsqueda, widgets de Windows, Edge de fondo, "
+                      "sugerencias, telemetría, menús rápidos, y los de juego", "optimizar"),
     "obs_vivo": ("OBS abierto: escena, silenciar, volumen de una fuente de OBS", "obs"),
 }
 # Los que se parecen: el manual le dice cuándo le toca al otro (2026-12-22: los confundía).
 VECINOS = {
+    "ajustes_juego": "Pon en ajustes SOLO los que pidió. Para REGRESAR uno ya puesto a como estaba (volver a poner Bing, los widgets...): "
+                     'args={"busqueda_sin_bing": false}, con el nombre del que toque. Si lo que pidió no está en la lista, usa crear_herramienta tipo cambiar.',
     "luces": "Si pidió brillo, velocidad o cuántos colores lleva cada LED o ventilador, usa el mando ajustar_luces.",
     "ajustar_luces": "Si pidió qué deben seguir las luces (pantalla, fondo, música), un color fijo o apagarlas, usa el mando luces.",
     "ventiladores": "Si pidió el rendimiento o la energía de la PC y no ventiladores, usa el mando rendimiento_automatico.",
@@ -68,6 +72,13 @@ def _estado(mando, peticion, cfg=None):
         from . import grafica, nucleo, red_pc, router
         cfg = cfg or nucleo.cargar_config()
         return red_pc.resumen() if mando == "red_pc" else (grafica if mando == "grafica" else router).resumen(cfg)
+    if mando == "ajustes_juego":
+        from . import metricas, nucleo
+        cfg = cfg or nucleo.cargar_config()
+        cat, puestos = cfg["windows"]["ajustes_juego"]["catalogo"], metricas.windows_puestos(cfg)
+        return ("ya puestos: " + (", ".join(puestos) or "ninguno") + ". Sin poner:\n"
+                + ("\n".join(f"- {k}: {re.split(r'[.:] ', v['descripcion'])[0][:110]}" for k, v in cat.items() if k not in puestos)
+                   or "ninguno, ya están todos"))
     if mando in ("ventiladores", "rendimiento_automatico"):
         from . import panel_luna
         est = panel_luna.leer_estado()
@@ -104,6 +115,18 @@ def manual(mando, peticion, cfg=None, final=True):
               "la que mejor cumple lo que dijo; él la ve y la aprueba antes.")
 
 
+def _nombres_ajustes():
+    from . import nucleo
+    return set(nucleo.cargar_config()["windows"]["ajustes_juego"]["catalogo"])
+
+
+def _con_lista(args):
+    """El modelo manda {"sin_widgets": true} en vez de {"ajustes": ["sin_widgets"]}. Solo con nombres exactos y en true."""
+    from . import nucleo
+    cat = nucleo.cargar_config()["windows"]["ajustes_juego"]["catalogo"]
+    return {"ajustes": list(args)} if args and all(k in cat and v is True for k, v in args.items()) else args
+
+
 def acciones_de(llamadas):
     """([{herramienta, args}], error)."""
     acciones = []
@@ -118,6 +141,11 @@ def acciones_de(llamadas):
             return [], f"el mando {a.get('mando')!r} no existe. Hay: {', '.join(MANDOS)}."
         if not isinstance(args, dict):
             return [], "args debe ser un objeto JSON."
+        if a["mando"] == "ajustes_juego" and "ajustes" not in args:
+            if args and all(v is False for v in args.values()) and set(args) <= _nombres_ajustes():
+                acciones.append({"herramienta": "quitar_ajustes", "args": {"ajustes": list(args)}})
+                continue
+            args = _con_lista(args)
         acciones.append({"herramienta": a["mando"], "args": args})
     return acciones, None
 
@@ -143,6 +171,15 @@ def aplicar(acciones, peticion, cfg, confirmar, explicacion=None):
     windows._ctx.clear()
     windows._ctx.update(windows.preparar(re.sub(r"https?://\S+", "", peticion), cfg, dominio))
     windows._ctx["solo"] = tuple(dict.fromkeys(a["herramienta"] for a in acciones))
+    cat = ((cfg.get("windows") or {}).get("ajustes_juego") or {}).get("catalogo") or {}
+    elegidos = [x for a in acciones if a["herramienta"] == "ajustes_juego" and isinstance(a["args"].get("ajustes"), list)
+                for x in a["args"]["ajustes"] if isinstance(x, str) and x in cat]
+    if elegidos and not explicacion:  # que se vea qué hace cada uno, con su OJO
+        explicacion = "Voy a poner estos ajustes de Windows:\n" + "\n".join(f"- {x}: {cat[x]['descripcion']}" for x in elegidos)
+    quitar = [x for a in acciones if a["herramienta"] == "quitar_ajustes" for x in a["args"]["ajustes"]]
+    if quitar and not explicacion:
+        explicacion = ("Voy a QUITAR estos ajustes y dejar Windows como estaba antes de ponerlos:\n"
+                       + "\n".join(f"- {x} (hoy puesto: {cat[x]['descripcion']})" for x in quitar))
     plan = json.dumps({"acciones": acciones, "explicacion": explicacion or f"Voy a hacer esto: {peticion[:200]}"}, ensure_ascii=False)
     if error := windows.validar(plan, cfg):
         return error, None

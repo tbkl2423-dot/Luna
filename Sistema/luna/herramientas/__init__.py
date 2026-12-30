@@ -286,6 +286,14 @@ HERRAMIENTAS = {
         "deshacer": lambda cfg, prev: optimizacion.deshacer_ajustes(prev),
         "revertir": "Restaura los valores de registro y servicios que había antes y quita la tarea Optimizar.",
     },
+    "quitar_ajustes": {
+        "descripcion": "Regresa ajustes de Windows que puso Luna a como estaban antes; los demás se quedan. Pide admin.",
+        "args": '{"ajustes": ["nombre_exacto"]}',
+        "validar": _subconjunto("ajustes", lambda cfg, ctx: cfg["windows"]["ajustes_juego"]["catalogo"]),
+        "ejecutar": lambda cfg, ctx, ajustes: optimizacion.quitar_ajustes(cfg, ajustes),
+        "deshacer": lambda cfg, prev: optimizacion.deshacer_cambios(prev),
+        "revertir": "Vuelve a poner los valores que Luna tenía puestos.",
+    },
     "quitar_inicio": {
         "descripcion": "Programas y servicios de terceros dejan de arrancar con Windows (no se desinstalan) y se cierran "
                        "ahora. Solo los que lista `luna inicio`.",
@@ -491,7 +499,7 @@ HERRAMIENTAS = {
     },
     "router": {
         "descripcion": ("El router del usuario. conectar = true abre una ventana donde ÉL escribe su clave. cambios = ajustes de la "
-                        "lista de abajo con uno de sus valores, de una sola página. Los de Wi-Fi no aceleran una PC con cable, y nada "
+                        "lista de abajo con uno de sus valores; pueden ser varios. Los de Wi-Fi no aceleran una PC con cable, y nada "
                         "sube los megas contratados: dilo si aplica."),
         "args": '{"cambios": {"<ajuste de la lista>": "<valor>"}} o {"conectar": true}',
         "validar": lambda args, cfg, ctx: _router().validar(args, cfg),

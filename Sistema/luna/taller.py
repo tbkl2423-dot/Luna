@@ -60,8 +60,19 @@ APARATOS = {"pnputil", "pnputil.exe"}
 REG_VEDADO = re.compile(r"defender|\\policies\\|\\run(once)?(\\|$)|winlogon|image file execution|\\lsa(\\|$)|safeboot|"
                         r"bootexecute|session manager|\\services\\|\\sam(\\|$)|\\security(\\|$)|appinit|\\classes\\|"
                         r"firewall|\\system\\setup|windowsupdate|environment", re.I)
-# 2026-12-27, usuario: "ollama debe configurar el inicio rapido o quitarlo". La única excepción de esa zona; pide administrador.
-INICIO_RAPIDO = (r"hklm:\system\currentcontrolset\control\session manager\power", "hiberbootenabled")
+# Ajustes de HKLM que Luna sí puede cambiar, con administrador, y SOLO a estos valores (valor: cómo queda).
+# - Inicio rápido (2026-12-27, usuario: "ollama debe configurar el inicio rapido o quitarlo").
+# - Reserva de CPU de MMCSS (2026-12-29, de un video que pasó el usuario). Microsoft: por debajo de 10 Windows usa 20 (ponerlo en
+#   0 no sirve), redondea a decenas y 100 lo apaga. learn.microsoft.com/windows/win32/procthread/multimedia-class-scheduler-service
+AJUSTES_ADMIN = {
+    (r"hklm:\system\currentcontrolset\control\session manager\power", "hiberbootenabled"): {
+        "titulo": "Inicio rápido de Windows", "normal": 1,
+        "valores": {"0": "QUITADO: siempre apaga por completo", "1": "PUESTO"}},
+    (r"hklm:\software\microsoft\windows nt\currentversion\multimedia\systemprofile", "systemresponsiveness"): {
+        "titulo": "CPU reservada para tareas de fondo (SystemResponsiveness)", "normal": 20,
+        "valores": {"10": "en 10 %: lo mínimo que acepta Windows, deja más para juegos y audio",
+                    "20": "en 20 %, como viene Windows"}},
+}
 SERV_VEDADO = re.compile(r"^(windefend|wdnissvc|sense|mpssvc|bfe|wuauserv|usosvc|trustedinstaller|rpcss|rpceptmapper|"
                          r"dcomlaunch|lsm|samss|eventlog|winmgmt|cryptsvc|securityhealthservice|wscsvc|profsvc|"
                          r"schedule|power|plugplay|lanmanworkstation|dhcp|dnscache|nsi|gpsvc|coremessagingregistrar|"
@@ -138,8 +149,9 @@ def _argumentos(comando, posicionales):
     return datos
 
 
-def es_inicio_rapido(ruta, nombre):
-    return (str(ruta).rstrip("\\").lower(), str(nombre).lower()) == INICIO_RAPIDO
+def ajuste_admin(ruta, nombre):
+    """Su ficha en AJUSTES_ADMIN, o None."""
+    return AJUSTES_ADMIN.get((str(ruta).rstrip("\\").lower(), str(nombre).lower()))
 
 
 def valor_puesto(codigo):
@@ -147,7 +159,7 @@ def valor_puesto(codigo):
 
 
 def _admin(objetivos):
-    return any(o["tipo"] == "registro" and es_inicio_rapido(o["ruta"], o["nombre"]) for o in objetivos)
+    return any(o["tipo"] == "registro" and ajuste_admin(o["ruta"], o["nombre"]) for o in objetivos)
 
 
 def _cambio(c):
@@ -161,9 +173,9 @@ def _cambio(c):
         ruta = a["path"].replace("/", "\\")
         if not re.match(r"HK(CU|LM):\\", ruta, re.I) or re.search(r"[*?\[\]]|\.\.", ruta + a["name"]):
             return None, f"{c['nombre']}: solo rutas exactas de HKCU:\\ o HKLM:\\."
-        if es_inicio_rapido(ruta, a["name"]):
-            if str(a.get("value")) not in ("0", "1"):
-                return None, "HiberbootEnabled solo vale 0 (quitar el Inicio rápido) o 1 (ponerlo)."
+        if ficha := ajuste_admin(ruta, a["name"]):
+            if str(a.get("value")) not in ficha["valores"]:
+                return None, f"{a['name']} solo puede valer " + " o ".join(f"{v} ({q})" for v, q in ficha["valores"].items()) + "."
             return {"tipo": "registro", "ruta": ruta, "nombre": a["name"]}, None
         if REG_VEDADO.search(ruta):
             return None, f"no se permite tocar {ruta} (seguridad o arranque de Windows)."
@@ -275,7 +287,7 @@ def revisar(codigo, tipo):
     if len(clases) > 1:
         return "un arreglo de aparatos va solo, sin otros cambios.", []
     if _admin(objetivos) and len({(o["tipo"], o.get("ruta"), o.get("nombre")) for o in objetivos}) > 1:
-        return "el Inicio rápido va solo, sin otros cambios (corre como administrador).", []
+        return "un ajuste de administrador va solo, sin otros cambios.", []
     if tipo == "cambiar" and not objetivos:
         return "no cambia nada: usa tipo 'leer', o cambia el registro, un servicio o el plan de energía.", []
     return None, objetivos
@@ -428,9 +440,10 @@ def deshacer():
     ultimo = json.loads(lineas[-1])
     if _admin(ultimo["antes"]):
         o = ultimo["antes"][0]
-        valor = int(o["valor"]) if o["existia"] else 1  # 1 = como viene Windows
+        ficha = ajuste_admin(o["ruta"], o["nombre"])
+        valor = int(o["valor"]) if o["existia"] else ficha["normal"]
         try:
-            salida = sistema.como_admin(f"Set-ItemProperty -LiteralPath '{o['ruta']}' -Name '{o['nombre']}' -Value {valor}\n'Inicio rápido: restaurado'")[0]
+            salida = sistema.como_admin(f"Set-ItemProperty -LiteralPath '{o['ruta']}' -Name '{o['nombre']}' -Value {valor}\n'{ficha['titulo']}: restaurado'")[0]
         except PermissionError as e:
             return f"{e} No deshice nada."
         if leer_antes(ultimo["antes"])[0]["valor"] != valor:

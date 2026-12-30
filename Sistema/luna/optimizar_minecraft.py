@@ -74,7 +74,13 @@ def comprobar_perfil(perfil="max-fps", ruta=OPCIONES):
 
 
 def aplicar_perfil(perfil="max-fps", ruta=OPCIONES):
-    esperado = PERFILES[perfil]
+    """Valores fijos: solo como escala igual para comparar mediciones. Para jugar decide Ollama (juegos_ia.py)."""
+    return aplicar_valores(PERFILES[perfil], perfil, ruta)
+
+
+def aplicar_valores(esperado, perfil="ia", ruta=None):
+    """Escribe esos ajustes con respaldo y comprueba. None = ya estaban así."""
+    ruta = ruta or OPCIONES
     if proceso_minecraft():
         raise RuntimeError("Minecraft Java está abierto y guarda sus ajustes al cerrar.")
     texto = ruta.read_text(encoding="utf-8")

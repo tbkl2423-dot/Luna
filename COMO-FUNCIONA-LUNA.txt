@@ -1,7 +1,7 @@
 ================================================================================
   CÓMO FUNCIONA LUNA
   Qué es cada parte, qué programas usa y para qué
-  Actualizado: 23 de diciembre de 2026 (versión 3.4.0, en desarrollo)
+  Actualizado: 29 de diciembre de 2026 (versión 1.4, en desarrollo)
 ================================================================================
 
 CONTENIDO
@@ -116,7 +116,7 @@ cambia es qué partes quedan puestas, cuándo corre y cómo se usa.
         - Sin NVIDIA, o con tarjetas mezcladas: no aparta ningún motor.
      En la PC donde se midió, el servidor pasó de tardar 22.9 s en arrancar a
      tardar 1.3 s. En otra PC el número será distinto.
-     Desde la versión 3.4.0 el instalador lo hace solo, al final, cuando el
+     Desde la versión 1.0 el instalador lo hace solo, al final, cuando el
      driver definitivo ya está puesto.
         luna motor              dice qué motor usa y qué está apartado
         luna motor recortar     aparta lo que sobra
@@ -324,8 +324,13 @@ temperatura. Solo en PC de escritorio; en laptops manda el fabricante.
                tope de FPS.
   RED          Mide y elige el servidor DNS y el ahorro de energía del cable.
   ROUTER       Puede entrar al router; la contraseña la escribes tú en una
-               ventana y se guarda cifrada en tu PC. Falta probarlo con un
-               router real.
+               ventana y se guarda cifrada en tu PC. Mide los canales del
+               Wi-Fi, busca qué recomiendan para cada ajuste y propone cambios.
+               Con una foto de la etiqueta encuentra los datos para entrar.
+               Probado con un router real (Ubee UBC1310).
+  INTERNET     Cada hora revisa si se pierden conexiones nuevas, aunque el ping
+               salga bien. Ollama dice si apunta a tu compañía, al router o a
+               un solo sitio; si no está claro, dice que no lo sabe.
 
 
 --------------------------------------------------------------------------------
@@ -531,7 +536,7 @@ FUERA DE LA CARPETA DE LUNA
   - La instalación completa de esta versión no se ha probado en una PC nueva.
   - Spotify, Deezer y Amazon Music: sin probar con cuentas reales.
   - Apple Music: necesita su aplicación y suscripción; no crea playlists nuevas.
-  - Router: sin probar con uno real.
+  - Router: probado con un solo modelo; los demás pueden tener otros ajustes.
   - El recorte de Ollama solo decide el motor en PC con NVIDIA.
   - Un modelo local puede equivocarse. Por eso Luna mide, revisa y pregunta.
 

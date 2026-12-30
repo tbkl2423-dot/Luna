@@ -65,16 +65,17 @@ def test_ajustes_raros_no_pasan():
     assert eu.ajustes_puestos(_config("Home")) == ("Home", {})
 
 
-def test_luna_dice_para_que_es_un_escritorio():
+def test_luna_dice_para_que_es_un_escritorio(monkeypatch):
     d = _config()
 
     def v(c):
         return widgets_luna.validar_nombres({"configurar": c}, d)
     assert v({"Home": {"uso": "trabajo"}}) is None
     assert v({"Home": {"uso": "volar"}}) and v({"Nada": {"uso": "jugar"}}) and v({"Home": {"luces": "rosas"}})
+    monkeypatch.setattr(eu, "recomendar", lambda uso, cfg=None: {"luces": "apagar"})  # lo escoge Ollama
     n = widgets_luna.con_nombres(d, configurar={"Home": {"uso": "trabajo"}, "Juego": {"luces": ""}})
     temas = {t["name"]: t for t in n["desktop"]["themes"]}
-    assert temas["Home"]["purpose"] == "trabajo" and temas["Home"]["settings"] == eu.USOS["trabajo"]
+    assert temas["Home"]["purpose"] == "trabajo" and temas["Home"]["settings"] == {"luces": "apagar"}
     assert temas["Juego"]["settings"] == {"ventiladores": "juego"}
 
 
@@ -94,12 +95,21 @@ def test_ventiladores_del_escritorio_salvo_jugando(monkeypatch):
     assert puestos == ["silencio", "juego"]
 
 
-def test_construir_y_luna_recomiendan_lo_mismo():
+def test_sin_ollama_el_escritorio_queda_como_siempre(monkeypatch):
+    from luna import nucleo
+
+    def caido(*a, **k):
+        raise OSError("apagado")
+    monkeypatch.setattr(nucleo, "chat_json", caido)
+    assert eu.recomendar("jugar", {}) == {} and eu.recomendar("volar", {}) == {}
+
+
+def test_construir_y_luna_tienen_los_mismos_usos():
     ts = (rutas.MOON / "apps/settings/src/ConstruirUsos.ts").read_text(encoding="utf-8")
     ts = ts[ts.index("export const USOS"):ts.index("/** Lo que Luna puede poner")]
     ids = re.findall(r'\{ id: "(\w+)"', ts)
-    pone = [json.loads(re.sub(r"(\w+):", r'"\1":', x)) for x in re.findall(r"pone: (\{[^}]*\})", ts)]
-    assert dict(zip(ids, pone)) == eu.USOS
+    assert set(ids) == set(eu.USOS)
+    assert {k: set(v) - {"como_siempre"} for k, v in eu.QUE_HACE.items()} == {k: set(v) for k, v in eu.AJUSTES.items()}
 
 
 def test_nota_el_cambio_en_cuanto_se_guarda(pc, tmp_path, monkeypatch):

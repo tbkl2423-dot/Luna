@@ -26,11 +26,11 @@ MAX_PASOS = 8
 
 AREAS = {
     "escritorio": "arreglar o programar Moon (Norbanner): algo falla, se traba, no es fluido o se ve mal; clonar o instalar actualizaciones; letras, edits y línea de tiempo de la música; bordes de ventanas; copiar un diseño; actualizar Moon con lo nuevo del autor de Norbanner",
-    "optimizar": "juegos, perfiles, desinstalar programas, quitar servicios o programas del arranque, limpieza, optimización completa",
-    "drivers": "drivers y si conviene actualizarlos",
+    "optimizar": "juegos y sus gráficos, perfiles, desinstalar programas, quitar servicios o programas del arranque, limpieza, sacar un disco, optimización completa",
+    "drivers": "drivers y si conviene actualizarlos; medir el mouse; ver periféricos y sus programas oficiales; diagnóstico completo de salud",
     "aparatos": "probar de verdad si una pieza, o TODA la PC, funciona o tiene fallas, o arreglar un aparato que no funciona, no aparece o dejó de conectar: Bluetooth, Wi-Fi, sonido, micrófono, cámara, USB, memoria RAM, salud de los discos",
     "obs": "configurar o arreglar OBS, grabaciones, y revisar si su canal o directo se ve y se escucha bien",
-    "pruebas": "empezar, parar o ver cómo va un test (también continuo) de juegos, stream, música, escritorios, router o entorno; mirar el juego que acaba de abrir",
+    "pruebas": "empezar, parar o ver cómo va un test (también continuo) de juegos, stream, música, escritorios, router o entorno; mirar el juego que acaba de abrir; medir FPS, grabar una partida o probar perfiles",
     "toda_la_pc": "CONFIGURAR todos los componentes juntos según sus métricas; si nombra uno (NVIDIA, red, ventiladores) es controlar; si pregunta si algo sirve o falla es aparatos",
     "motor_recortar": "apartar de Ollama los motores y el inicio automático que esta PC no usa",
     "motor_restaurar": "regresar lo que se apartó de Ollama",
@@ -44,12 +44,16 @@ Cómo trabajas:
 - Si hace falta una función, llámala de inmediato, sin escribir nada antes.
 - Moon (antes Norbanner) es tu cara: su barra, escritorios, widgets, luces, ventiladores, tarjeta de video, red, router y OBS los cambias TÚ con controlar.
 - Si pide cambiar algo, llama controlar o, si es de un área de pedir_sistema (juegos, limpieza, tests), pedir_sistema: no leas registros antes.
-- Una FALLA de Moon o de su música (se traba, se queda, va atrasado, no sale, no avanza) no es un ajuste ni un dato: pedir_sistema area=escritorio.
+- Una FALLA de Moon o de su música (se traba, se queda, va atrasado, no sale, no avanza, se encima o se tapa) no es un ajuste ni un dato: pedir_sistema area=escritorio.
 - Un aparato que no funciona o hay que arreglar (Bluetooth, Wi-Fi, sonido, USB) es pedir_sistema area=aparatos, no escritorio.
+- CONFIGURAR, mejorar o acelerar el Wi-Fi o el router, aunque también pida escanear o medir su internet (canal, señal, alcance), o no saber el usuario o la clave del router, no es una falla: controlar con mando router. Solo si dice que NO funciona es aparatos.
+- Medir su mouse (DPI), los programas oficiales de sus aparatos o un diagnóstico de la PC: pedir_sistema area=drivers. Qué arranca con Windows: area=optimizar. Calibrar un juego: area=pruebas.
 - TODO lo de tests (empezar, cómo va, resultados, parar, «ya abrí el juego») es pedir_sistema area=pruebas; si su directo o canal se vio o se oyó bien, area=obs. No están en tus registros.
 - El panel de NVIDIA, los watts, el DNS, el cable y el router SÍ los cambias tú: controlar con mando grafica, red_pc o router. Nunca con crear_herramienta.
-- Un ajuste suelto de Windows (transparencia, tema, animaciones, un servicio, plan de energía) lo cambias tú: crear_herramienta tipo cambiar.
+- Quitar Bing de la búsqueda, los widgets de Windows, Edge de fondo, sugerencias o telemetría, o un ajuste por su nombre_con_guiones: ya lo traes hecho, controlar con mando ajustes_juego. Nunca con crear_herramienta.
+- Otro ajuste suelto de Windows (transparencia, tema, animaciones, un servicio, plan de energía) lo cambias tú: crear_herramienta tipo cambiar.
 - Inicio rápido de Windows (apagado a medias): crear_herramienta tipo cambiar con Set-ItemProperty -Path "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power" -Name HiberbootEnabled -Value 0 (0 = quitarlo, 1 = ponerlo).
+- SystemResponsiveness (CPU que Windows reserva para tareas de fondo): igual, con -Path "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile" -Name SystemResponsiveness -Value 10 (10 = más para juegos, 20 = normal; 0 no sirve).
 - Tus registros (lo ya medido y anotado) están en leer_registros. Para lo que no esté ahí, usa una herramienta tuya que sirva o créala con crear_herramienta. Nunca inventes datos.
 - Lo que se repite no te necesita encendida: déjalo como script con crear_vigia. Vigilar algo: crea una herramienta "leer" que imprima UN dato ("Nombre: número") y luego crear_vigia.
 - tipo "leer": escribe PYTHON corto que haga print de cada dato con nombre y unidad. Tienes import psutil, datetime, re, math, y ya listas (sin importar): gpu() -> dict nombre, temperatura_c, uso_pct, vram_usada_mb, vram_total_mb, watts, driver; discos() -> lista de dict letra, libre_gb, usado_gb, total_gb; consulta("Win32_BIOS", "SMBIOSBIOSVersion") -> lista de dict (WMI); registro("salud") -> texto; probar("wifi"), también "bluetooth", "internet", "usb", "memoria", "video" o "placa" -> texto: usa la pieza de verdad; chips() -> dict "nombre (id)": valor, directo de la placa y el procesador (voltajes, RPM, °C, watts). Ejemplo completo:
@@ -61,6 +65,7 @@ print(f"Temperatura GPU: {{g['temperatura_c']}} °C")
 - Lo que no es un script va a pedir_sistema (áreas en su descripción).
 - Plática o preguntas generales: contesta directo, sin herramientas.
 - Si habla de ESTA PC, de un programa o juego suyo, o de cómo está hecho Moon o Luna, NO es plática: tu primera respuesta es una función. No digas que ves algo abierto si no lo miraste, ni «no tengo acceso», ni expliques comandos para que los haga él.
+- REGLA: cada configuración la decides TÚ con lo medido en ESTA PC; no hay valores fijos que sirvan para todas.
 - REGLA: si no sabes algo o no lo viste en un dato, di «no lo sé» y qué falta para saberlo. Nunca lo completes con lo que suena lógico.
 - REGLA: que Windows diga «OK» NO prueba que algo funcione. Para saber si una pieza sirve usa probar() o pedir_sistema area=aparatos; para medir prefiere chips() y gpu() sobre consulta().
 - REGLA: lee TODO lo que te den, hasta el final, y toma en cuenta cada dato y cada aviso «OJO». Si algo no se leyó completo, dilo.
@@ -170,6 +175,7 @@ def _segunda_mirada(cfg, peticion, previos=()):
                 **{f"controlar:{k}": v[0] for k, v in mando.MANDOS.items()},
                 "leer_registros": "pregunta por datos de ESTA PC, su uso, sus notas o cómo está hecho Moon y sus parches",
                 "anotar": "guardar un pendiente, recordatorio o recuerdo",
+                "abrir_programa": "pide que abras o cierres un programa, un juego o una página",
                 "platica": "saludo, despedida, gracias, chiste, opinión, algo que cuenta de su día o cultura general que no toca esta PC"}
     esquema = create_model("Mirada", __base__=BaseModel, que_quiere=(str, Field(max_length=140)),
                            destino=(Literal[tuple(destinos)], ...))
@@ -184,7 +190,8 @@ def _segunda_mirada(cfg, peticion, previos=()):
             esquema, options={**{k: v for k, v in _opciones(cfg).items() if k != "temperature"}, "num_predict": 120})
     except (OSError, ValueError, KeyError):
         return None  # solo es una revisión: sin ella, vale lo que ya contestó
-    return None if r.destino == "platica" else (r.destino, r.que_quiere)
+    # abrir_programa: Luna no tiene con qué; empujarla acababa en 14 ajustes de Windows para «abre edge» (2026-12-29).
+    return None if r.destino in ("platica", "abrir_programa") else (r.destino, r.que_quiere)
 
 
 def _empujon(cfg, peticion, respuesta, previos=()):
@@ -197,6 +204,11 @@ def _empujon(cfg, peticion, respuesta, previos=()):
            else f"pedir_sistema con area={destino}" if destino in AREAS else destino)
     return [{"role": "assistant", "content": respuesta},
             {"role": "user", "content": f"[Revisión] No era plática. El usuario quiere: {quiere}. Llama ahora la función {que}."}]
+
+
+def _dice_que_lo_hizo(texto):
+    from .agentes import windows
+    return any(re.search(p, texto, re.I) for p in windows._PASADO)
 
 
 def _numeros_sin_dato(respuesta, datos):
@@ -237,15 +249,122 @@ def _segunda_vista(cfg, args, salida, peticion=""):
     return None if r.correcto else (r.error or r.que_lee_de_verdad)
 
 
+def _catalogo(cfg):
+    return (((cfg or {}).get("windows") or {}).get("ajustes_juego") or {}).get("catalogo") or {}
+
+
+# Cambian varias cosas a la vez: «quita la transparencia» se llevaba también las animaciones. Solo si los nombra.
+PAQUETES = ("efectos_ligeros", "telemetria", "servicios_innecesarios")
+
+
+def _parecido(cfg, peticion, avisadas):
+    """El ajuste del catálogo que cumple lo pedido, o None. Solo se pregunta cuando el script propio no sirvió: 2026-12-29,
+    «que edge no se quede abierto de fondo» acababa siempre en scripts rechazados. Lo decide el modelo, en dos pasos: al
+    preguntar una sola vez confundía «inicio rápido» con otro ajuste."""
+    cat = {k: v for k, v in _catalogo(cfg).items() if k not in PAQUETES}
+    if not cat or not peticion or "catalogo" in avisadas:
+        return None
+    avisadas.add("catalogo")  # una vez por mensaje
+    opciones = {**{k: v for k, v in _opciones(cfg).items() if k != "temperature"}, "num_predict": 160}
+    cual = create_model("Parecido", __base__=BaseModel, que_pide=(str, Field(max_length=140)),
+                        ajuste=(Literal[("ninguno", *cat)], ...))
+    igual = create_model("Igual", __base__=BaseModel, programa_o_parte_que_nombra_el_usuario=(str, Field(max_length=80)),
+                         programa_o_parte_que_cambia_el_ajuste=(str, Field(max_length=120)), es_lo_mismo=(bool, ...))
+    try:
+        r = nucleo.chat_json(cfg, _modelo(cfg), [
+            {"role": "system", "content": "¿Cuál de estos ajustes de Windows cumple lo que pide el usuario? «ninguno» si no hay.\n"
+                + "\n".join(f"- {k}: {v['descripcion']}" for k, v in cat.items())},
+            {"role": "user", "content": peticion}], cual, options=opciones)
+        if r.ajuste == "ninguno":
+            return None
+        v = nucleo.chat_json(cfg, _modelo(cfg), [
+            {"role": "system", "content":
+                "Compara lo que pide el usuario con lo que hace un ajuste. es_lo_mismo=true solo si el ajuste trata del MISMO programa "
+                "o parte de Windows que nombra el usuario y logra lo que pide. false si es otro programa o servicio, si pide lo "
+                "contrario (volver a poner algo) o si el ajuste cambia más cosas de las que pidió."},
+            {"role": "user", "content": f"El usuario pide: {peticion}\nEl ajuste hace: {cat[r.ajuste]['descripcion']}"}],
+            igual, options=opciones)
+    except (OSError, ValueError, KeyError):
+        return None  # sin esta ayuda, sigue como antes
+    return r.ajuste if v.es_lo_mismo else None
+
+
+def _regreso(cfg, peticion):
+    """El ajuste YA puesto que el usuario quiere deshacer, o None. 2026-12-29: «que edge vuelva a abrirse más rápido como antes»
+    acababa en scripts rechazados. También en dos pasos: el segundo confirma que pide lo contrario de lo que hace el ajuste."""
+    from . import metricas
+    cat = _catalogo(cfg)
+    puestos = [x for x in metricas.windows_puestos(cfg) if x not in PAQUETES] if cat else []
+    if not puestos:
+        return None
+    opciones = {**{k: v for k, v in _opciones(cfg).items() if k != "temperature"}, "num_predict": 160}
+    cual = create_model("Regreso", __base__=BaseModel, que_pide=(str, Field(max_length=140)),
+                        ajuste=(Literal[("ninguno", *puestos)], ...))
+    contrario = create_model("Contrario", __base__=BaseModel, sin_el_ajuste_windows_haria=(str, Field(max_length=160)),
+                             el_usuario_quiere=(Literal["volver_a_tenerlo", "que_siga_quitado", "otra_cosa"], ...))
+    try:
+        r = nucleo.chat_json(cfg, _modelo(cfg), [
+            {"role": "system", "content": "Estos ajustes están PUESTOS en el Windows del usuario. ¿Cuál hay que DESHACER para que Windows "
+                "vuelva a hacer lo que pide? «ninguno» si no pide volver a tener algo que uno de estos ajustes quitó.\n"
+                + "\n".join(f"- {k}: {cat[k]['descripcion']}" for k in puestos)},
+            {"role": "user", "content": peticion}], cual, options=opciones)
+        if r.ajuste == "ninguno":
+            return None
+        v = nucleo.chat_json(cfg, _modelo(cfg), [
+            {"role": "system", "content":
+                "Un ajuste quitó o apagó algo de Windows. Primero di qué haría Windows sin el ajuste (un programa que se precarga abre "
+                "más rápido). Luego di qué quiere el usuario:\n- volver_a_tenerlo: que regrese lo que el ajuste quitó, o que esa parte "
+                "sea como antes. Ejemplos con un ajuste que quita la hora de la barra: «quiero ver la hora otra vez», «deja la barra "
+                "como venía».\n- que_siga_quitado: pide quitar, cerrar o apagar lo mismo. Ejemplo: «no quiero ver la hora».\n"
+                "- otra_cosa: solo pide abrir, usar o buscar algo, se queja sin pedir un cambio, o habla de otra parte. Ejemplos: "
+                "«¿qué hora es?», «abre el reloj»."},
+            {"role": "user", "content": f"El usuario pide: {peticion}\nEl ajuste puesto hace: {cat[r.ajuste]['descripcion']}"}],
+            contrario, options=opciones)
+    except (OSError, ValueError, KeyError):
+        return None
+    return r.ajuste if v.el_usuario_quiere == "volver_a_tenerlo" else None
+
+
+def _del_catalogo(cfg, peticion, avisadas, confirmar):
+    """Lo pedido, con un ajuste que Luna ya trae: ponerlo o regresarlo. None si ninguno sirve."""
+    if not peticion or "catalogo" in avisadas:
+        return None
+    if hecho := _parecido(cfg, peticion, avisadas):
+        return _usa_el_hecho(cfg, hecho, peticion, confirmar)
+    if hecho := _regreso(cfg, peticion):
+        print(f"  [Luna] «{hecho}» lo puse yo, lo regreso")
+        return _controlar([{"mando": "ajustes_juego", "args": {hecho: False}}], peticion, cfg, confirmar, {"ajustes_juego"})
+    return None
+
+
+def _ya_puesto(cfg, ajustes):
+    return _r("Eso ya está puesto en tu PC, no cambié nada. " + " ".join(f"{x}: {_catalogo(cfg)[x]['descripcion']}" for x in ajustes))
+
+
+def _usa_el_hecho(cfg, hecho, peticion, confirmar):
+    """(texto para el modelo, resultado final o None): propone el ajuste del catálogo, o dice que ya está puesto. El plan sale
+    de aquí: si se le devolvía al modelo, a veces entendía que ya estaba puesto y no lo proponía (2026-12-29)."""
+    from . import metricas
+    if hecho in metricas.windows_puestos(cfg):
+        return None, _ya_puesto(cfg, [hecho])
+    print(f"  [Luna] «{hecho}» ya lo traigo hecho, uso ese")
+    return _controlar([{"mando": "ajustes_juego", "args": {"ajustes": [hecho]}}], peticion, cfg, confirmar, {"ajustes_juego"})
+
+
 def _crear(args, confirmar, cfg=None, avisadas=None, peticion=""):
     """(texto para el modelo, resultado final o None)."""
     nombre = taller.nombre_valido(args.get("nombre") or "")
     tipo, codigo = args.get("tipo"), str(args.get("codigo") or "")
     if not nombre:
         return "ERROR: falta un nombre.", None
+    avisadas = set() if avisadas is None else avisadas
+    if tipo == "cambiar" and nombre in _catalogo(cfg):
+        return _usa_el_hecho(cfg, nombre, peticion, confirmar)
     error, objetivos = taller.revisar(codigo, tipo)
     if error:
         print(f"  [taller] {nombre}: rechazada ({error})")
+        if tipo == "cambiar" and (hecho := _del_catalogo(cfg, peticion, avisadas, confirmar)):
+            return hecho
         return f"ERROR, no se corrió: {error}", None
     if tipo == "leer":
         ok, salida = taller.correr(codigo)
@@ -258,11 +377,10 @@ def _crear(args, confirmar, cfg=None, avisadas=None, peticion=""):
             return ("ERROR, no se guardó: lo que imprime no es real. Medido por otra vía: " + "; ".join(malas)
                     + f". Tu herramienta imprimió: {salida[:300]}"), None
         # Si los sensores ya la confirmaron, o ya se corrigió dos veces, no se vuelve a dudar de ella.
-        dudas = sum(str(x).startswith("duda") for x in avisadas or ())
+        dudas = sum(str(x).startswith("duda") for x in avisadas)
         mal = None if buenas or dudas >= 2 else _segunda_vista(cfg, args, f"Lo que imprimió:\n{salida}")
         if mal:
-            if avisadas is not None:
-                avisadas.add(f"duda{dudas}")
+            avisadas.add(f"duda{dudas}")
             print(f"  [taller] {nombre}: me equivoqué, la corrijo ({mal[:120]})")
             return f"ERROR, no se guardó: {mal}", None
         taller.guardar(nombre, args.get("descripcion", nombre), tipo, codigo)
@@ -273,7 +391,8 @@ def _crear(args, confirmar, cfg=None, avisadas=None, peticion=""):
     except (RuntimeError, ValueError) as e:
         return f"ERROR: {e}", None
     faltan = [f"{o['ruta']} -> {o['nombre']}" for o in antes if o["tipo"] == "registro" and not o["existia"]]
-    avisadas = set() if avisadas is None else avisadas
+    if faltan and (hecho := _del_catalogo(cfg, peticion, avisadas, confirmar)):
+        return hecho
     if faltan and "faltan" not in avisadas:  # una vez: que lo piense; si insiste, se le dice al usuario
         avisadas.add("faltan")
         print(f"  [taller] {nombre}: ese ajuste no existe en este Windows, lo reviso")
@@ -285,11 +404,14 @@ def _crear(args, confirmar, cfg=None, avisadas=None, peticion=""):
         h = taller.guardar(nombre, args.get("descripcion", nombre), tipo, codigo)
         h["aviso"] = "Reinicia: " + ", ".join(aparatos.nombres([o["id"] for o in antes if o["id"]])) + "."
         return None, _cambiar(h, confirmar)
-    if antes and antes[0]["existia"] and taller._admin(antes):
+    if antes and antes[0].get("existia") and taller._admin(antes):
         # Clave y valores fijos, ya revisados: el revisor decía que no existe (2026-12-27). Se muestra qué va a quedar.
+        ficha, valor = taller.ajuste_admin(antes[0]["ruta"], antes[0]["nombre"]), taller.valor_puesto(codigo)
+        queda = f"{ficha['titulo']}: {ficha['valores'][valor]}."
+        if str(antes[0]["valor"]) == valor:  # sin pedir administrador para nada
+            return None, _r(f"Ya está así, no cambié nada. {queda}")
         h = taller.guardar(nombre, args.get("descripcion", nombre), tipo, codigo)
-        quita = taller.valor_puesto(codigo) == "0"
-        h["aviso"] = f"El Inicio rápido de Windows queda {'QUITADO: siempre apaga por completo' if quita else 'PUESTO'}."
+        h["aviso"] = f"Queda así: {queda}"
         return None, _cambiar(h, confirmar)
     if mal := _segunda_vista(cfg, args, "Valores de ahora: " + json.dumps(antes, ensure_ascii=False), peticion):
         print(f"  [taller] {nombre}: me equivoqué, la corrijo ({mal[:120]})")
@@ -328,9 +450,9 @@ def _usar(args, confirmar):
     return salida if ok and salida else f"ERROR: {salida or 'no imprimió nada'}. Vuelve a crearla.", None
 
 
-def _sistema_grande(area, pedido, cfg, confirmar):
+def _sistema_grande(area, pedido, cfg, confirmar, elegida=None):
     """Corre un sistema grande con el área que decidió Luna. Su texto se entrega tal cual (ya son datos medidos)."""
-    from . import cadena
+    from . import tareas
     print(f"  [Luna] {area}: {pedido[:100]}")
     if area.startswith("motor_"):
         from . import motor
@@ -338,19 +460,51 @@ def _sistema_grande(area, pedido, cfg, confirmar):
     elif area == "toda_la_pc":
         from . import metricas
         r = metricas.configurar(cfg, confirmar, pedido)
-    elif area in ("obs", "pruebas"):
-        if area == "obs" and not re.search(r"\bobs\b|canal|directo", pedido, re.I):
-            pedido += " en OBS"
-        r = cadena.respuesta_directa(pedido, cfg, confirmar)
+    else:  # el modelo escoge la tarea y sus datos; aquí ya no se vuelve a leer la frase con palabras clave
+        r = tareas.hacer(area, pedido, cfg, confirmar, elegida)
         if r is None:
             return None
-    else:
-        dominio = {"escritorio": "diseno", "optimizar": "optimizacion", "drivers": "diagnostico"}[area]
-        if area == "drivers" and not re.search(r"driver|controlador", pedido, re.I):
-            pedido = "drivers: " + pedido
-        r = cadena.con_limpieza(pedido, cfg, confirmar, dominio)
     r.setdefault("plan", {"dominio": "sistema", "area": area, "pedido": pedido})
     return r
+
+
+def _ajustes_como_estan(acciones, cfg, leidos, peticion=""):
+    """Compara lo propuesto con lo que hay puesto en Windows. (texto, None), (None, final) o None si se puede seguir."""
+    pone = [x for a in acciones if a["herramienta"] == "ajustes_juego" for x in a["args"].get("ajustes") or [] if isinstance(x, str)]
+    quita = [x for a in acciones if a["herramienta"] == "quitar_ajustes" for x in a["args"]["ajustes"]]
+    if len(acciones) > 1 or not (pone or quita) or set(pone + quita) - set(_catalogo(cfg)):
+        return None
+    from . import metricas
+    from .herramientas import optimizacion
+    puestos = set(metricas.windows_puestos(cfg))
+    if quita:
+        if not set(quita) & puestos:
+            return None, _r(f"No hay nada que regresar: {', '.join(quita)} no está puesto en tu PC. No cambié nada.")
+        sin_dato = optimizacion.como_estaba(cfg, quita)[2]
+        if sin_dato:
+            return None, _r("No cambié nada: no tengo guardado cómo estaba antes " + ", ".join(sin_dato) + ", y no lo voy a inventar.", False)
+        return None
+    if "ajustes_juego" not in leidos or not set(pone) <= puestos:
+        return None
+    if "ya_puesto" not in leidos:
+        if (volver := _regreso(cfg, peticion)) in pone:  # lo entendió al revés: quería deshacerlo
+            acciones[:] = [{"herramienta": "quitar_ajustes", "args": {"ajustes": [volver]}}]
+            return _ajustes_como_estan(acciones, cfg, leidos)
+        leidos.update(("puesto", x) for x in pone)  # si ya no insiste, atender() contesta con esto
+        # a «vuelve a poner bing» contestaba poniendo otra vez el ajuste que lo quita
+        leidos.add("ya_puesto")
+        return (f"ERROR, no se hizo nada: {', '.join(pone)} YA está puesto. Si el usuario quiere lo contrario (volver a como estaba), "
+                f'llama controlar con mando=ajustes_juego y args={{"{pone[0]}": false}}. Si quería justo eso, repite tu llamada.'), None
+    return None, _ya_puesto(cfg, pone)
+
+
+def _mejorar_wifi(args, peticion):
+    """2026-12-29: a «configura mi wifi» proponía el canal 6, el más lleno. Si el usuario no dijo qué canal, se elige midiendo."""
+    if args.get("mejorar") is True:
+        return True
+    cambios = args.get("cambios")
+    return isinstance(cambios, dict) and any(re.search(r"chan|canal", str(k), re.I) for k in cambios) and not re.search(
+        r"\d", re.sub(r"(?:2[.,]4|5|6)\s*g(?:hz)?\b", "", peticion, flags=re.I))
 
 
 def _controlar(llamadas, peticion, cfg, confirmar, leidos):
@@ -358,10 +512,36 @@ def _controlar(llamadas, peticion, cfg, confirmar, leidos):
     acciones, error = mando.acciones_de(llamadas)
     if error:
         return f"ERROR: {error}", None
-    if nuevos := [a["herramienta"] for a in acciones if a["herramienta"] not in leidos]:
+    if final := _ajustes_como_estan(acciones, cfg, leidos, peticion):
+        return final
+    if nuevos := [a["herramienta"] for a in acciones if a["herramienta"] not in leidos | {"quitar_ajustes"}]:
         leidos.update(nuevos)
         print(f"  [Luna] leo el manual de {', '.join(dict.fromkeys(nuevos))}")
         return "\n\n".join(mando.manual(n, peticion, cfg) for n in dict.fromkeys(nuevos)), None
+    if any(a["herramienta"] == "router" and _mejorar_wifi(a["args"], peticion) for a in acciones):
+        from . import router, router_ia
+        print("  [Luna] mido el aire y el DNS, y reviso cada ajuste de tu router (tarda unos minutos)...")
+        try:
+            cambios, dice = router.mejorar(cfg)
+        except (OSError, RuntimeError) as e:
+            return None, _r(f"No cambié nada: {e}.", False)
+        try:
+            de_pc, lineas = router_ia.dns(cfg)
+            for donde, x in lineas:
+                dice[donde].append(x)
+        except (OSError, RuntimeError):
+            de_pc = {}
+        texto = router_ia.explicar(dice)
+        print("\n" + texto)
+        acciones = ([{"herramienta": "router", "args": {"cambios": cambios}}] if cambios else []) + (
+            [{"herramienta": "red_pc", "args": de_pc}] if de_pc else [])
+        if not acciones:
+            return None, _r("Lo revisé todo y no hace falta cambiar nada.\n" + texto)
+    pone = [x for a in acciones if a["herramienta"] == "ajustes_juego" for x in a["args"].get("ajustes") or []]
+    if len(pone) > 2 and "muchos" not in leidos:  # 2026-12-29: pidió uno y proponía cinco. Se le avisa una vez
+        leidos.add("muchos")
+        return (f"ERROR, no se hizo nada: el usuario pidió «{peticion}» y mandaste {len(pone)} ajustes. Deja SOLO los que cumplen eso. "
+                "Si de verdad los pidió todos, repite tu llamada."), None
     error = None if "quita" in leidos else mando.quita_de_mas(acciones)
     if error:
         leidos.add("quita")  # se le avisa una vez; si insiste, es lo que pidió el usuario y él confirma
@@ -370,12 +550,19 @@ def _controlar(llamadas, peticion, cfg, confirmar, leidos):
         error, hecho = mando.aplicar(acciones, peticion, cfg, confirmar)
     if error:
         print(f"  [Luna] corrijo el plan ({error[:120]})")
+        if any(a["herramienta"] == "ajustes_juego" for a in acciones):  # 2026-12-29: repetía el mismo error sin ver cuál era
+            mando_ = json.dumps([a["args"] for a in acciones], ensure_ascii=False)[:300]
+            print(f"  [Luna] había escrito: {mando_}")
+            error += f' Mandaste {mando_}. Se escribe así: args={{"ajustes": ["nombre_exacto", "otro_nombre"]}}, con los nombres del manual.'
         return f"ERROR, no se hizo nada: {error}", None
     return None, _r(*hecho, plan={"dominio": "mando", "acciones": acciones, "peticion": peticion})
 
 
 def _pedir(args, peticion, cfg, confirmar, hay_historia):
     area, pedido = args.get("area"), str(args.get("pedido") or "").strip()
+    if area in mando.MANDOS and area not in AREAS:  # 2026-12-29: «configura mi wifi» lo pedía como área red_pc
+        return (f"ERROR: «{area}» no es un área, es un mando: llama controlar con mando={area}. Si habló de configurar su Wi-Fi, "
+                "controlar con mando=router."), None
     if area not in AREAS:
         return "ERROR: área desconocida.", None
     if area == "aparatos":  # se mide y Luna escribe el arreglo
@@ -427,6 +614,20 @@ def atender(peticion, cfg, confirmar):
                 avisadas.add("promesa")  # prometía hacerlo y ahí terminaba (2026-12-21)
                 mensajes += [{"role": "assistant", "content": texto}, {"role": "user", "content": "Hazlo ahora."}]
                 continue
+            if ya := sorted(x[1] for x in leidos if isinstance(x, tuple)):  # 2026-12-29: decía «no logré armar ese cambio»
+                return _ya_puesto(cfg, ya)
+            if "cambio_fallido" in avisadas:  # 2026-12-29: dijo «He aplicado el ajuste» sin haber hecho nada
+                return _r("No cambié nada en tu PC: no logré armar bien ese cambio. Dímelo de otra forma y lo intento otra vez.", False)
+            if leidos and "manual" not in avisadas and paso < MAX_PASOS - 1:
+                # Un cambio hecho o propuesto ya habría terminado: aquí solo leyó el manual (2026-12-29: «Ya he configurado...»).
+                avisadas.add("manual")
+                mensajes += [{"role": "assistant", "content": texto},
+                             {"role": "user", "content": "[Comprobación] Solo leíste el manual: todavía NO cambiaste nada. Si el usuario pidió "
+                              "un cambio, llama controlar con args" + (' (mejorar o configurar su Wi-Fi: mando=router, args={"mejorar": true})'
+                              if "router" in leidos else "") + ". Si solo preguntó, contéstale sin decir que cambiaste algo."}]
+                continue
+            if leidos and _dice_que_lo_hizo(texto):
+                return _r("No cambié nada en tu PC: no logré armar bien ese cambio. Dímelo de otra forma y lo intento otra vez.", False)
             malas, buenas = verdad.comprobar(texto) if datos else ([], [])
             if malas and "respuesta" not in avisadas and paso < MAX_PASOS - 1:
                 avisadas.add("respuesta")
@@ -457,6 +658,8 @@ def atender(peticion, cfg, confirmar):
                     if final:
                         return final
                     texto = junto
+                    if junto.startswith("ERROR"):
+                        avisadas.add("cambio_fallido")
                 else:
                     texto = "Va en el mismo plan que el anterior."
                 mensajes.append({"role": "tool", "tool_name": nombre, "content": texto})
@@ -467,6 +670,8 @@ def atender(peticion, cfg, confirmar):
                 texto = "Ya hiciste exactamente eso. Usa el resultado que tienes o prueba algo distinto."
             elif nombre == "crear_herramienta":
                 texto, final = _crear(args, confirmar, cfg, avisadas, peticion)
+                if args.get("tipo") == "cambiar" and not final:
+                    avisadas.add("cambio_fallido")
             elif nombre == "usar_herramienta":
                 texto, final = _usar(args, confirmar)
             elif nombre == "leer_registros":
@@ -506,7 +711,7 @@ def atender(peticion, cfg, confirmar):
 def repetir_plan(plan, cfg, confirmar):
     """El «sí» del chat: aplica EXACTAMENTE lo que se mostró, sin volver a preguntarle al modelo."""
     if plan.get("dominio") == "sistema":
-        return _sistema_grande(plan["area"], plan["pedido"], cfg, confirmar) or _r("No se aplicó nada.", False)
+        return _sistema_grande(plan["area"], plan["pedido"], cfg, confirmar, plan.get("tarea")) or _r("No se aplicó nada.", False)
     if plan.get("dominio") == "mando":
         error, hecho = mando.aplicar(plan["acciones"], plan["peticion"], cfg, confirmar)
         return _r(f"Ya no puedo aplicar ese plan: {error}\nNo se aplicó nada.", False) if error else _r(*hecho)

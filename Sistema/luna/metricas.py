@@ -4,6 +4,7 @@ tengo" y "que optimice Windows de acuerdo a las configuraciones que puso a mis c
 Aquí no hay valores: por cada componente el modelo lee su manual, su estado de ahora y lo medido, y decide si cambia algo y qué.
 Windows va al final, sabiendo lo que ya decidió para los componentes. Sale UN plan, con tu s/N, que se puede deshacer."""
 import json
+import subprocess
 import winreg
 from typing import Literal
 
@@ -70,9 +71,19 @@ def windows_puestos(cfg):
     return puestos
 
 
-def _manual_windows(cfg):
-    puestos = windows_puestos(cfg)
-    faltan = {k: v["descripcion"] for k, v in cfg["windows"]["ajustes_juego"]["catalogo"].items() if k not in puestos}
+def _equipo():
+    from . import equipo
+    try:
+        return equipo.leer()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return {}  # sin ficha no se filtra nada
+
+
+def _manual_windows(cfg, e=None):
+    from . import equipo
+    puestos, (poner, quitar) = windows_puestos(cfg), equipo.ajustes_por_componentes(e)
+    faltan = {k: v["descripcion"] + (" CONVIENE por los componentes de esta PC." if k in poner else "")
+              for k, v in cfg["windows"]["ajustes_juego"]["catalogo"].items() if k not in puestos and k not in quitar}
     return ("MANUAL de ajustes de Windows: elige los que ayuden a cómo usa la PC y a lo que ya decidiste para sus componentes.\n"
             "Ya puestos (no los repitas): " + (", ".join(puestos) or "ninguno") + "\nDisponibles:\n"
             + ("\n".join(f"- {k}: {v}" for k, v in faltan.items()) or "ninguno: no cambies nada")
@@ -129,7 +140,7 @@ def lo_nuevo(componente, args, cfg):
     return args
 
 
-def _revisar(componente, d, cfg, puestos):
+def _revisar(componente, d, cfg, puestos, e=None):
     """(acción, None) o (None, qué está mal)."""
     from . import herramientas
     args = d.args
@@ -137,6 +148,9 @@ def _revisar(componente, d, cfg, puestos):
         nuevos = [a for a in args["ajustes"] if a not in puestos]
         if not nuevos:
             return None, "todos esos ya están puestos: args={}."
+        from . import equipo
+        if malos := [a for a in nuevos if a in equipo.ajustes_por_componentes(e)[1]]:
+            return None, f"{', '.join(malos)} no es para los componentes de esta PC."
         args = {"ajustes": puestos + nuevos}  # la tarea que los cuida se rehace con la lista completa
     mal = herramientas.HERRAMIENTAS[componente]["validar"](args, cfg, {})
     return (None, mal) if mal else ({"herramienta": componente, "args": args}, None)
@@ -171,7 +185,11 @@ def decidir(cfg, avisar=print, peticion="Configura todos mis componentes y Windo
     acciones, renglones = [], []
     for c in componentes or alcance(cfg, peticion, opciones):
         avisar(f"  [Luna] miro tus métricas y decido: {NOMBRES[c].lower()}")
-        manual = _manual_windows(cfg) if c == "ajustes_juego" else mando.manual(c, "", cfg, final=False)
+        e = _equipo() if c == "ajustes_juego" else {}
+        if e and not equipo:
+            from .equipo import resumen
+            equipo = resumen(e)
+        manual = _manual_windows(cfg, e) if c == "ajustes_juego" else mando.manual(c, "", cfg, final=False)
         mensajes = [
             {"role": "system", "content":
                 "Eres Luna, la IA que configura esta PC. El usuario te deja elegir los valores según sus métricas: tienes "
@@ -189,7 +207,7 @@ def decidir(cfg, avisar=print, peticion="Configura todos mis componentes y Windo
             if not d.args:
                 renglones.append(f"{NOMBRES[c]}: lo dejo igual. {d.por_que}")
                 break
-            accion, mal = _revisar(c, d, cfg, puestos)
+            accion, mal = _revisar(c, d, cfg, puestos, e)
             if accion:
                 acciones.append(accion)
                 renglones.append(f"{NOMBRES[c]}: {d.por_que}")

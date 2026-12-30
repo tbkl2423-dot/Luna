@@ -174,7 +174,11 @@ def test_jugando_revisa_ligero_y_solo_libera_memoria(tmp_path, monkeypatch):
     from luna.herramientas import sistema
     monkeypatch.setattr(sistema, "bitacora", lambda *a, **k: None)
     centinela.ciclo(cfg, aviso=None, ahora=datetime(2026, 12, 9, 12), en_juego=True)
-    assert vistas["en_juego"] and corridas == ["memoria"]  # el respaldo espera a que termines de jugar
+    assert vistas["en_juego"] and corridas == []  # jugando no se piensa: sin una decisión previa de Ollama no se toca nada
+    dice = {"por_que": "x", "fecha": "2026-12-09T11:00:00"}
+    centinela.guardar_estado(cfg, {"decisiones": {"temp_gpu": {"que": "memoria", **dice}, "smart:HDD": {"que": "respaldo", **dice}}})
+    centinela.ciclo(cfg, aviso=None, ahora=datetime(2026, 12, 9, 12), en_juego=True)
+    assert corridas == ["memoria"]  # el respaldo espera a que termines de jugar
 
 
 def test_escanear_jugando_no_revisa_panel_ni_espacio(tmp_path, monkeypatch):

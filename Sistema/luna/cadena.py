@@ -255,7 +255,9 @@ def _contexto_terminal():
 def _atender(peticion, cfg, confirmar, dominio):
     agente = AGENTES[dominio]
     perfil = cfg["agentes"][dominio]
-    r = agente.atajo(peticion, cfg, confirmar, dominio)  # perfiles, limpieza, reparar, salud...: código, sin IA
+    from .agentes import windows
+    grupo = windows.GRUPO.get()  # lo que escogió el modelo; None = cerebro apagado
+    r = agente.atajo(peticion, cfg, confirmar, dominio) if grupo is None else None
     if r:
         return r
 
@@ -345,6 +347,8 @@ def _atender(peticion, cfg, confirmar, dominio):
     r = _r(dominio, agente.entregar(respuesta, cfg, confirmar), True, intento)
     if dominio in REPETIBLES:
         r["plan"] = {"dominio": dominio, "respuesta": respuesta, "peticion": peticion_contexto}
+        if grupo is not None:
+            r["plan"]["grupo"] = list(grupo)
     return r
 
 
@@ -367,6 +371,8 @@ def repetir_plan(plan, cfg, confirmar):
     if dominio not in REPETIBLES or not isinstance(respuesta, str):
         return _r("luna", "No tengo guardado ese plan. Pídemelo otra vez.", False, 0)
     agente = AGENTES[dominio]
+    from .agentes import windows
+    marca = windows.GRUPO.set(tuple(plan["grupo"]) if "grupo" in plan else None)
     try:
         with nucleo.turno_ollama():
             agente.prompt(plan.get("peticion") or "", cfg, None, dominio)
@@ -376,3 +382,5 @@ def repetir_plan(plan, cfg, confirmar):
             return _r(dominio, agente.entregar(respuesta, cfg, confirmar), True, 0)
     except TurnoOcupado:
         return _r("luna", "Luna está atendiendo otra solicitud. Responde «sí» otra vez en un momento.", False, 0)
+    finally:
+        windows.GRUPO.reset(marca)

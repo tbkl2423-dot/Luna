@@ -4,6 +4,8 @@ import os
 import time
 from types import SimpleNamespace
 
+import pytest
+
 from luna import drivers, equipo, nucleo, ordenar, primer_arranque as pa
 
 
@@ -304,3 +306,134 @@ def test_drivers_todos_reintenta_y_falla_si_queda_algo_sin_driver(monkeypatch):
     monkeypatch.setattr(drivers, "sin_driver", lambda admin=True: [{"nombre": "Wi-Fi", "id": "x", "codigo": 28}])
     with pytest.raises(RuntimeError, match="Wi-Fi"):
         drivers.todos({}, [], nvidia_si=False)
+
+
+def test_inicio_y_edge_van_en_toda_pc_y_no_borran_lo_que_ya_cuida_la_tarea(monkeypatch):
+    """2026-12-29, reel del usuario: sugerencias de Inicio y Edge en segundo plano."""
+    import base64
+    import json
+    from pathlib import Path
+    from luna import metricas
+    from luna import primer_arranque as pa
+    from luna.herramientas import optimizacion as o
+    cfg = json.loads((Path(pa.__file__).parents[1] / "config.json").read_text(encoding="utf-8-sig"))
+    cat, nuevos = cfg["windows"]["ajustes_juego"]["catalogo"], {"inicio_sin_recomendaciones", "edge_sin_segundo_plano"}
+    for usos in (["juegos"], ["oficina"]):
+        assert nuevos <= set(pa.ajustes_para({"usos": usos, "tipo": "laptop"}, cat))
+    registro, servicios = o.de_catalogo(cfg, sorted(nuevos))
+    assert not servicios and {r["nombre"]: r["valor"] for r in registro} == {
+        "StartupBoostEnabled": 0, "BackgroundModeEnabled": 0, "Start_IrisRecommendations": 0}
+    visto = {}
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: ["prioridad_juegos"])
+    monkeypatch.setattr(o, "datos_ps", lambda t: visto.update(t) or "")
+    monkeypatch.setattr(o, "_cambios", lambda registro, servicios, extra="": visto.update(cambia=[r["nombre"] for r in registro]))
+    monkeypatch.setattr(o, "archivo_estado", lambda c: "x.json")
+    o.ajustes_juego(cfg, ["edge_sin_segundo_plano"])
+    tarea = base64.b64decode(visto["codificado"]).decode("utf-16-le")
+    assert "BackgroundModeEnabled" in tarea and "SystemResponsiveness" in tarea
+    assert visto["cambia"] == ["StartupBoostEnabled", "BackgroundModeEnabled"]
+
+
+def test_widgets_y_bing_van_en_toda_pc():
+    from pathlib import Path
+    from luna.herramientas import optimizacion as o
+    cfg = json.loads((Path(pa.__file__).parents[1] / "config.json").read_text(encoding="utf-8-sig"))
+    ids = {"sin_widgets", "busqueda_sin_bing"}
+    assert ids <= set(pa.ajustes_para({"usos": ["oficina"], "tipo": "laptop"}, cfg["windows"]["ajustes_juego"]["catalogo"]))
+    assert {r["nombre"]: r["valor"] for r in o.de_catalogo(cfg, sorted(ids))[0]} == {
+        "AllowNewsAndInterests": 0, "DisableSearchBoxSuggestions": 1}
+    assert not any("xbox" in a.lower() or "gaming" in a.lower() for a in cfg["windows"]["apps_quitables"])
+
+
+def test_enlace_movil_solo_se_quita_si_dijo_que_no_lo_usa(monkeypatch):
+    from luna import herramientas, optimizar, perfiles
+    from luna.herramientas import optimizacion
+    monkeypatch.setattr(optimizacion, "apps_instaladas", lambda c: [pa.TELEFONO, "Microsoft.BingNews"])
+
+    class Av:
+        def pantalla_viva(self):
+            return True
+    for boton, quita in (("no", True), ("si", False), (None, False)):
+        monkeypatch.setattr(pa, "preguntar", lambda *a, b=boton, **k: {"boton": b} if b else None)
+        assert pa.preguntar_telefono(Av(), {}) is quita
+    quitadas = []
+    monkeypatch.setattr(perfiles, "aplicar", lambda *a, **k: "ok")
+    monkeypatch.setattr(pa, "requiere_ollama", lambda c: (_ for _ in ()).throw(RuntimeError("sin IA")))
+    monkeypatch.setattr(optimizar, "aplicar", lambda *a, **k: "ok")
+    monkeypatch.setattr(herramientas, "ejecutar", lambda c, ctx, a, origen: quitadas.append(a["args"].get("apps")) or "ok")
+    monkeypatch.setattr(pa, "ps", lambda s: ("ok", None))
+    monkeypatch.setattr(pa, "como_admin", lambda s: ("ok", None))
+    monkeypatch.setattr(pa, "_temporales", lambda: "ok")
+    for e in ({"usos": ["juegos"]}, {"usos": ["juegos"], "sin_telefono": True}):
+        pa._optimizar({"windows": {"ajustes_juego": {"catalogo": {}}}}, None, e, solo_windows=True)
+    assert [q for q in quitadas if q] == [["Microsoft.BingNews"], [pa.TELEFONO, "Microsoft.BingNews"]]
+
+
+def test_los_componentes_deciden_los_ajustes(monkeypatch):
+    """2026-12-29: lo mismo al instalar, en `luna optimizar` y en «configura mi PC»."""
+    from pathlib import Path
+    from luna import metricas
+    cfg = json.loads((Path(pa.__file__).parents[1] / "config.json").read_text(encoding="utf-8-sig"))
+    cat = cfg["windows"]["ajustes_juego"]["catalogo"]
+    potente = {"tipo": "escritorio", "ram_gb": 16, "gpu_dedicada": True}
+    for modesta in ({"tipo": "laptop", "ram_gb": 8, "gpu_dedicada": True}, {"tipo": "escritorio", "ram_gb": 32, "gpu_dedicada": False}):
+        assert "efectos_ligeros" in pa.ajustes_para({**modesta, "usos": ["oficina"]}, cat)
+        assert "efectos_ligeros" in equipo.segun_componentes(modesta, [], cat)
+    # en una potente no entra ni aunque lo elija el modelo; sin poder leer el equipo, tampoco
+    assert "efectos_ligeros" not in pa.ajustes_para(potente, cat, ["efectos_ligeros"])
+    assert "efectos_ligeros" not in pa.ajustes_para({}, cat)
+    laptop = {"tipo": "laptop", "ram_gb": 16, "gpu_dedicada": False}
+    assert not {"gpu_hags", "sin_limite_energia"} & set(equipo.segun_componentes(laptop, list(cat), cat))
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: [])
+    assert "efectos_ligeros" not in metricas._manual_windows(cfg, potente)
+    assert "gpu_hags" not in metricas._manual_windows(cfg, laptop) and "CONVIENE" in metricas._manual_windows(cfg, laptop)
+    d = metricas.Decision(lo_medido="x", args={"ajustes": ["efectos_ligeros"]}, por_que="x")
+    assert "componentes" in metricas._revisar("ajustes_juego", d, cfg, [], potente)[1]
+    assert metricas._revisar("ajustes_juego", d, cfg, [], laptop)[0]
+
+
+def test_intel_arc_es_dedicada_y_la_integrada_no():
+    def dedicada(nombre):
+        return equipo.leer({"chasis": [3], "gpus": [{"nombre": nombre}]}, bateria=False, vram_mb=0)["gpu_dedicada"]
+    assert dedicada("Intel(R) Arc(TM) A770 Graphics") and dedicada("Intel(R) Arc(TM) B580 Graphics")
+    assert not dedicada("Intel(R) Arc(TM) Graphics") and not dedicada("Intel(R) UHD Graphics 630")
+
+
+def test_menus_rapidos_se_pone_al_instalar():
+    """2026-12-29: 100 ms y no 0, para que los submenús no se abran al rozarlos."""
+    from pathlib import Path
+    cfg = json.loads((Path(pa.__file__).parents[1] / "config.json").read_text(encoding="utf-8-sig"))
+    cat = cfg["windows"]["ajustes_juego"]["catalogo"]
+    r = cat["menus_rapidos"]["registro"][0]
+    assert (r["nombre"], r["valor"], r["tipo"]) == ("MenuShowDelay", "100", "String")
+    assert "menus_rapidos" in pa.ajustes_para({"tipo": "laptop", "ram_gb": 8, "gpu_dedicada": False, "usos": ["oficina"]}, cat)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell de Windows")
+def test_optimizar_no_dice_que_puso_lo_que_windows_no_dejo(tmp_path, monkeypatch):
+    """2026-12-29: anotaba los Widgets como reaplicados en cada inicio y no quedaban. Registro y servicios de mentira."""
+    import subprocess
+    from luna import optimizar
+    from luna.herramientas import optimizacion as o
+    estado = tmp_path / "optimizar.json"
+    datos = {"r": [["HKCU:\\X", "Deja", 1, "DWord"], ["HKCU:\\X", "Bloqueado", 0, "DWord"]], "s": {"Si": "Manual", "No": "Manual"}}
+    falsos = r"""
+$global:reg = @{}; $global:srv = @{ Si = 'Automatic'; No = 'Automatic' }
+function Test-Path { param($Path) $Path -like '*.json' -and [IO.File]::Exists($Path) }
+function New-Item { }
+function Get-ItemProperty { param($Path, $Name) [pscustomobject]@{ $Name = $global:reg[$Name] } }
+function New-ItemProperty { [CmdletBinding()] param($Path, $Name, $Value, $PropertyType, [switch]$Force)
+  if ($Name -eq 'Bloqueado') { Write-Error 'Acceso denegado' } else { $global:reg[$Name] = $Value } }
+function Get-Service { param($Name) [pscustomobject]@{ StartType = $global:srv[$Name] } }
+function Set-Service { param($Name, $StartupType) if ($Name -ne 'No') { $global:srv[$Name] = $StartupType } }
+"""
+    script = tmp_path / "t.ps1"
+    script.write_text(falsos + o.REVISAR_PS.replace("__ARCHIVO__", str(estado)).replace("__DATOS__", json.dumps(datos)),
+                      encoding="utf-8-sig")
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], check=True, timeout=60)
+    d = json.loads(estado.read_text(encoding="utf-8-sig"))
+    assert d["reaplicados"] == ["Deja: '' -> '1'", "servicio Si: Automatic -> Manual"]
+    assert d["no_quedaron"] == ["Bloqueado: sigue en ''", "servicio No: sigue en Automatic"]
+    monkeypatch.setattr(optimizar, "archivo_estado", lambda c: estado)
+    texto = optimizar.novedades({}, "2026-01-01T00:00:00")
+    assert "volvió a poner: Deja" in texto and "no dejó poner estos ajustes: Bloqueado" in texto

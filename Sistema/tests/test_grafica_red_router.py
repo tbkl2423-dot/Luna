@@ -187,7 +187,60 @@ def test_router_lee_cambia_y_deshace(aparato):
     assert aparato["canal"] == "1"
 
 
-def test_router_avisa_si_no_conserva_el_cambio(aparato):
+def test_router_de_dos_bandas_que_solo_guarda_con_aplicar(monkeypatch, tmp_path):
+    """El Ubee UBC1310 real (2026-12-29): la principal cierra la sesión, un selector cambia de banda y sin commit=1 no guarda."""
+    r = {"dentro": False, "banda": "0", "guardado": {"0": "0", "1": "0"}, "posts": []}
+    menu = "".join(f'<a href="{x}.asp">x</a>' for x in ("radio", "RgFirewall", "estado", "login"))
+
+    def radio(canal):
+        b = r["banda"]
+        macs = "".join(f'<option value="{i}"{" selected" if i == b else ""}>AA:BB:CC:DD:EE:0{i}' for i in "01")
+        ops = "".join(f'<option value="{c}"{" selected" if c == canal else ""}>{c}' for c in (("0", "44/80", "149/80") if b == "0" else ("0", "1", "11")))
+        return (f'{menu}<form action="/goform/radio" method="post"><select name="Mac">{macs}</select><p>802.11 Band Current : {"5" if b == "0" else "2.4"} GHz</p>'
+                f'<p>Channel</p><select name="ChannelNumber">{ops}</select><input type=hidden name=restoreDefaults value=0>'
+                '<input type=hidden name=commitradio value=0><input type=submit value=Apply></form>')
+
+    def ver(self, url, datos=None, antes=None):
+        ruta = "/" + url.split("/", 3)[3]
+        if datos is not None:
+            d = dict(datos)
+            if ruta == "/goform/login":
+                r["dentro"] = True
+                return self.base + "estado.asp", router.Pagina(menu)
+            r["posts"].append(d)
+            if d["Mac"] != r["banda"]:
+                r["banda"] = d["Mac"]
+                return self.base + "radio.asp", router.Pagina(radio(r["guardado"][r["banda"]]))
+            if d["commitradio"] == "1":
+                r["guardado"][r["banda"]] = d["ChannelNumber"]
+            return self.base + "radio.asp", router.Pagina(radio(d["ChannelNumber"]))
+        if ruta in ("/", "/login.asp"):
+            r["dentro"] = False
+        if not r["dentro"]:
+            return url, router.Pagina(LOGIN)
+        if ruta == "/RgFirewall.asp":
+            return url, router.Pagina(f'{menu}<form action="/goform/fw" method="post"><p>Channel</p><select name="ChannelX"><option>1<option>2</select></form>')
+        return url, router.Pagina(radio(r["guardado"][r["banda"]]) if ruta == "/radio.asp" else menu)
+    monkeypatch.setattr(router.Sesion, "ver", ver)
+    monkeypatch.setattr(router.sensores, "carpeta", lambda cfg: tmp_path)
+    monkeypatch.setattr(red_router, "puerta_enlace", lambda: "10.0.0.1")
+    monkeypatch.setattr(red_router, "en_partida_o_directo", lambda cfg: False)
+    monkeypatch.setattr(router, "mac_de", lambda ip: "aa-bb")
+    router.guardar_clave({}, "10.0.0.1", "yo", "buena")
+    foto = router.leer({})
+    assert set(foto["ajustes"]) == {"/radio.asp@0::ChannelNumber", "/radio.asp@1::ChannelNumber"}
+    assert foto["bandas"] == {"0": "5 GHz", "1": "2.4 GHz"}
+    assert not any(d["commitradio"] == "1" for d in r["posts"])  # leer no guarda nada
+    cambios = {"/radio.asp@0::ChannelNumber": "149/80", "/radio.asp@1::ChannelNumber": "11"}
+    assert router.validar({"cambios": cambios}, {}) is None
+    _, prev = router.aplicar({}, {"cambios": cambios})
+    assert r["guardado"] == {"0": "149/80", "1": "11"} and not any(d["restoreDefaults"] != "0" for d in r["posts"])
+    router.deshacer({}, prev)
+    assert r["guardado"] == {"0": "0", "1": "0"}
+
+
+def test_router_avisa_si_no_conserva_el_cambio(aparato, monkeypatch):
+    monkeypatch.setattr(router.time, "sleep", lambda s: None)
     router.guardar_clave({}, "127.0.0.1", "yo", "buena")
     router.leer({})
     aparato["terco"] = True

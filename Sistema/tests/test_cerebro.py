@@ -145,6 +145,8 @@ def test_cambiar_pide_permiso_y_el_si_aplica_ese_codigo(luna, monkeypatch):
 
 def test_sistema_grande_lo_decide_ollama(luna, monkeypatch):
     pedidos = []
+    from luna import tareas
+    monkeypatch.setattr(tareas, "elegir", lambda *a: ("barra_y_ajustes", {}))
     monkeypatch.setattr(cadena, "con_limpieza", lambda p, c, conf, d: pedidos.append((d, p)) or
                         {"respuesta": "ok", "aprobado": True})
     luna(("pedir_sistema", {"area": "escritorio", "pedido": "barra transparente"}))
@@ -382,7 +384,36 @@ def test_no_se_culpa_a_otro_por_la_gpu_que_usa_ella():
 
 
 def test_si_el_sistema_grande_falla_lo_intenta_ella(luna, monkeypatch):
+    from luna import tareas
+    monkeypatch.setattr(tareas, "elegir", lambda *a: ("barra_y_ajustes", {}))
     monkeypatch.setattr(cadena, "con_limpieza", lambda *a: {"respuesta": "Rechazado", "aprobado": False, "intentos": 3})
     visto = luna(("pedir_sistema", {"area": "escritorio", "pedido": "x"}), "No pude.")
     assert cerebro.atender("cambia x", CFG, lambda *a: False)["respuesta"] == "No pude."
     assert "no cambió nada: Rechazado" in visto[1][-1]["content"]
+
+
+def test_la_vigia_no_apaga_ollama_mientras_luna_piensa(monkeypatch, tmp_path):
+    """2026-12-29: cargando el modelo, /api/ps sale vacío; la vigía lo apagó a media respuesta."""
+    import io
+    import os
+    import time
+    from luna import ollama_vida
+    monkeypatch.setattr(ollama_vida, "_archivo", lambda: tmp_path / "o.json")
+    monkeypatch.setattr(nucleo.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(b'{"models": []}'))
+    cfg = {"ollama_url": "http://127.0.0.1:1"}
+    nucleo._ollama(cfg, "/api/ps")
+    assert not ollama_vida.recien_usado()  # preguntar qué hay cargado no cuenta
+    nucleo._ollama(cfg, "/api/chat", {})
+    assert ollama_vida.recien_usado()
+
+    class P:
+        def children(self, recursive): return []
+        def terminate(self): apagados.append(1)
+    apagados = []
+    monkeypatch.setattr(ollama_vida, "_el_de_luna", lambda: P())
+    monkeypatch.setattr(ollama_vida, "_quieto", {"desde": 0, "visto": -999})
+    assert not ollama_vida.descansar(cfg, ahora=5000) and not apagados
+    viejo = time.time() - ollama_vida.DESCANSO_S - 5
+    os.utime(ollama_vida._uso(), (viejo, viejo))
+    ollama_vida.descansar(cfg, ahora=5100)
+    assert ollama_vida.descansar(cfg, ahora=5800) and apagados == [1]

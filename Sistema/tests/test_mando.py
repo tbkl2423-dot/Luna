@@ -105,3 +105,195 @@ def test_neon75_es_teclado_y_warp_no_es_juego(monkeypatch):
         for n, m in (("warp.exe", 600), ("Roblox.exe", 60), ("Roblox.exe", 60))])
     juegos, otros = registros_ia.leer(CFG, "uso").split("PROGRAMAS")
     assert "Roblox.exe: 2.0 h" in juegos and "warp" not in juegos and "warp.exe: 10.0 h" in otros
+
+
+def test_los_ajustes_de_windows_se_piden_por_chat(monkeypatch):
+    """2026-12-29: estaban en el catálogo pero Luna no los veía desde el chat e inventaba uno propio."""
+    from luna import metricas, nucleo
+    cfg = nucleo.cargar_config()
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: ["telemetria"])
+    m = mando.manual("ajustes_juego", "quita bing de la búsqueda", cfg)
+    assert "- busqueda_sin_bing:" in m and "- telemetria:" not in m and "ya puestos: telemetria" in m
+    assert "SOLO lo que pidió" in m and len(m) < mando.MAX_MANUAL + 600
+    for k in cfg["windows"]["ajustes_juego"]["catalogo"]:
+        assert k in m
+
+
+def test_acepta_el_nombre_exacto_en_true_y_nada_mas():
+    def args(a):
+        return mando.acciones_de([{"mando": "ajustes_juego", "args": a}])[0][0]["args"]
+    assert args({"sin_widgets": True}) == {"ajustes": ["sin_widgets"]}
+    for a in ({"inventado": False}, {"sin_widgets": False, "busqueda_sin_bing": True}, {"inventado": True}, {"sin_widgets": True, "inventado": True}, {}):
+        assert args(a) == a  # lo dudoso lo rechaza la revisión de siempre
+
+
+def test_no_dice_que_aplico_lo_que_no_aplico(monkeypatch):
+    """2026-12-29: tras varios planes rechazados contestó «He aplicado el ajuste»."""
+    from luna import equipo_ia, luces, nucleo, taller
+    cfg = nucleo.cargar_config()
+    monkeypatch.setattr(equipo_ia, "falta", lambda: False)
+    monkeypatch.setattr(luces, "en_juego", lambda: False)
+    monkeypatch.setattr(taller, "reusables", lambda: {})
+    monkeypatch.setattr(taller, "perfil_pc", lambda: "PC")
+    monkeypatch.setattr(mando, "manual", lambda *a, **k: "MANUAL")
+    malo = {"content": "", "tool_calls": [{"function": {"name": "controlar", "arguments": {"mando": "ajustes_juego", "args": {"bing": False}}}}]}
+    turnos = iter([malo, malo, {"content": "He aplicado el ajuste."}])
+    monkeypatch.setattr(cerebro, "pensar", lambda *a: next(turnos))
+    r = cerebro.atender("quita bing", cfg, lambda *a: pytest.fail("no hay plan que aprobar"))
+    assert not r["aprobado"] and "No cambié nada" in r["respuesta"] and "He aplicado" not in r["respuesta"]
+
+
+def test_no_inventa_un_ajuste_que_ya_trae(monkeypatch):
+    from luna import metricas, nucleo
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: [])
+    monkeypatch.setattr(mando, "aplicar", lambda *a: (None, ("cancelado", True)))
+    _, final = cerebro._crear({"nombre": "busqueda_sin_bing", "tipo": "cambiar", "codigo": "x"}, None, nucleo.cargar_config())
+    assert final["plan"]["acciones"] == [{"herramienta": "ajustes_juego", "args": {"ajustes": ["busqueda_sin_bing"]}}]
+
+
+def test_reconoce_el_ajuste_dicho_con_otras_palabras(monkeypatch):
+    """2026-12-29: «que edge no se quede abierto de fondo» acababa en scripts propios rechazados."""
+    from luna import metricas, nucleo
+    cfg, preguntas, dice, puestos = nucleo.cargar_config(), [], {"ajuste": "edge_sin_segundo_plano", "es_lo_mismo": True}, []
+
+    def contesta(c, m, mensajes, esquema, **k):
+        preguntas.append(mensajes)
+        return esquema(**{n: dice.get(n, "x") for n in esquema.model_fields})
+    monkeypatch.setattr(cerebro, "_opciones", lambda c: {})
+    monkeypatch.setattr(nucleo, "chat_json", contesta)
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: puestos)
+    plan = {"nombre": "cerrar_edge", "descripcion": "x", "tipo": "cambiar", "codigo": "taskkill /F /IM msedge.exe"}
+    frase, avisadas = "que edge no se quede abierto de fondo", set()
+    monkeypatch.setattr(mando, "aplicar", lambda *a: (None, ("cancelado", True)))
+    _, final = cerebro._crear(plan, None, cfg, avisadas, frase)
+    assert final["plan"]["acciones"][0]["args"] == {"ajustes": ["edge_sin_segundo_plano"]} and len(preguntas) == 2
+    assert "no está permitido" in cerebro._crear(plan, None, cfg, avisadas, frase)[0] and len(preguntas) == 2  # una vez
+    puestos.append("edge_sin_segundo_plano")
+    _, final = cerebro._crear(plan, lambda *a: pytest.fail("no hay nada que aprobar"), cfg, set(), frase)
+    assert final["aprobado"] and "ya está puesto" in final["respuesta"]
+    for otra in ({"es_lo_mismo": False}, {"ajuste": "ninguno"}):  # parecido no basta
+        dice.update({"ajuste": "edge_sin_segundo_plano", "es_lo_mismo": True, **otra})
+        assert "no está permitido" in cerebro._crear(plan, None, cfg, set(), frase)[0]
+
+
+def test_vuelve_a_poner_bing_regresa_solo_ese_ajuste(monkeypatch):
+    """2026-12-29: proponía quitar Bing otra vez. Ahora regresa el valor del historial y los demás ajustes se quedan."""
+    import base64
+    from luna import metricas, nucleo
+    from luna.herramientas import optimizacion as o, sistema
+    cfg, visto, puestos = nucleo.cargar_config(), {}, ["busqueda_sin_bing", "raton_sin_aceleracion", "menus_rapidos"]
+    raton = o.de_catalogo(cfg, ["raton_sin_aceleracion"])[0]
+    hist = [{"herramienta": "ajustes_juego", "deshecho": False, "deshacer": {"servicios": {}, "registro": [
+        {**raton[0], "valor": "1"}, *({**r, "valor": r["valor"]} for r in raton[1:])]}}]
+    monkeypatch.setattr(sistema, "historial", lambda: hist)
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: puestos)
+    monkeypatch.setattr(o, "datos_ps", lambda t: visto.update(t) or "")
+    monkeypatch.setattr(o, "_cambios", lambda registro, servicios, extra="": visto.update(registro=registro) or ("ok", None))
+    accion = mando.acciones_de([{"mando": "ajustes_juego", "args": {"busqueda_sin_bing": False}}])[0]
+    assert accion == [{"herramienta": "quitar_ajustes", "args": {"ajustes": ["busqueda_sin_bing"]}}]
+    herramientas.HERRAMIENTAS["quitar_ajustes"]["ejecutar"](cfg, {}, **accion[0]["args"])
+    assert [(r["nombre"], r["valor"]) for r in visto["registro"]] == [("DisableSearchBoxSuggestions", None)]  # como viene Windows
+    tarea = base64.b64decode(visto["codificado"]).decode("utf-16-le")
+    assert "DisableSearchBoxSuggestions" not in tarea and "MenuShowDelay" in tarea
+    # del ratón solo se sabe un valor de antes: no se inventan los otros
+    assert o.como_estaba(cfg, ["raton_sin_aceleracion"])[0][0]["valor"] == "1"
+
+    def pide(args, leidos):
+        return cerebro._controlar([{"mando": "ajustes_juego", "args": args}], "x", cfg, lambda *a: pytest.fail("no hay plan"), leidos)
+    _, final = pide({"raton_sin_aceleracion": False}, set())
+    assert not final["aprobado"] and "no lo voy a inventar" in final["respuesta"]
+    assert "No hay nada que regresar" in pide({"sin_widgets": False}, set())[1]["respuesta"]
+    monkeypatch.setattr(cerebro, "_regreso", lambda *a: None)
+    leidos = {"ajustes_juego"}  # insistir en poner lo que ya está: primero se le explica, luego se dice
+    assert '{"busqueda_sin_bing": false}' in pide({"ajustes": ["busqueda_sin_bing"]}, leidos)[0]
+    assert "ya está puesto" in pide({"ajustes": ["busqueda_sin_bing"]}, leidos)[1]["respuesta"]
+
+
+def test_como_antes_regresa_el_ajuste_que_lo_impide(monkeypatch):
+    """2026-12-29: «quiero que edge vuelva a abrirse más rápido como antes» acababa en scripts rechazados."""
+    from luna import metricas, nucleo
+    from luna.herramientas import optimizacion
+    edge, cfg, puestos = "edge_sin_segundo_plano", nucleo.cargar_config(), ["edge_sin_segundo_plano"]
+    dice = {"es_lo_mismo": False, "ajuste": edge, "el_usuario_quiere": "volver_a_tenerlo"}
+    monkeypatch.setattr(cerebro, "_opciones", lambda c: {})
+    monkeypatch.setattr(nucleo, "chat_json", lambda c, m, mensajes, esquema, **k: esquema(**{n: dice.get(n, "x") for n in esquema.model_fields}))
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: puestos)
+    monkeypatch.setattr(optimizacion, "como_estaba", lambda c, ids: ([], {}, []))
+    monkeypatch.setattr(mando, "aplicar", lambda *a: (None, ("cancelado", True)))
+    plan = {"nombre": "edge_rapido", "descripcion": "x", "tipo": "cambiar", "codigo": "Start-Process msedge.exe"}
+    frase = "quiero que edge vuelva a abrirse más rápido como antes"
+    _, final = cerebro._crear(plan, None, cfg, set(), frase)
+    assert final["plan"]["acciones"] == [{"herramienta": "quitar_ajustes", "args": {"ajustes": [edge]}}]
+    dice["el_usuario_quiere"] = "que_siga_quitado"
+    assert "no está permitido" in cerebro._crear(plan, None, cfg, set(), frase)[0]
+    dice["el_usuario_quiere"] = "volver_a_tenerlo"
+    puestos.clear()  # no está puesto: no hay nada que regresar
+    assert "no está permitido" in cerebro._crear(plan, None, cfg, set(), frase)[0]
+
+
+def test_si_ya_estaba_puesto_lo_dice(luna, monkeypatch):  # noqa: F811
+    """2026-12-29: a «quita bing» con Bing ya quitado contestaba «no logré armar bien ese cambio»."""
+    from luna import metricas, nucleo
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: ["busqueda_sin_bing"])
+    monkeypatch.setattr(cerebro, "_regreso", lambda *a: None)
+    pon = ("controlar", {"mando": "ajustes_juego", "args": {"busqueda_sin_bing": True}})
+    luna(pon, pon, "Ya he quitado Bing.")
+    r = cerebro.atender("quita bing de la búsqueda", nucleo.cargar_config(), lambda *a: pytest.fail("no hay plan"))
+    assert r["aprobado"] and "ya está puesto" in r["respuesta"]
+
+
+def test_si_lo_entiende_al_reves_lo_regresa(monkeypatch):
+    """2026-12-29: a «vuelve a poner bing» a veces mandaba poner el ajuste que lo quita."""
+    from luna import metricas, nucleo
+    from luna.herramientas import optimizacion
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: ["busqueda_sin_bing"])
+    monkeypatch.setattr(optimizacion, "como_estaba", lambda c, ids: ([], {}, []))
+    monkeypatch.setattr(cerebro, "_regreso", lambda *a: "busqueda_sin_bing")
+    monkeypatch.setattr(mando, "aplicar", lambda *a: (None, ("cancelado", True)))
+    _, final = cerebro._controlar([{"mando": "ajustes_juego", "args": {"busqueda_sin_bing": True}}], "vuelve a poner bing",
+                                  nucleo.cargar_config(), None, {"ajustes_juego"})
+    assert final["plan"]["acciones"] == [{"herramienta": "quitar_ajustes", "args": {"ajustes": ["busqueda_sin_bing"]}}]
+
+
+def test_pidio_un_ajuste_y_no_cinco(monkeypatch):
+    from luna import metricas, nucleo
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: [])
+    monkeypatch.setattr(mando, "aplicar", lambda *a: (None, ("cancelado", True)))
+    leidos, pon = {"ajustes_juego"}, [{"mando": "ajustes_juego", "args": {"ajustes": ["busqueda_sin_bing", "sin_widgets", "telemetria"]}}]
+    texto, final = cerebro._controlar(pon, "quita los widgets", nucleo.cargar_config(), None, leidos)
+    assert final is None and "SOLO" in texto
+    assert cerebro._controlar(pon, "quita los tres", nucleo.cargar_config(), None, leidos)[1]["aprobado"]  # si insiste, él confirma
+
+
+def test_los_ajustes_puestos_se_leen_de_windows(monkeypatch):
+    from luna import metricas, nucleo, registros_ia
+    monkeypatch.setattr(metricas, "windows_puestos", lambda c: ["busqueda_sin_bing"])
+    puestos, sin = registros_ia.leer(nucleo.cargar_config(), "ajustes_windows", completo=True).split("SIN PONER:")
+    assert "busqueda_sin_bing" in puestos and "sin_widgets" in sin and "sin_widgets" not in puestos
+
+
+def test_leer_el_manual_no_es_haberlo_hecho(luna, pc):  # noqa: F811
+    """2026-12-29: leyó el manual y contestó «Ya he configurado...» sin cambiar nada."""
+    mentira = "Ya he configurado las luces."
+    visto = luna(VIVO, mentira, mentira)
+    r = cerebro.atender("pon las luces en vivo", CFG, lambda *a: True)
+    assert "todavía NO cambiaste nada" in visto[2][-1]["content"]
+    assert not r["aprobado"] and "No cambié nada" in r["respuesta"] and not pc
+    luna(VIVO, mentira, VIVO)  # con el aviso, lo hace
+    assert cerebro.atender("pon las luces en vivo", CFG, lambda *a: True)["aprobado"] and len(pc) == 1
+    luna(VIVO, "Están apagadas.", "Están apagadas.")  # una pregunta se contesta
+    assert cerebro.atender("¿cómo están las luces?", CFG, lambda *a: True)["respuesta"] == "Están apagadas."
+
+
+def test_abrir_un_programa_no_acaba_en_ajustes(monkeypatch):
+    from luna import nucleo
+    monkeypatch.setattr(cerebro, "_opciones", lambda c: {})
+    monkeypatch.setattr(nucleo, "chat_json", lambda c, m, mensajes, esquema, **k: esquema(que_quiere="abrir Edge", destino="abrir_programa"))
+    assert cerebro._empujon(CFG, "abre edge", "No puedo abrirlo.") == []
+
+
+def test_el_error_le_dice_como_se_escribe():
+    from luna import nucleo
+    texto, final = cerebro._controlar([{"mando": "ajustes_juego", "args": {"widgets": False}}], "x", nucleo.cargar_config(),
+                                      lambda *a: pytest.fail("no hay plan"), {"ajustes_juego"})
+    assert final is None and '"widgets": false' in texto and 'args={"ajustes": [' in texto

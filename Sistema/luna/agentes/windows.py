@@ -15,12 +15,16 @@ import copy
 import json
 import re
 import unicodedata
+from contextvars import ContextVar
 from pathlib import Path
 
 from .. import herramientas, nucleo, sensores
 from ..herramientas import diseno, norbanner, optimizacion, programas, replicar, sistema
 
 NOMBRE = "windows"
+# Las herramientas de la tarea que escogió el modelo (tareas.py). () = todas las del dominio; None = cerebro apagado: ahí deciden
+# las expresiones de abajo, como antes.
+GRUPO = ContextVar("luna_grupo", default=None)
 
 
 def leer_propuesta(texto):
@@ -174,6 +178,19 @@ def pedido_parecido(peticion, con_plan=True):
     return mejor if puntos >= 0.15 else None
 
 
+def pedidos_parecidos(peticion, n=4):
+    """Lo más parecido que ya enseñó el usuario y tiene un plan guardado. Solo son candidatos: escoge el modelo (tareas.py)."""
+    p, puntos = _palabras(peticion), []
+    for e in pedidos():
+        # recompilar Moon tarda una hora y fue por un cambio de aquel día: tiene su propia tarea
+        if not e.get("plan") or any(a["herramienta"] == "actualizar_norbanner" for a in e["plan"]):
+            continue
+        s = max(len(p & f) / max(len(p | f), 1) for f in map(_palabras, [e["frase"], *e.get("tambien", [])]))
+        if s >= 0.15:
+            puntos.append((s, len(puntos), e))
+    return [e for _, _, e in sorted(puntos, key=lambda x: (-x[0], x[1]))[:n]]
+
+
 def _ejemplo_norbanner(peticion):
     """Un ejemplo REAL del usuario parecido a lo que pide (enseña las rutas de ajustes mejor que una lista)."""
     e = pedido_parecido(peticion)
@@ -237,7 +254,8 @@ def preparar(peticion, cfg, dominio=None):
         "dominio": dominio,
         "diseno": diseno.actual(),
         "peticion": peticion,
-        "solo": (_herr_diseno(peticion) if solo_diseno else herramientas.DOMINIO[dominio] if dominio else None),
+        "solo": (GRUPO.get() or (herramientas.DOMINIO[dominio] if dominio and GRUPO.get() is not None else
+                                 _herr_diseno(peticion) if solo_diseno else herramientas.DOMINIO[dominio] if dominio else None)),
         "historial": [f"{i}. {e['fecha'][:10]} {e['herramienta']}: {e['resumen'][:60]}" for i, e in vivos[-8:]],
         "solo_deshacer": bool(re.search(r"\bdesha(z|cer|ce|ga)\b|\brevierte\b", peticion, re.I)),
         "instalados": [p for p in ("rainmeter", "translucenttb", "windhawk") if programas.instalado(cfg, p)]
@@ -1240,7 +1258,11 @@ def pide_actualizar(peticion):
 
 
 def actualizar_plan(peticion=""):
-    if LUNA_SYSTEM.search(peticion) and not ACTUALIZAR.search(peticion):
+    return plan_actualizar("actual" if LUNA_SYSTEM.search(peticion) and not ACTUALIZAR.search(peticion) else "ultima")
+
+
+def plan_actualizar(version):
+    if version == "actual":
         return {"explicacion": "Vuelvo a compilar Moon desde su código y lo instalo. Respaldo lo de antes.",
                 "acciones": [{"herramienta": "actualizar_norbanner", "args": {"version": "actual"}}]}
     return {"explicacion": "Reviso todo el código nuevo del autor de Norbanner y lo escribo en Moon, en una copia aparte; "
@@ -1278,8 +1300,12 @@ def fondo_atajo(peticion, cfg, carpetas=None):
         return {"explicacion": f"{texto} Saco un cuadro de tu fondo de video para que los colores salgan de él.",
                 "acciones": [{"herramienta": "reparar", "args": {"problemas": ["colores_fondo"]}}]}
     nombre = fondo.pedido(peticion)
-    if not nombre:
-        return None
+    return fondo_plan(nombre, cfg, carpetas) if nombre else None
+
+
+def fondo_plan(nombre, cfg, carpetas=None):
+    """El plan para poner ese archivo de fondo, o un texto (no está, o hay varios)."""
+    from ..herramientas import fondo
     ruta = Path(nombre)
     hallados = [ruta] if ruta.is_absolute() and ruta.is_file() else fondo.buscar(nombre, carpetas)
     if not hallados:

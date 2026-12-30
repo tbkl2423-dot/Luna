@@ -52,7 +52,7 @@ class Grabar(BaseModel):
 class Plan(BaseModel):
     stream: Stream | None
     grabar: Grabar
-    motivo: str = Field(min_length=60, max_length=900)
+    motivo: str = Field(min_length=10, max_length=900)
 
 
 # ---------------- Datos (código, sin IA) ----------------
@@ -315,74 +315,6 @@ def aplicar_niveles_audio(analisis):
 
 
 # ---------------- Selección desde los sensores ----------------
-
-
-# CATÁLOGO CERRADO de perfiles probados para RTX 4060 Ti 8 GB + Ryzen 7 5800X + 16 GB (NVENC p5/hq, keyframe 2 s,
-# 2 B-frames). Luna solo ELIGE de aquí; nunca inventa valores. Un perfil nuevo = una entrada en
-# config.json -> obs.catalogo (mismo formato); estos son los de fábrica. La grabación va a más calidad que el stream:
-# no la limita la subida, solo el disco.
-CATALOGO = {
-    "stream": [  # del mejor al más ligero; se toma el primero que cabe (Twitch topa en 6000, YouTube no)
-        {"nombre": "1080p60-9000", "resolucion": "1080p", "fps": 60, "bitrate_kbps": 9000, "codec": "h264", "nvenc": True},
-        {"nombre": "1080p60-8000", "resolucion": "1080p", "fps": 60, "bitrate_kbps": 8000, "codec": "h264", "nvenc": True},
-        {"nombre": "1080p60-6000", "resolucion": "1080p", "fps": 60, "bitrate_kbps": 6000, "codec": "h264", "nvenc": True},
-        {"nombre": "936p60-6000", "resolucion": "936p", "fps": 60, "bitrate_kbps": 6000, "codec": "h264", "nvenc": True},
-        {"nombre": "720p60-4500", "resolucion": "720p", "fps": 60, "bitrate_kbps": 4500, "codec": "h264", "nvenc": True},
-        {"nombre": "720p30-3000", "resolucion": "720p", "fps": 30, "bitrate_kbps": 3000, "codec": "h264", "nvenc": False},
-        {"nombre": "720p30-2000", "resolucion": "720p", "fps": 30, "bitrate_kbps": 2000, "codec": "h264", "nvenc": False},
-    ],
-    "grabar": [
-        {"nombre": "calidad-av1-cq18", "resolucion": "1080p", "fps": 60, "codec": "av1", "calidad_cq": 18, "min_libre_gib": 150},
-        {"nombre": "equilibrado-av1-cq20", "resolucion": "1080p", "fps": 60, "codec": "av1", "calidad_cq": 20, "min_libre_gib": 40},
-        {"nombre": "equilibrado-h264-cq20", "resolucion": "1080p", "fps": 60, "codec": "h264", "calidad_cq": 20, "min_libre_gib": 60},
-        {"nombre": "ligero-h264-cq23", "resolucion": "720p", "fps": 30, "codec": "h264", "calidad_cq": 23, "min_libre_gib": 2},
-    ],
-}
-
-
-def catalogo(cfg=None):
-    """El catálogo de config.json (si lo hay), validado con los mismos esquemas y rangos seguros; si una entrada no
-    pasa, no se usa (un perfil mal escrito nunca llega a OBS)."""
-    c = ((cfg or {}).get("obs") or {}).get("catalogo") or CATALOGO
-    bueno = {"stream": [], "grabar": []}
-    for clave, modelo in (("stream", Stream), ("grabar", Grabar)):
-        for p in c.get(clave, []):
-            try:
-                modelo.model_validate({k: v for k, v in p.items() if k in modelo.model_fields})
-                bueno[clave].append(p)
-            except (ValueError, TypeError):
-                continue
-    return bueno
-
-
-def calcular_plan(d, cat=None):
-    """Elige del catálogo el MEJOR perfil que cabe en lo medido (subida, red, disco, NVENC/AV1). Código, sin IA."""
-    cat = cat or catalogo()
-    latencia = d["latencia"]
-    inestable = (latencia.get("perdida_pct") or 0) > 0 or (latencia.get("jitter_ms") or 0) > 15
-    margen = 0.65 if d["red"] == "cable" else 0.50
-    if inestable:
-        margen = min(margen, 0.45)
-    presupuesto = d["subida_mbps"] * 1000 * margen - 160  # 160 kbps de audio
-    tope = TOPE_PLATAFORMA.get(d["plataforma"], 6000)
-    full_hd = d["ancho"] >= 1920
-    avisos = []
-    elegido = next((p for p in cat["stream"] if p["bitrate_kbps"] <= min(presupuesto, tope)
-                    and (d["nvenc"] or not p.get("nvenc")) and (full_hd or p["resolucion"] != "1080p")), None)
-    stream = Stream(**{k: elegido[k] for k in Stream.model_fields}) if elegido else None
-    if not elegido:
-        avisos.append("La subida medida no alcanza ningún perfil de directo del catálogo. Se prepara solo la grabación.")
-    grab = next((p for p in cat["grabar"] if d["libre_gib"] >= p.get("min_libre_gib", 0)
-                 and (p["codec"] != "av1" or d["av1"]) and (d["nvenc"] or p["codec"] == "h264")
-                 and (full_hd or p["resolucion"] != "1080p")), cat["grabar"][-1])
-    grabar = Grabar(**{k: grab[k] for k in Grabar.model_fields})
-    if d["libre_gib"] < 25:
-        avisos.append(f"Solo hay {d['libre_gib']} GiB libres para grabar: perfil de grabación ligero.")
-    motor = "NVENC de la GPU" if d["nvenc"] else "x264 por CPU"
-    motivo = (f"Del catálogo: stream «{elegido['nombre'] if elegido else 'ninguno'}» y grabación «{grab['nombre']}». "
-              f"Subida medida {d['subida_mbps']} Mbps por {d['red']} (se reserva margen para el juego), {motor}, "
-              f"{d['libre_gib']} GiB libres en la unidad de grabación.")
-    return Plan(stream=stream, grabar=grabar, motivo=motivo), avisos
 
 
 # ---------------- En vivo y medición antes/después (código) ----------------
@@ -843,7 +775,7 @@ def configurar(cfg, confirmar):
         # 2026-12-20: en vivo los perfiles no se tocan, pero escena/audios/fuentes sí, por obs-websocket y según
         # los registros del directo (luna/obs_vivo.py).
         from . import obs_vivo
-        texto = obs_vivo.atender("arregla obs", cfg, confirmar)
+        texto = obs_vivo.arreglar(cfg, confirmar)
         if texto:
             return (f"OBS está {estado}: el codificador y el bitrate no se cambian en vivo.\n" + texto
                     + ("" if obs_vivo.disponible() else _arreglos_a_mano(cfg))), False
@@ -852,20 +784,24 @@ def configurar(cfg, confirmar):
     print(f"  [obs] subida {d['subida_mbps']} Mbps por {d['red']}, {d['gpu']}, monitor {d['monitor']}, "
           f"plataforma {d['plataforma']}, micrófono {d['micro'][0]}")
     print(f"  [obs] {d['cpu']}, {d['ram_gib']} GiB de RAM y {d['libre_gib']} GiB libres para grabar")
-    cat = catalogo(cfg)
-    plan, avisos = calcular_plan(d, cat)
-    # 2026-12-21: Luna escanea OBS y los directos del usuario y ajusta el plan a SU contenido y SU PC.
-    from . import obs_escaneo
+    # Luna escanea OBS y los directos del usuario, y Ollama decide con SU contenido y SU PC.
+    from . import juegos_ia, obs_escaneo, obs_ia
     print("  [obs] escaneando OBS y tus directos (registros de OBS + sensores de la Vigía)...")
     lista = obs_escaneo.directos(cfg)
     estado_obs = obs_escaneo.escena_actual()
     print("\nEscaneo:\n" + obs_escaneo.informe(estado_obs, lista))
-    plan, motivos = obs_escaneo.ajustar(plan, d, lista, cat)
-    if plan.stream:
-        avisos = [a for a in avisos if "subida medida no alcanza" not in a]
+    lim = obs_ia.limites(d, lista)
+    motivos = lim["notas"] or ["todavía no hay directos medidos"]
+    try:
+        plan, avisos = juegos_ia.decidida("obs", "", [lim["maximo_kbps"], lim["corta"], d["plataforma"], d["nvenc"], d["av1"], d["ancho"],
+                                                     d["libre_gib"] < 25, len(lista)], lambda: obs_ia.decidir(cfg, d, lista))
+    except (ValueError, KeyError, OSError, RuntimeError) as error:
+        return f"Ollama no pudo decidir la calidad ({error}). No cambié nada en OBS; pídemelo otra vez.", False
     capturas = obs_escaneo.capturas_a_crear(lista, estado_obs)
     print("\nPlan para OBS:\n" + describir(plan, d) + ("\n" + "\n".join(avisos) if avisos else ""))
-    print("Según tus directos:\n" + "\n".join(f"- {m}" for m in motivos))
+    print("Medido:\n" + "\n".join(f"- {m}" for m in motivos))
+    # El chat compara estas líneas antes de aceptar tu «sí»: tiene que ser el mismo plan que viste.
+    print("\n[1/1] Ajustar los perfiles de OBS\n  Argumentos: " + plan.model_dump_json(exclude={"motivo"}))
     for fuente, exe in capturas:
         print(f"- {fuente}: la captura de juego nunca enganchó con {exe}; añado una captura de ventana debajo de la "
               "de juego en la escena Juego (se ve sola cuando la de juego no puede).")

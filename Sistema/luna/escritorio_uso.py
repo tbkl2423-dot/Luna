@@ -14,15 +14,40 @@ from pathlib import Path
 ESTADO = Path(os.environ.get("LOCALAPPDATA", "")) / "Luna" / "escritorio_uso.json"
 AJUSTES = {"luces": ("espejo", "vivo", "efecto", "pantalla", "apagar"), "ventiladores": ("silencio", "normal", "juego"),
            "rendimiento": ("max", "balanced", "visual")}
-# Los mismos usos que Construir (ConstruirUsos.ts) y lo que se recomienda en cada uno.
-USOS = {
-    "jugar": {"luces": "espejo", "ventiladores": "juego", "rendimiento": "max"},
-    "musica": {"luces": "vivo", "ventiladores": "normal", "rendimiento": "visual"},
-    "diario": {"ventiladores": "normal", "rendimiento": "balanced"},
-    "trabajo": {"ventiladores": "silencio", "rendimiento": "balanced"},
-    "peliculas": {"luces": "espejo", "ventiladores": "silencio", "rendimiento": "balanced"},
-    "descanso": {"luces": "apagar", "ventiladores": "silencio", "rendimiento": "balanced"},
+# Los mismos usos que Construir (ConstruirUsos.ts). Qué luces, ventiladores y rendimiento lleva cada uno lo decide Ollama.
+USOS = {"jugar": "jugar", "musica": "oír y ver su música", "diario": "el uso de todos los días: navegar, chatear", "trabajo":
+        "trabajar o estudiar concentrado", "peliculas": "ver películas y series", "descanso": "descansar, con la PC casi sin usarse"}
+QUE_HACE = {
+    "luces": {"espejo": "la luz alrededor copia lo que pasa en la pantalla, mete más en el juego o la película", "vivo": "bailan al ritmo de la música que suena", "efecto": "un efecto de adorno",
+              "pantalla": "un solo color sacado de la pantalla", "apagar": "luces apagadas", "como_siempre": "no tocarlas"},
+    "ventiladores": {"silencio": "casi sin ruido, enfría menos", "normal": "equilibrado", "juego": "enfría mucho, hace ruido"},
+    "rendimiento": {"max": "toda la fuerza para juegos o trabajo pesado; el escritorio pierde efectos", "balanced": "lo normal",
+                    "visual": "el escritorio con todos sus efectos y animaciones"},
 }
+
+
+def recomendar(uso, cfg=None):
+    """Los ajustes que Ollama escoge para ese uso, o {} (= como siempre) si no contesta. No hay tabla de respaldo."""
+    from typing import Literal
+    from pydantic import BaseModel, create_model
+    from . import cerebro, juegos_ia, nucleo
+    if uso not in USOS:
+        return {}
+    cfg = cfg or nucleo.cargar_config()
+
+    def pensar():
+        salida = {}
+        for k, opciones in QUE_HACE.items():  # una pregunta por ajuste: las tres juntas las contestaba casi igual para todo
+            D = create_model("Ajuste", __base__=BaseModel, escojo=(Literal[tuple(opciones)], ...))
+            salida[k] = nucleo.chat_json(cfg, cerebro._modelo(cfg), [{"role": "user", "content": (
+                f"{k.capitalize()} de una PC:\n" + "\n".join(f"- {n}: {t}" for n, t in opciones.items())
+                + f"\n\nEl usuario la va a usar para: {USOS[uso]}.\n¿Qué le va mejor a ese momento?")}], D,
+                options={"num_ctx": 2048, "num_predict": 60}).escojo
+        return salida
+    try:
+        return {k: v for k, v in juegos_ia.decidida("escritorio", uso, None, pensar).items() if v != "como_siempre"}
+    except Exception:  # noqa: BLE001 - Ollama apagado u ocupado: el escritorio queda como siempre
+        return {}
 
 
 def validar(cosas):
@@ -38,11 +63,11 @@ def validar(cosas):
 
 
 def poner(tema, cosas):
-    """Lo escribe en el escritorio. Si solo dicen el uso, van también sus ajustes recomendados."""
+    """Lo escribe en el escritorio. Si solo dicen el uso, los ajustes los escoge Ollama."""
     if "uso" in cosas:
         tema["purpose"] = cosas["uso"]
         if set(cosas) == {"uso"}:
-            tema["settings"] = dict(USOS.get(cosas["uso"], {}))
+            tema["settings"] = recomendar(cosas["uso"])
     ajustes = {**(tema.get("settings") or {}), **{k: v for k, v in cosas.items() if k != "uso"}}
     tema["settings"] = {k: v for k, v in ajustes.items() if v}
 

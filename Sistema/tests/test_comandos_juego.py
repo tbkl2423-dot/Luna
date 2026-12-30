@@ -15,27 +15,38 @@ def test_pythonw_sin_consola_no_truena_al_arrancar_la_vigia(monkeypatch):
     assert __main__.main() == "ok"
 
 
-def test_carga_rendimiento_solo_en_minecraft(monkeypatch):
-    monkeypatch.setattr(__main__.sys, "argv", ["ia", *"carga el perfil rendimiento en minecraft java".split()])
-    monkeypatch.setattr(optimizar_minecraft, "comprobar_perfil", lambda _: {"perfil_guardado_correcto": False})
-    aplicar = Mock(return_value="options.antes.txt")
-    monkeypatch.setattr(optimizar_minecraft, "aplicar_perfil", aplicar)
+def test_los_graficos_de_minecraft_los_decide_ollama(monkeypatch):
+    from luna import juegos_ia
+    monkeypatch.setattr(__main__.sys, "argv", ["ia", "perfil", "minecraft", "rendimiento"])
+    ajustar = Mock(return_value="ok")
+    monkeypatch.setattr(juegos_ia, "ajustar", ajustar)
+    monkeypatch.setattr(optimizar_minecraft, "aplicar_perfil", Mock(side_effect=AssertionError("puso valores fijos")))
     __main__.main()
-    aplicar.assert_called_once_with("rendimiento")
+    assert ajustar.call_args.args[:2] == ("minecraft", "rendimiento")
 
 
-@pytest.mark.parametrize("peticion", [
-    "testea fortnite",
-    "inicia test de fortnite",
-    "tengo abierto fortnite guarda un registro de fps y rendimiento de la pc",
-])
-def test_fortnite_sin_perfil_registra_ajustes_actuales(monkeypatch, peticion):
-    monkeypatch.setattr(__main__.sys, "argv", ["ia", *peticion.split()])
-    registrar = Mock(return_value="Registro solicitado")
-    monkeypatch.setattr(prueba_fortnite, "preparar_registro", registrar)
+@pytest.mark.parametrize("frase", ["testea fortnite", "carga el perfil rendimiento en minecraft java", "prueba si mi stream se ve bien",
+                                   "test de que tal va fortnite hoy"])
+def test_una_frase_la_entiende_ollama_no_la_terminal(monkeypatch, frase):
+    from luna import cadena
+    monkeypatch.setattr(__main__.sys, "argv", ["ia", *frase.split()])
     monkeypatch.setattr(nucleo, "cargar_config", lambda: {"sentinela": True})
+    dicho = []
+    monkeypatch.setattr(cadena, "atender", lambda p, *a, **k: dicho.append(p) or {"respuesta": "ok", "aprobado": True})
     __main__.main()
-    registrar.assert_called_once()
+    assert dicho == [frase]
+
+
+@pytest.mark.parametrize("comando,tarea", [("test de juegos", ("juegos_empezar", {})), ("test parar", ("test_parar", {})),
+    ("calibra fortnite para competitivo", ("perfiles_calibrar", {"juego": "fortnite", "objetivo": "competitivo"})),
+    ("prueba roblox resultado", ("perfiles_resultado", {"juego": "roblox"})), ("prueba fortnite maximo", ("fortnite_medir", {"perfil": "Máximo rendimiento"})),
+    ("mide fps", ("fps_modo_juego", {})), ("termina partida", ("partida_terminar", {}))])
+def test_comandos_exactos_de_prueba(monkeypatch, comando, tarea):
+    from luna import tareas
+    vistas = []
+    monkeypatch.setattr(tareas, "hacer", lambda area, p, c, conf, elegida=None: vistas.append(elegida) or {"respuesta": "ok"})
+    c, *a = comando.split()
+    assert __main__._comando_de_prueba(c, a, {}) == "ok" and vistas == [tarea]
 
 
 def test_registro_fortnite_abierto_no_aplica_ajustes(monkeypatch, tmp_path):

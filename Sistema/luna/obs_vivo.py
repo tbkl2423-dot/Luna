@@ -609,12 +609,22 @@ def pedido(peticion):
     return bool(re.search(r"\bobs\b", peticion, re.I) and VERBOS.search(peticion))
 
 
+def arreglar(cfg, confirmar):
+    """Arregla OBS en vivo según los registros del directo. None = OBS está cerrado."""
+    return _en_vivo(None, cfg, confirmar)
+
+
 def atender(peticion, cfg, confirmar):
-    """Para cadena.respuesta_directa: texto de respuesta, o None si no es un pedido de OBS en vivo."""
+    """Solo con el cerebro apagado (cadena.respuesta_directa): texto de respuesta, o None si no es un pedido de OBS en vivo."""
+    return _en_vivo(None if re.search(r"arregl|corrig|repar|optimi|mejor", peticion, re.I) else peticion, cfg, confirmar)
+
+
+def _en_vivo(peticion, cfg, confirmar):
+    """peticion = None: arreglar lo que digan los registros."""
     from . import herramientas, vigia
     from .herramientas import sistema
 
-    arreglar = re.search(r"arregl|corrig|repar|optimi|mejor", peticion, re.I)
+    arreglar = peticion is None
     try:
         with conectar() as c:
             e = estado(c)

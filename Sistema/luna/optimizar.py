@@ -55,22 +55,30 @@ def aplicar(cfg, ids, motivo):
 
 
 def novedades(cfg, desde):
-    """Para el informe: qué volvió a poner la tarea desde `desde` (ISO). "" si nada."""
+    """Para el informe: qué volvió a poner la tarea desde `desde` (ISO), y qué no se dejó. "" si nada."""
     f = archivo_estado(cfg)
     if not f.exists():
         return ""
     d = json.loads(f.read_text(encoding="utf-8-sig"))
-    if d.get("fecha", "") < desde[:19] or not d.get("reaplicados"):
+    if d.get("fecha", "") < desde[:19]:
         return ""
-    return "Windows había deshecho ajustes de juego; la tarea Optimizar los volvió a poner: " + "; ".join(d["reaplicados"])
+    partes = []
+    if d.get("reaplicados"):
+        partes.append("Windows había deshecho ajustes de juego; la tarea Optimizar los volvió a poner: " + "; ".join(d["reaplicados"]))
+    if d.get("no_quedaron"):
+        partes.append("Windows no dejó poner estos ajustes: " + "; ".join(d["no_quedaron"]))
+    return ". ".join(partes)
 
 
 def correr(cfg, preguntar=entrada):
     print("  [optimizar] revisando lo instalado...")
     progs = limpieza.programas()
     print(f"  [optimizar] {len(progs)} programas; la IA elige los ajustes (~1 min)...")
-    e = elegir(cfg, progs)
+    from . import equipo, metricas
+    ficha = metricas._equipo()
+    e = elegir(cfg, progs, equipo=equipo.resumen(ficha) if ficha else "")
     cat = cfg["windows"]["ajustes_juego"]["catalogo"]
+    e.ajustes = equipo.segun_componentes(ficha, e.ajustes, cat)  # los componentes mandan sobre lo que eligió el modelo
     print(f"\nPlan para jugar y hacer stream:\n{e.motivo}\n")
     for i in e.ajustes:
         print(f"  - {i}: {cat[i]['descripcion']}")

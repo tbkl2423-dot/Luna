@@ -74,7 +74,41 @@ def test_luna_recibe_lo_medido_y_el_id(monkeypatch):
     assert "Probado por Luna" in _lecturas(monkeypatch, SANO).datos(elige(), "x")
 
 
-def test_el_inicio_rapido_es_la_unica_excepcion(monkeypatch):
+def test_reserva_de_cpu_solo_10_o_20_y_no_pide_admin_si_ya_esta(monkeypatch):
+    """2026-12-29: el truco del video (SystemResponsiveness). 0 no sirve: Windows lo toma como 20."""
+    from luna import cerebro, taller
+    pon = lambda v, n="SystemResponsiveness": (  # noqa: E731
+        'Set-ItemProperty -Path "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile" '
+        f"-Name {n} -Value {v}")
+    error, objetivos = taller.revisar(pon(10), "cambiar")
+    assert error is None and taller._admin(objetivos) and taller.revisar(pon(20), "cambiar")[0] is None
+    for malo in (0, 9, 15, 100):
+        assert "solo puede valer" in taller.revisar(pon(malo), "cambiar")[0], malo
+    monkeypatch.setattr(taller, "guardar", lambda n, d, t, c: {"nombre": n, "descripcion": d, "tipo": t, "codigo": c})
+    preguntas = []
+    for ahora in (10, 20):
+        monkeypatch.setattr(taller, "leer_antes", lambda o, v=ahora: [{**o[0], "existia": True, "valor": v}])
+        _, r = cerebro._crear({"nombre": "x", "descripcion": "x", "tipo": "cambiar", "codigo": pon(10)},
+                              lambda: preguntas.append(ahora))
+        assert ("Ya está así" in r["respuesta"]) == (ahora == 10)
+    assert preguntas == [20]
+
+
+def test_deshacer_regresa_la_reserva_de_cpu(monkeypatch, tmp_path):
+    import json
+    from luna import taller
+    o = {"tipo": "registro", "ruta": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile",
+         "nombre": "SystemResponsiveness", "existia": True, "clase": "DWord", "valor": 20}
+    (tmp_path / "cambios.jsonl").write_text(json.dumps({"fecha": "hoy", "nombre": "x", "antes": [o]}) + "\n", encoding="utf-8")
+    corridos = []
+    monkeypatch.setattr(taller, "carpeta", lambda: tmp_path)
+    monkeypatch.setattr(taller, "leer_antes", lambda x: x)
+    monkeypatch.setattr(taller.sistema, "bitacora", lambda *a, **k: None)
+    monkeypatch.setattr(taller.sistema, "como_admin", lambda s: (corridos.append(s) or "ok", None))
+    assert taller.deshacer().startswith("Regresé") and "-Value 20" in corridos[0]
+
+
+def test_el_inicio_rapido_no_abre_lo_demas(monkeypatch):
     from luna import taller
     clave = "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager"
     pon = lambda ruta, nombre, valor: f'Set-ItemProperty -Path "{ruta}" -Name {nombre} -Value {valor}'  # noqa: E731

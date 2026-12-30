@@ -2,8 +2,7 @@
 
 Usuario: "tiene que escanear OBS y mis streams para configurar obs de acuerdo a mi contenido y a mi pc" y
 "todo ese escáner lo debe hacer luna". Código, sin IA: lee los registros de OBS, la colección de escenas, el perfil
-y la base de sensores de la Vigía. Lo que encuentra ajusta el plan de obs.configurar con pruebas:
-- Si los directos perdieron fotogramas (red / codificación / render), el plan no sube de calidad: baja un escalón.
+y la base de sensores de la Vigía. Con lo que encuentra, Ollama decide la calidad (obs_ia.py):
 - Si un juego nunca se dejó capturar con «Captura de juego» (p. ej. el anticheat de Roblox), propone una captura
   de ventana para ese juego debajo de la captura de juego (se ve sola cuando la de juego no engancha).
 """
@@ -157,72 +156,6 @@ def contenido(lista):
             j["captura_ok"] |= exe in d["captura_ok"]
             j["falla"] += exe in d["captura_falla"]
     return r
-
-
-def _escalon(cat, actual, pasos):
-    """Perfil de stream del catálogo `pasos` escalones más ligero que `actual` (por bitrate)."""
-    orden = cat["stream"]
-    i = next((k for k, p in enumerate(orden) if p["bitrate_kbps"] <= actual), len(orden) - 1)
-    return orden[min(len(orden) - 1, i + pasos)]
-
-
-def ajustar(plan, d, lista, cat):
-    """Ajusta el plan de obs.calcular_plan con lo MEDIDO en los directos. Devuelve (plan, [motivos])."""
-    motivos = []
-    recientes = lista[-3:]
-    limpios = [x for x in recientes if x.get("bitrate") and (x["perdidos"].get("red_pct") or 0) <= 0.5]
-    if not plan.stream and limpios:
-        # sin velocidad de subida medida, los directos sin pérdidas por red SON la medición (2026-12-21)
-        probado = max(x["bitrate"] for x in limpios)
-        full_hd = d.get("ancho", 1920) >= 1920
-        p = next((s for s in cat["stream"] if s["bitrate_kbps"] <= probado and (d.get("nvenc", True) or not s.get("nvenc"))
-                  and (full_hd or s["resolucion"] != "1080p")), None)
-        if p:
-            plan = plan.model_copy(update={
-                "stream": obs.Stream(**{k: p[k] for k in obs.Stream.model_fields}),
-                "motivo": plan.motivo.replace("stream «ninguno»", f"stream «{p['nombre']}» (probado en tus directos)")})
-            motivos.append(f"No hay una medición de subida guardada, pero {len(limpios)} directo(s) tuyos a "
-                           f"{probado} kbps salieron sin pérdidas por red: esa subida está probada.")
-    if not plan.stream or not recientes:
-        if not recientes:
-            motivos.append("Aún no hay directos en los registros de OBS: el plan sale solo de la PC y la red.")
-        return plan, motivos
-    peor = lambda k: max((x["perdidos"].get(k) or 0) for x in recientes)  # noqa: E731
-    red, cod, ren = peor("red_pct"), peor("codificacion_pct"), peor("render_pct")
-    gpu = max((x["uso"] or {}).get("gpu_prom") or 0 for x in recientes)
-    probado = max((x["bitrate"] or 0) for x in recientes)
-    elegido = next((p for p in cat["stream"] if p["bitrate_kbps"] == plan.stream.bitrate_kbps
-                    and p["resolucion"] == plan.stream.resolucion and p["fps"] == plan.stream.fps), None)
-    nuevo = elegido
-    if red > UMBRAL_PCT:
-        nuevo = _escalon(cat, min(plan.stream.bitrate_kbps, probado or plan.stream.bitrate_kbps), 1)
-        motivos.append(f"En tus últimos directos se perdió hasta {red} % por red: bajo un escalón el bitrate.")
-    elif cod > UMBRAL_PCT or ren > UMBRAL_PCT or gpu > 90:
-        nuevo = _escalon(cat, plan.stream.bitrate_kbps, 1)
-        motivos.append(f"Tu PC se quedó corta en directo (codificación {cod} %, render {ren} %, GPU prom {gpu} %): "
-                       "perfil un escalón más ligero.")
-    else:
-        motivos.append(f"Tus últimos {len(recientes)} directos salieron limpios (red ≤ {red} %, codificación ≤ {cod} %, "
-                       f"render ≤ {ren} %, GPU prom ≤ {gpu} %): tu PC y tu red aguantan "
-                       f"{recientes[-1]['resolucion']} a {recientes[-1]['fps']} FPS y {probado} kbps.")
-        if probado and plan.stream.bitrate_kbps > probado + 1000:
-            # subir sí, pero de a poco: un escalón por encima de lo ya probado, y se mide con «luna obs medir»
-            nuevo = next((p for p in reversed(cat["stream"]) if p["bitrate_kbps"] > probado
-                          and p["bitrate_kbps"] <= plan.stream.bitrate_kbps), elegido)
-            motivos.append(f"Subo solo un escalón sobre lo probado ({probado} → {nuevo['bitrate_kbps']} kbps); "
-                           "después de transmitir, «luna obs medir» dice si se queda.")
-    tipos = {j["tipo"] for j in contenido(recientes).values()}
-    if "detalle" in tipos and nuevo and nuevo["resolucion"] == "1080p":
-        motivos.append("Minecraft tiene mucho detalle fino: se mantiene 1080p con el bitrate más alto que aguantas.")
-    if "accion" in tipos and nuevo and nuevo["fps"] != 60:
-        mejor60 = next((p for p in cat["stream"] if p["fps"] == 60 and p["bitrate_kbps"] <= nuevo["bitrate_kbps"]),
-                       None)
-        if mejor60:
-            nuevo = mejor60
-            motivos.append("Juegos de acción (Fortnite): prioridad a 60 FPS sobre la resolución.")
-    if nuevo and nuevo is not elegido:
-        plan = plan.model_copy(update={"stream": obs.Stream(**{k: nuevo[k] for k in obs.Stream.model_fields})})
-    return plan, motivos
 
 
 def capturas_a_crear(lista, estado_obs):

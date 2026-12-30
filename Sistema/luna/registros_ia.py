@@ -171,7 +171,17 @@ def _sona(cfg, _):
     return sona_salud.informe()
 
 
+def _ajustes_windows(cfg, _):
+    """2026-12-29: «qué ajustes tienes puestos» lo contestaba de memoria y decía que los widgets estaban activados."""
+    from . import metricas
+    cat, puestos = cfg["windows"]["ajustes_juego"]["catalogo"], metricas.windows_puestos(cfg)
+    corta = {k: re.split(r"[.:] ", v["descripcion"])[0][:110] for k, v in cat.items()}
+    return ("Leído ahora mismo en Windows.\nPUESTOS:\n" + ("\n".join(f"- {k}: {corta[k]}" for k in puestos) or "ninguno")
+            + "\nSIN PONER:\n" + ("\n".join(f"- {k}: {corta[k]}" for k in cat if k not in puestos) or "ninguno"))
+
+
 REGISTROS = {
+    "ajustes_windows": ("qué ajustes de Windows están puestos y cuáles no", _ajustes_windows),
     "codigo_moon": ("cómo está hecho Moon (Norbanner): código, parches, compilación; buscar = tema en español e inglés", _codigo_moon),
     "aplicaciones": ("apps que manejas: OBS, OpenRGB, FanControl, Lively, Moon", _aplicaciones),
     "moon": ("SOLO consultar cómo está la barra, el escritorio y los widgets", _moon),

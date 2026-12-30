@@ -1,24 +1,38 @@
 # Cambios
 
-## 3.6.0 — 2026-12-28: Luna se actualiza sola
+## 1.4 — 2026-12-29: Ollama decide las configuraciones y Luna cuida tu internet
+
+- **Decide Ollama, no Python**: Ollama elige qué tarea pediste y qué valores poner en juegos, OBS, escritorios, centinela y router. El código mide, pone límites y aplica. Se quitaron las tablas fijas.
+- **Internet**: el centinela detecta conexiones nuevas que se pierden aunque el ping salga bien. Ollama dice si apunta a la compañía, al router o a un solo sitio, y si no está claro dice que no lo sabe.
+- **Router**: mide los canales del Wi-Fi, busca qué recomiendan para cada ajuste y propone cambios con vista previa. Probado con un router real (Ubee UBC1310).
+- **Etiqueta del router**: con una foto, Luna encuentra los datos para entrar. La foto no sale de tu PC.
+- **Ajustes de Windows según tus componentes**, y se puede regresar uno solo. Nuevos: menú Inicio sin recomendaciones, búsqueda sin Bing, sin Widgets, Edge sin segundo plano, menús rápidos y efectos ligeros para PC modestas.
+- Luna vuelve a leer cada ajuste antes de decir que quedó puesto.
+- La vigía ya no apaga Ollama a media respuesta.
+- **Versiones con números nuevos**: de 0.1 en adelante. La 3.6.0 ahora es la 1.3. La actualización automática no depende del número.
+
+## 1.3 (antes 3.6.0) — 2026-12-28: Luna se actualiza sola
 
 - **Sin volver a instalar**: Luna revisa GitHub una vez al día, baja solo los archivos que cambiaron, quita los que ya no usa y pone la versión nueva cuando nadie usa la PC. También a mano: `luna actualizar`, `luna actualizar revisar` y `luna actualizar deshacer`.
 - Guarda lo de antes en `Respaldos\Luna`; si la versión nueva no abre, la regresa sola. No toca tus datos, tus modelos ni tus ajustes.
 - Lo que cambió en tu PC (por ejemplo, un arreglo de la autorreparación) no se pisa sin preguntarte. Se apaga con `vigia.actualizar_luna` en `config.json`.
 - **Repositorio más chico**: fuera las 29 copias de archivos de Moon que había en `Sistema` y lo que Luna no usa de Sona (Android, su servidor de comentarios y su instalador).
-## 3.5.0 — 2026-12-28: Luna se arregla sola, prueba de verdad los aparatos y cambia los escritorios
+
+## 1.2 (antes 3.5.0) — 2026-12-28: Luna se arregla sola, prueba de verdad los aparatos y cambia los escritorios
 
 - **Autorreparación**: cuando algo suyo falla, Ollama escribe el arreglo y su prueba; el código solo mide y pone límites.
 - **Pruebas reales**: Luna no se fía del «OK» de Windows. Mide discos, sensores, Bluetooth, sonido y cámara. Pide permiso para usar el micrófono, la cámara o las bocinas, y no guarda fotos ni direcciones.
 - **Aparatos**: detecta los que no responden y propone cómo arreglarlos.
 - **Escritorios automáticos**: Home de base, Juego y Música solos, Limpio sin uso y luego suspensión. Cada cambio dice por qué.
 - **Apagar desde Moon** apaga por completo.
-## 3.4.1 — 2026-12-28: fuera la barra de escritorios y el código sin uso
+
+## 1.1 (antes 3.4.1) — 2026-12-28: fuera la barra de escritorios y el código sin uso
 
 - **Moon ya no tiene la barra de arriba «Juegos | Home | Música»**, ni su sección ni su pieza en Construir. Los escritorios siguen: Luna los cambia sola, y a mano se cambian en Construir.
 - En Música, la orilla de arriba saca solo el brillo y los iconos del sistema.
-- **Se quitó código que nada ejecutaba**: la maquinaria para ponerle parches a Norbanner (Moon es el código principal desde la 3.2.0), la pantalla de carga vieja, las investigaciones guardadas, tarjetas viejas del tablero y funciones sueltas.
-## 3.4.0 — 2026-12-23: motor de música propio y Ollama recortado desde la instalación
+- **Se quitó código que nada ejecutaba**: la maquinaria para ponerle parches a Norbanner (Moon es el código principal desde la 0.7), la pantalla de carga vieja, las investigaciones guardadas, tarjetas viejas del tablero y funciones sueltas.
+
+## 1.0 (antes 3.4.0) — 2026-12-23: motor de música propio y Ollama recortado desde la instalación
 
 ### Música
 - **Luna Musica**, una copia modificada de Sona 1.1.1 (GPL-3.0), es el motor del escritorio Música. Código en `Musica\`, programa en `Instalar\LunaMusica`. Moon la enciende y habla con ella directo, sin pasar por Luna ni por Ollama.
@@ -37,7 +51,14 @@
 - El instalador pone Luna Musica; el desinstalador quita sus datos y regresa los motores de Ollama.
 - `COMO-FUNCIONA-LUNA.txt`: qué es cada parte, qué programas usa y para qué.
 
-## 3.3.0 — 2026-12-21: construir sobre el escritorio de verdad
+## 0.9 — 2026-12-22: semana de uso, NVIDIA y router
+
+- **Semana de uso**: en una PC nueva solo se instalan drivers y Windows; juegos, red y componentes se ajustan después de medir una semana.
+- **NVIDIA y router**: Ollama elige los valores según las métricas. Página Botones en Moon.
+- **Moon sin Norbanner**: sin su actualizador, sus pantallas ni sus fondos.
+- Luna ya no abre terminales al encender Ollama.
+
+## 0.8 (antes 3.3.0) — 2026-12-21: construir sobre el escritorio de verdad
 
 - **Construir es un botón**: abre una tira de herramientas sobre tu escritorio. Las piezas se mueven y estiran ahí mismo, con deshacer, rehacer, cancelar y terminar.
 - **Escritorios**: crear, duplicar, renombrar, borrar y ordenar, también los que ya venían. Eliges cuáles salen en el cambiador, que ahora también es una pieza.
@@ -47,7 +68,7 @@
 - **Luces espejo**: cada LED refleja su propia parte de la pantalla.
 - **Para qué es cada escritorio**: qué debe tener, y qué luces, ventiladores y rendimiento pone Luna al entrar.
 
-## 3.2.0 — 2026-12-21: Construir, fondos animados de Moon e instalación más firme
+## 0.7 (antes 3.2.0) — 2026-12-21: Construir, fondos animados de Moon e instalación más firme
 
 - **Construir** (panel de Moon): arma tu escritorio sobre un plano, con diseños ya hechos. Barra, colores, modo oscuro, fondo, piezas, menús y cada ajuste de Moon; al terminar queda fijo.
 - **Fondos animados sin Lively**: Moon reproduce videos y GIF con la tarjeta gráfica y los pausa cuando las ventanas tapan el escritorio. El escritorio se redibuja según tu perfil de rendimiento (20, 30 o 60 cuadros por segundo).
@@ -66,14 +87,14 @@
 - La tarea del test de una semana sí se crea. El historial de chats y el orden de archivos ya no marcan errores de más.
 - FanControl: si no escribe su configuración, el error incluye lo que dijo (la causa sigue sin confirmarse).
 
-## 3.1.0 — 2026-12-21: Moon es de Luna
+## 0.6 (antes 3.1.0) — 2026-12-21: Moon es de Luna
 
 - El repositorio trae Moon (código en `Moon\` y programas en `Instalar\`). El primer arranque ya no descarga ni corre el instalador de Norbanner: Luna copia Moon, pone WebView2 si falta, el arranque con Windows y cómo quitarlo.
 - `lectura.py`: lee los textos largos completos, por partes y sin tope.
 - `respaldo_ia.py`: cada frase basada en datos necesita una cita que exista; si no, no se dice («no lo sé»).
 - `motor.py`, `mando.py`, `codigo_moon.py`: Ollama recortado a lo que usa la PC, y Ollama maneja Moon, luces, ventiladores y OBS.
 
-## 3.0.0 — 2026-12-21: Luna es Ollama
+## 0.5 (antes 3.0.0) — 2026-12-21: Luna es Ollama
 
 Luna es el segundo nombre de Ollama. Antes contestaban expresiones regulares en Python; ahora todo mensaje llega al modelo.
 
@@ -86,7 +107,14 @@ Luna es el segundo nombre de Ollama. Antes contestaban expresiones regulares en 
 - `aprender.py`: lecciones sacadas de los registros y `luna herramientas examen`.
 - Vigías creadas por Luna: un script suyo corre cada cierto tiempo sin Ollama y avisa.
 
-## 2.1.0 — 2026-12-15: Norbanner
+## 0.4 — 2026-12-16 al 21: luces, música, Moon y OBS
+
+- Luces con OpenRGB, ventiladores con FanControl y widgets propios. Todo ordenado en una sola carpeta.
+- Escritorio Música con disco, letra animada y efectos.
+- Norbanner pasa a llamarse Moon. Repositorio público e instalación con una línea.
+- OBS en vivo, revisión de directos, semana de uso y desinstalador.
+
+## 0.3 (antes 2.1.0) — 2026-12-15: Norbanner
 
 Norbanner reemplaza a Rainmeter y Windhawk: es la barra, el marco y el escritorio. Rainmeter y Windhawk se desinstalaron, y sus respaldos están en `E:\Respaldos\Rainmeter-2026-12-15` y `E:\Respaldos\Windhawk-2026-12-15`.
 
@@ -149,7 +177,7 @@ Norbanner reemplaza a Rainmeter y Windhawk: es la barra, el marco y el escritori
 - Las peticiones de deshacer ya no llevan la lista de ajustes de Norbanner, que no cabía en los 4096 tokens. La lista ahora va compacta.
 - Pruebas en `tests/test_norbanner.py`.
 
-## 2.0.0 — 2026-12-14: Luna (reemplaza a MiSistema)
+## 0.2 (antes 2.0.0) — 2026-12-14: Luna (reemplaza a MiSistema)
 
 Luna es un proyecto nuevo en `E:\IA\Luna` (paquete `luna`), recortado a tres dominios: diagnosticar, optimizar y diseñar.
 
@@ -209,3 +237,11 @@ Luna es un proyecto nuevo en `E:\IA\Luna` (paquete `luna`), recortado a tres dom
 Perfiles, catálogo de ajustes para jugar, perfiles de Fortnite, Roblox y Minecraft, medición de FPS, modo juego automático, panel y barra (Rainmeter, TranslucentTB, Windhawk), replicar diseño, centinela, informe, SMART, salud, limpieza, inicio, procesos, periféricos, hábitos, pendientes, recordatorios y respaldos ZIP.
 
 Las carpetas de datos no cambian: `E:\IA\Sensores`, `E:\IA\Memoria`, `E:\IA\Asistente` y `E:\Datos\MiSistema\config\windows`. Tampoco cambian los nombres `MiSistema` de skins, tareas y perfiles de OBS, para que nada quede huérfano.
+
+## 0.1 — 2026-12-06 al 14: MiSistema
+
+- Lo que hubo antes de Luna: varios agentes de IA para tareas, drivers, escritorio, voz y juegos.
+
+---
+
+Numeración desde 0.1 (2026-12-29). Entre paréntesis, el número que tenía cada versión.

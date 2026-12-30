@@ -155,7 +155,8 @@
       "Microsoft.MicrosoftSolitaireCollection": "Solitario",
       "Clipchamp.Clipchamp": "Clipchamp",
       "Microsoft.WindowsFeedbackHub": "Centro de opiniones",
-      "MicrosoftCorporationII.QuickAssist": "Asistencia rápida"
+      "MicrosoftCorporationII.QuickAssist": "Asistencia rápida",
+      "Microsoft.YourPhone": "Enlace Móvil (conectar el celular a la PC)"
     },
     "ajustes_juego": {
       "nota": "Estilo AtlasOS, solo lo reversible y sin bajar la seguridad. La IA (ia optimizar) elige cuáles según lo instalado y los sensores; la tarea Optimizar los vuelve a poner al iniciar sesión si Windows los deshizo.",
@@ -331,6 +332,96 @@
               "nombre": "SoftLandingEnabled",
               "valor": 0,
               "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "inicio_sin_recomendaciones": {
+          "descripcion": "Quita del menú Inicio las sugerencias y recomendaciones de aplicaciones (no quita tus archivos recientes).",
+          "registro": [
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+              "nombre": "Start_IrisRecommendations",
+              "valor": 0,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "edge_sin_segundo_plano": {
+          "descripcion": "Edge no se precarga al iniciar Windows ni sigue abierto al cerrarlo. OJO: Edge dirá «administrado por tu organización» y sus extensiones no avisan con Edge cerrado.",
+          "registro": [
+            {
+              "ruta": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+              "nombre": "StartupBoostEnabled",
+              "valor": 0,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+              "nombre": "BackgroundModeEnabled",
+              "valor": 0,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "sin_widgets": {
+          "descripcion": "Apaga los Widgets de Windows (clima y noticias de la barra). No toca los widgets de Moon.",
+          "registro": [
+            {
+              "ruta": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh",
+              "nombre": "AllowNewsAndInterests",
+              "valor": 0,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "busqueda_sin_bing": {
+          "descripcion": "La búsqueda de Inicio solo busca en la PC: sin resultados ni sugerencias de Bing. Se nota al volver a iniciar sesión.",
+          "registro": [
+            {
+              "ruta": "HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer",
+              "nombre": "DisableSearchBoxSuggestions",
+              "valor": 1,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "efectos_ligeros": {
+          "descripcion": "Para PCs modestas (8 GB de RAM o menos, o sin tarjeta de video dedicada): quita la transparencia y las animaciones de ventanas y barra. Conserva miniaturas, letras suavizadas y sombras. Las animaciones cambian al volver a iniciar sesión.",
+          "registro": [
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+              "nombre": "EnableTransparency",
+              "valor": 0,
+              "tipo": "DWord"
+            },
+            {
+              "ruta": "HKCU:\\Control Panel\\Desktop\\WindowMetrics",
+              "nombre": "MinAnimate",
+              "valor": "0",
+              "tipo": "String"
+            },
+            {
+              "ruta": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+              "nombre": "TaskbarAnimations",
+              "valor": 0,
+              "tipo": "DWord"
+            }
+          ],
+          "servicios": {}
+        },
+        "menus_rapidos": {
+          "descripcion": "Los submenús clásicos se abren antes al dejar el mouse encima: 100 ms en vez de 400. No acelera programas ni juegos. Se nota al volver a iniciar sesión.",
+          "registro": [
+            {
+              "ruta": "HKCU:\\Control Panel\\Desktop",
+              "nombre": "MenuShowDelay",
+              "valor": "100",
+              "tipo": "String"
             }
           ],
           "servicios": {}

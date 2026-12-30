@@ -491,18 +491,6 @@ def revisar_norbanner(cfg, sens=None):
     return {"fallos": fallos, "mejoras": mejoras, "metricas": metricas}
 
 
-def _rutas_chat():
-    from . import monitoreo_juegos, prueba_musica, prueba_stream
-    casos = [
-        ("test de juegos", lambda: bool(prueba_stream.PEDIDO.search("test de juegos"))),
-        ("sigues corriendo el test?", lambda: bool(monitoreo_juegos.PEDIDO_ESTADO.search("sigues corriendo el test?"))),
-        ("haz un test del escritorio de musica", lambda: prueba_musica.es_pedido("haz un test del escritorio de musica")),
-        ("test profundo del entorno", lambda: es_pedido("haz un test profundo del entorno de luna")),
-        ("test de musica no es entorno", lambda: not es_pedido("haz un test del escritorio de musica")),
-    ]
-    return [{"frase": f, "ok": bool(fn())} for f, fn in casos]
-
-
 def revisar_base(cfg):
     """Comprobaciones instantáneas. No captura video."""
     from . import red_router, sensores
@@ -581,12 +569,6 @@ def revisar_base(cfg):
         fallos.append(f"Suena música y el reloj de la letra lleva {musica['edad_reloj_s']} s sin actualizarse.")
     if musica["suena"] and (musica["edad_notas_s"] or 99) > 2:
         fallos.append(f"Suena música y las notas de ondas/LED llevan {musica['edad_notas_s']} s quietas.")
-
-    rutas_ok = _rutas_chat()
-    metricas["rutas"] = rutas_ok
-    for r in rutas_ok:
-        if not r["ok"]:
-            fallos.append(f"Luna no reconoce la frase «{r['frase']}».")
 
     ayuda = (rutas.SISTEMA / "luna" / "__main__.py").read_text(encoding="utf-8", errors="replace")[:2500]
     if "test profundo" not in ayuda and "test de juegos" not in ayuda:
@@ -985,22 +967,29 @@ def corriendo():
         return False
 
 
+def resultados(parar=False):
+    carpeta = ultima_carpeta()
+    if parar and carpeta:
+        (carpeta / "parar.txt").write_text("", encoding="utf-8")
+        for _ in range(40):
+            time.sleep(0.25)
+            if not corriendo():
+                break
+    try:
+        return (carpeta / "informe.txt").read_text(encoding="utf-8") + (
+            "\n(La prueba sigue corriendo.)" if corriendo() else "")
+    except (OSError, TypeError):
+        return "Todavía no hay resultados del test profundo."
+
+
 def atajo(peticion, cfg=None):
+    """Solo con el cerebro apagado."""
     if PEDIDO_RESULTADOS.search(peticion or ""):
-        carpeta = ultima_carpeta()
-        if re.search(r"\b(para|det[eé]n|termina)", peticion or "", re.I) and carpeta:
-            (carpeta / "parar.txt").write_text("", encoding="utf-8")
-            for _ in range(40):
-                time.sleep(0.25)
-                if not corriendo():
-                    break
-        try:
-            return (carpeta / "informe.txt").read_text(encoding="utf-8") + (
-                "\n(La prueba sigue corriendo.)" if corriendo() else "")
-        except (OSError, TypeError):
-            return "Todavía no hay resultados del test profundo."
-    if not es_pedido(peticion):
-        return None
+        return resultados(parar=bool(re.search(r"\b(para|det[eé]n|termina)", peticion or "", re.I)))
+    return empezar() if es_pedido(peticion) else None
+
+
+def empezar():
     if corriendo():
         return "El test profundo ya está corriendo. Pide «resultados del test profundo» cuando quieras."
     pythonw = Path(sys.executable).with_name("pythonw.exe")

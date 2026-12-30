@@ -13,6 +13,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -22,14 +23,14 @@ from . import nucleo, red_router, rutas, sensores
 
 MAX_PAGINAS = 45
 # Un enlace GET así puede reiniciar, borrar o cerrar la sesión: ni se abre.
-NO_ABRIR = re.compile(r"log_?out|salir|reboot|restart|reset|restore|backup|default|factory|firmware|upgrade|update|delete|remove|"
+NO_ABRIR = re.compile(r"log_?(?:out|in)|salir|reboot|restart|reset|restore|backup|default|factory|firmware|upgrade|update|delete|remove|"
                       r"clear|diag|ping|trace|disconnect|release|renew|\.(?:cfg|bin|css|js|gif|jpe?g|png|bmp|ico)(?:$|\?)", re.I)
-PROHIBIDO = re.compile(r"pass|contrase|clave|user|usuario|key|psk|wep|\bpin\b|wps|radius|secret|reset|restore|factory|reboot|firmware|"
+# Límite de seguridad: esto no se toca aunque el modelo lo pida.
+PROHIBIDO = re.compile(r"wireless_?enable|radio_?enable|enable_?(?:wireless|radio)|wlan_?enable|regulat|country|bridge|puente|\bnat|rout(?:e|ing)|"
+                       r"network_?enable|closed|isolat|aisla|mgmt|pmf|802\.?11w|guest|invitad|hidden|hide|schedul|horario|telep|voip|language|idioma|"
+                       r"pass|contrase|clave|user|usuario|key|psk|wep|\bpin\b|wps|radius|secret|reset|restore|factory|reboot|firmware|"
                        r"upgrade|remote|remot|telnet|ssh|snmp|firewall|dmz|forward|trigger|filter|parental|wan|mac|ssid|gateway|"
-                       r"subnet|dhcp|addr|\bip\b|vpn|ipsec|pptp|access|encrypt|cifrad|securi|segurid|wpa", re.I)
-PERMITIDO = re.compile(r"chan|canal|bandwidth|ancho|width|side_?band|qos|wmm|wme|upnp|preamble|beacon|802\.?11|11[nac]|nmode|gmode|"
-                       r"phy_?mode|wireless ?mode|mimo|beamform|output ?power|tx ?power|potencia|airtime|aggreg|guard|interval|rate|dtim|"
-                       r"fragment|rts|prioriz|priority", re.I)
+                       r"rate\b|rate_?set|no_?ack|txop|cwm|aifs|dof\b|subnet|dhcp|addr|\bip\b|vpn|ipsec|pptp|access|encrypt|cifrad|securi|segurid|wpa", re.I)
 DATOS_UTILES = re.compile(r"model|hardware|software|firmware|downstream|upstream|snr|dbmv|docsis|channel|canal|link|uptime|velocidad|speed", re.I)
 
 
@@ -187,6 +188,7 @@ class Sesion:
         self._abrir = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SoloEsteRouter(ip), urllib.request.HTTPCookieProcessor(
             http.cookiejar.CookieJar()), urllib.request.HTTPBasicAuthHandler(gestor), urllib.request.HTTPDigestAuthHandler(gestor)).open
         url, p = self.ver(self.base)
+        self.entrada = p.formas[0]["accion"] if es_login(p) else None
         if es_login(p):
             campos, puesto = p.formas[0]["campos"], {}
             for c in campos:
@@ -200,7 +202,9 @@ class Sesion:
             if es_login(p):
                 raise ErrorRouter("el router no aceptó ese usuario y clave")
         self.inicio = [(url, p)]
-        if url != self.base:  # la página que sale al entrar a veces no trae el menú
+        # La página que sale al entrar a veces no trae el menú. Si ya lo trae NO se abre la principal: en el Ubee UBC1310 es
+        # la de entrada y cierra la sesión (2026-12-29: leía 13 pantallas de entrada y cero ajustes).
+        if url != self.base and len({e for e in p.enlaces if not NO_ABRIR.search(e)}) < 3:
             self.inicio.append(self.ver(self.base))
 
     def ver(self, url, datos=None, antes=None):
@@ -221,6 +225,8 @@ class Sesion:
         pedidas = {urllib.parse.urlsplit(u).path for u, _ in cola}
         while cola and len(vistas) < MAX_PAGINAS:
             url, p = cola.pop(0)
+            if self.entrada and p.formas and p.formas[0]["accion"] == self.entrada:  # nos sacó: eso no es una página de ajustes
+                continue
             vistas[urllib.parse.urlsplit(url).path or "/"] = p
             for e in p.enlaces:
                 destino = urllib.parse.urlsplit(urllib.parse.urljoin(url, e))
@@ -247,18 +253,58 @@ class _SoloEsteRouter(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, nueva)
 
 
+def interfaz(p):
+    """(nº de formulario, campo, [valores]) del selector que cambia entre 2.4 y 5 GHz: sus opciones son direcciones MAC."""
+    for i, f in enumerate(p.formas):
+        for c in f["campos"]:
+            if f["metodo"] == "post" and c["tipo"] == "select" and len(c["opciones"]) > 1 and all(
+                    re.search(r"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", o[1], re.I) for o in c["opciones"]):
+                return i, c["nombre"], [o[0] for o in c["opciones"]]
+    return None
+
+
+def _valor(p, i, campo):
+    return next((c["valor"] for c in p.formas[i]["campos"] if c["nombre"] == campo), None) if len(p.formas) > i else None
+
+
+def abrir(s, clave):
+    """(url, Pagina) de «/pagina.asp» o «/pagina.asp@1». Cambiar el selector solo muestra la otra banda: va sin «aplicar»."""
+    ruta, _, cual = clave.partition("@")
+    url, p = s.ver(urllib.parse.urljoin(s.base, ruta))
+    if not cual:
+        return url, p
+    sel = interfaz(p)
+    if not sel or cual not in sel[2]:
+        raise ErrorRouter("la página del router cambió desde que la leí; vuelve a pedírmelo")
+    i, campo, _ = sel
+    if _valor(p, i, campo) != cual:
+        destino = urllib.parse.urljoin(url, p.formas[i]["accion"])
+        if urllib.parse.urlsplit(destino).hostname != s.ip:
+            raise ErrorRouter("ese formulario no es del router")
+        url, p = s.ver(destino, enviar_de(p.formas[i], {campo: cual}, boton=False), antes=url)
+        if _valor(p, i, campo) != cual:
+            raise ErrorRouter("el router no me dejó ver la otra banda")
+    return url, p
+
+
+def banda(p):
+    m = re.search(r"band[^\n]*?(2[.,]4|5|6)\s*GHz", "\n".join(p.renglones()), re.I)
+    return m[1].replace(",", ".") + " GHz" if m else None
+
+
 def ajustables(paginas):
-    """{"/pagina.asp::campo": {valor, opciones, etiqueta}} solo de velocidad."""
+    """{"/pagina.asp::campo": {valor, opciones, etiqueta}} de cualquier router, menos lo PROHIBIDO. Cuáles sirven lo decide el modelo (router_ia.py)."""
     salida = {}
     for ruta, p in paginas.items():
+        if re.search(r"firewall|filter|vpn|user|secur|access|parent", ruta, re.I):
+            continue
         for i, f in enumerate(p.formas):
             if f["metodo"] != "post":
                 continue
             for c in f["campos"]:
-                nombre = f"{c['nombre']} {c['etiqueta']}"
                 if c["tipo"] in ("hidden", "password", "submit", "button", "reset", "file", "image", "text") or c.get("apagado"):
                     continue  # los de texto libre no tienen una lista de valores buenos: no se tocan
-                if PROHIBIDO.search(c["nombre"]) or PROHIBIDO.search(c["etiqueta"]) or not PERMITIDO.search(nombre):
+                if PROHIBIDO.search(c["nombre"]) or PROHIBIDO.search(c["etiqueta"]):
                     continue
                 d = salida.setdefault(f"{ruta}::{c['nombre']}", {"forma": i, "tipo": c["tipo"], "etiqueta": c["etiqueta"],
                                                                  "valor": None, "opciones": []})
@@ -270,17 +316,31 @@ def ajustables(paginas):
                 else:
                     d["valor"], d["opciones"] = c["valor"], [o[0] for o in c["opciones"]]
                     d["nombres"] = {o[0]: o[1] for o in c["opciones"]}
-    return salida
+    return {k: d for k, d in salida.items() if len(d["opciones"]) > 1}
 
 
 def leer(cfg):
     """Entra, recorre y guarda lo visto (sin claves) para el manual."""
     s = Sesion(*_clave(cfg))
     paginas = s.recorrer()
+    bandas = {}
+    for ruta, p in list(paginas.items()):
+        if sel := interfaz(p):
+            if not ajustables({ruta: p}):
+                continue
+            del paginas[ruta]
+            for cual in sel[2]:
+                try:
+                    paginas[f"{ruta}@{cual}"] = q = abrir(s, f"{ruta}@{cual}")[1]
+                except ErrorRouter:
+                    continue
+                if b := banda(q):
+                    bandas[cual] = b
     datos = []
     for p in paginas.values():
         datos += [r[:160] for r in p.renglones() if DATOS_UTILES.search(r) and re.search(r"\d", r) and not re.search(r"pass|key|psk|ssid", r, re.I)]
-    foto = {"paginas": len(paginas), "ajustes": ajustables(paginas), "datos": list(dict.fromkeys(datos))[:60]}
+    foto = {"paginas": len(paginas), "ajustes": ajustables(paginas), "bandas": bandas, "titulos": {
+        k.partition("@")[0]: " / ".join(p.renglones()[:1])[:120] for k, p in paginas.items()}, "datos": list(dict.fromkeys(datos))[:60]}
     _ruta(cfg, "router_visto.json").write_text(json.dumps(foto, ensure_ascii=False), encoding="utf-8")
     return foto
 
@@ -303,8 +363,6 @@ def validar(args, cfg):
     foto = visto(cfg) or {"ajustes": {}}
     if not foto["ajustes"]:
         return "este router no me mostró ningún ajuste de velocidad que se pueda cambiar. Dilo así, sin inventar."
-    if len({k.split("::")[0] for k in cambios}) > 1:
-        return "cambia los ajustes de una sola página por vez."
     for k, v in cambios.items():
         a = foto["ajustes"].get(k)
         if not a:
@@ -320,7 +378,7 @@ def _cambiar(cfg, cambios):
     """{ajuste: valor de antes}."""
     s = Sesion(*_clave(cfg))
     ruta = next(iter(cambios)).split("::")[0]
-    url, p = s.ver(urllib.parse.urljoin(s.base, ruta))
+    url, p = abrir(s, ruta)
     ahora = ajustables({ruta: p})
     if any(k not in ahora or v not in ahora[k]["opciones"] for k, v in cambios.items()):
         raise ErrorRouter("la página del router cambió desde que la leí; vuelve a pedírmelo")
@@ -332,11 +390,75 @@ def _cambiar(cfg, cambios):
     if urllib.parse.urlsplit(destino).hostname != s.ip:
         raise ErrorRouter("ese formulario no es del router")
     antes = {k: ahora[k]["valor"] for k in cambios}
-    s.ver(destino, enviar_de(forma, {k.split("::")[1]: v for k, v in cambios.items()}), antes=url)
-    quedo = ajustables({ruta: Sesion(*_clave(cfg)).ver(urllib.parse.urljoin(s.base, ruta))[1]})
-    mal = [k.split("::")[1] for k, v in cambios.items() if quedo.get(k, {}).get("valor") != v]
+    nuevos = {k.split("::")[1]: v for k, v in cambios.items()}
+    # Muchos (Broadcom) solo guardan si el botón Apply puso commit = 1; si no, es una vista previa. «restore» no se toca nunca.
+    nuevos.update({c["nombre"]: "1" for c in forma["campos"] if c["tipo"] == "hidden" and c["valor"] == "0"
+                   and re.match(r"commit", c["nombre"], re.I)})
+    s.ver(destino, enviar_de(forma, nuevos), antes=url)
+    for intento in range(8):  # al cambiar de canal el Wi-Fi se reinicia y el router tarda en contestar
+        try:
+            quedo = ajustables({ruta: abrir(Sesion(*_clave(cfg)), ruta)[1]})
+            mal = [k.split("::")[1] for k, v in cambios.items() if quedo.get(k, {}).get("valor") != v]
+        except ErrorRouter:
+            mal = ["no contestó para comprobarlo"]
+        if not mal:
+            break
+        time.sleep(3)
     if mal:
         raise ErrorRouter("el router recibió el cambio pero no lo conservó: " + ", ".join(mal) + ". Revísalo en su página")
+    return antes
+
+
+def mejorar(cfg):
+    """(cambios, {cambia, bien, no_se}) para «mejora mi Wi-Fi»: todo lo decide Ollama con lo medido (router_ia.py)."""
+    from . import router_ia, wifi_aire
+    foto = leer(cfg)
+    try:
+        redes = wifi_aire.medir()
+    except (OSError, subprocess.SubprocessError):
+        redes = []
+    try:
+        escaner = red_router.informe(cfg)
+    except (OSError, RuntimeError, ValueError):
+        escaner = ""
+    if escaner:
+        print("\n" + escaner)
+    return router_ia.decidir(cfg, foto, redes, mac_de(red_router.puerta_enlace()), escaner=escaner)
+
+
+def _mis_bandas(veces=1):
+    """{"2.4", "5"} que se ven al aire de este router. Vacío si esta PC no puede ver redes."""
+    from . import wifi_aire
+    try:
+        mac = mac_de(red_router.puerta_enlace())
+        return {"2.4" if x["canal"] <= 14 else "5" for x in wifi_aire.medir(veces) if wifi_aire.es_mio(x["mac"], mac)}
+    except (OSError, subprocess.SubprocessError):
+        return set()
+
+
+def _volvio(antes, intentos=12):
+    """Lo comprueba de verdad: hay internet y el Wi-Fi se ve otra vez al aire en las mismas bandas."""
+    from . import red_pc
+    for _ in range(intentos):
+        if red_pc._hay_internet(3) and antes <= _mis_bandas():
+            return True
+        time.sleep(5)
+    return False
+
+
+def _por_paginas(cfg, cambios):
+    """Cada banda y cada página se guarda aparte. Si una falla, se regresan las que ya habían quedado."""
+    grupos, antes = {}, {}
+    for k, v in cambios.items():
+        grupos.setdefault(k.split("::")[0], {})[k] = v
+    for g in grupos.values():
+        try:
+            antes.update(_cambiar(cfg, g))
+        except ErrorRouter as e:
+            if not antes:
+                raise
+            _por_paginas(cfg, dict(antes))
+            raise ErrorRouter(f"{e}. Regresé lo que ya había cambiado") from None
     return antes
 
 
@@ -344,16 +466,21 @@ def aplicar(cfg, args):
     if args.get("conectar"):
         subprocess.Popen([sys.executable.replace("pythonw.exe", "python.exe"), "-m", "luna.router"], cwd=rutas.SISTEMA,
                          creationflags=subprocess.CREATE_NEW_CONSOLE)
-        return "Abrí una ventana: escribe ahí el usuario y la clave de tu router. A mí no me la digas por el chat.", None
+        return "Abrí una ventana: escribe ahí el usuario y la clave de tu router, o elige 2 si no los sabes y te leo una foto de su etiqueta. A mí no me la digas por el chat.", None
     if red_router.en_partida_o_directo(cfg):
         raise ErrorRouter("hay un juego o un directo abierto y el router puede cortar la red un momento; pídemelo al terminar")
-    antes = _cambiar(cfg, args["cambios"])
+    bandas = _mis_bandas(2)
+    antes = _por_paginas(cfg, args["cambios"])
+    if not _volvio(bandas):
+        _por_paginas(cfg, dict(antes))
+        raise ErrorRouter("después del cambio el internet o el Wi-Fi no volvieron, así que regresé todo como estaba")
     leer(cfg)
-    return "El router guardó: " + ", ".join(f"{k.split('::')[1]} de {antes[k]} a {v}" for k, v in args["cambios"].items()) + ".", {"cambios": antes}
+    return "El router guardó: " + ", ".join(f"{k.split('::')[1]} de {antes[k]} a {v}" for k, v in args["cambios"].items()) + (
+        ". Comprobado: hay internet" + (" y tu Wi-Fi se ve al aire." if bandas else ".")), {"cambios": antes}
 
 
 def deshacer(cfg, prev):
-    _cambiar(cfg, prev["cambios"])
+    _por_paginas(cfg, prev["cambios"])
     leer(cfg)
     return "El router volvió a sus ajustes de antes."
 
@@ -366,18 +493,49 @@ def resumen(cfg):
         foto = leer(cfg)
     except ErrorRouter as e:
         return f"No pude entrar: {e}. Si cambió la clave, usa {{\"conectar\": true}}."
-    lineas = [f"Conectada. Leí {foto['paginas']} páginas. Ajustes que puedo cambiar (ajuste = valor de ahora; opciones):"]
-    for k, a in foto["ajustes"].items():
+    lineas = ['Para MEJORAR o configurar el Wi-Fi sin que diga qué ajuste: args {"mejorar": true}. Se mide todo y revisas cada ajuste uno por uno; no los elijas aquí.',
+              f"Conectada. Leí {foto['paginas']} páginas. Ajustes que puedo cambiar (ajuste = valor de ahora; opciones):"]
+    for k, a in list(foto["ajustes"].items())[:20]:
         nombres = a.get("nombres", {})
         opciones = ", ".join(f"{o}={nombres[o]}" if nombres.get(o, o) != o else str(o) for o in a["opciones"][:14])
-        lineas.append(f"- {k} ({a['etiqueta'][-30:]}) = {a['valor']}; {opciones}")
+        de = foto.get("bandas", {}).get(k.split("::")[0].partition("@")[2])
+        lineas.append(f"- {k} ({de + ', ' if de else ''}{a['etiqueta'][-30:]}) = {a['valor']}; {opciones}")
     if not foto["ajustes"]:
         lineas.append("ninguno de velocidad: díselo tal cual.")
+    from . import wifi_aire
+    try:
+        lineas.append(wifi_aire.resumen(mac_de(red_router.puerta_enlace())))
+    except (OSError, subprocess.SubprocessError):
+        pass
     return "\n".join(lineas + ["Datos: " + " | ".join(foto["datos"][:12])])
 
 
-def main():
+def _pedir_datos(sugeridas):
+    """(usuario, clave) que eligió o escribió la persona."""
     import getpass
+    for i, (u, c, origen) in enumerate(sugeridas, 1):
+        print(f"  {i} = usuario «{u}», clave «{c}» ({origen})")
+    if sugeridas:
+        n = input("  Número para usar esa, o Enter para escribirla tú: ").strip()
+        if n.isdigit() and 1 <= int(n) <= len(sugeridas):
+            return sugeridas.pop(int(n) - 1)[:2]
+    return input("  Usuario: ").strip(), getpass.getpass("  Clave: ")
+
+
+def _de_la_foto(cfg):
+    from . import etiqueta_router
+    ruta = etiqueta_router.elegir_foto()
+    if not ruta:
+        return []
+    print("\n  Leo la foto aquí en tu PC (no sale a internet). Tarda hasta un par de minutos...")
+    try:
+        return etiqueta_router.opciones(cfg, ruta)
+    except (ValueError, OSError) as e:
+        print(f"  No se pudo: {e}.")
+        return []
+
+
+def main():
     cfg = nucleo.cargar_config()
     ip = red_router.puerta_enlace()
     print(f"\n  Conectar a Luna con tu router ({ip or 'no encontrado'})\n")
@@ -386,9 +544,11 @@ def main():
         return
     print("  Es el usuario y la clave de la PÁGINA del router (no la del Wi-Fi).\n  Suele venir en la etiqueta de abajo del aparato."
           "\n  Se guarda cifrada en esta PC. Al escribir la clave no se ve nada: es normal.\n")
+    print("  1 = la sé, la escribo\n  2 = no la sé: leer una foto de la etiqueta del router\n")
+    sugeridas = _de_la_foto(cfg) if input("  Número: ").strip() == "2" else []
+    print()
     for _ in range(3):  # pocos intentos: varios routers se bloquean
-        usuario = input("  Usuario: ").strip()
-        clave = getpass.getpass("  Clave: ")
+        usuario, clave = _pedir_datos(sugeridas)
         try:
             Sesion(ip, usuario, clave)
         except ErrorRouter as e:

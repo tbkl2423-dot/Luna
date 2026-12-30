@@ -158,25 +158,6 @@ def test_windows_dice_moon(tmp_path, monkeypatch):
     assert any("moon.ico,0" in a[-1] for a in llamadas if a[0] == "powershell")
 
 
-def test_parches_entran_en_norbanner_0_1_94_limpio():
-    """Los parches de Luna deben entrar en el código original de la 0.1.94 (el zip que bajó Luna)."""
-    import zipfile
-    import pytest
-    from luna.herramientas import norbanner_update as n
-    zip_094 = n.FUENTES / "descarga" / "v0.1.94.zip"
-    if not zip_094.is_file():
-        pytest.skip("sin el código de la 0.1.94 en este equipo")
-    with zipfile.ZipFile(zip_094) as z:
-        nombres = {nombre.split("/", 1)[1]: nombre for nombre in z.namelist() if "/" in nombre}
-        textos = {a: z.read(nombres[a]).decode("utf-8").replace("\r\n", "\n") for a, _, _ in n.TODOS}
-    for archivo, ancla, nuevo in n.TODOS:
-        t = textos[archivo]
-        if (nuevo and nuevo in t) or (not nuevo and ancla not in t) or (ancla in n.MEJORAS and ancla not in t):
-            continue
-        assert t.count(ancla) == 1, f"{archivo}: {ancla[:70]!r}"
-        textos[archivo] = t.replace(ancla, nuevo)
-
-
 def test_moon_chat_y_registro_de_agentes(tmp_path):
     from luna import panel_luna as p
     (tmp_path / "Historial").mkdir()

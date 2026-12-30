@@ -758,25 +758,31 @@ def corriendo():
         return False
 
 
+def resultados(parar=False):
+    carpeta = ultima_carpeta()
+    if parar and carpeta:
+        (carpeta / "parar.txt").write_text("", encoding="utf-8")
+        for _ in range(40):  # espera el informe final (si no, decía «sigue corriendo» al pararla)
+            time.sleep(0.5)
+            if not corriendo():
+                break
+    try:
+        return (carpeta / "informe.txt").read_text(encoding="utf-8") + \
+            ("\n(La prueba sigue corriendo.)" if corriendo() else "")
+    except (OSError, TypeError):
+        return "Todavía no hay resultados de la prueba de Música."
+
+
 def atajo(peticion):
-    """Sin el 9B. Texto de la respuesta, o None si no es un pedido de esta prueba."""
+    """Solo con el cerebro apagado: texto de la respuesta, o None si no es un pedido de esta prueba."""
+    if PEDIDO_RESULTADOS.search(peticion or ""):
+        return resultados(parar=bool(re.search(r"\b(para|det[eé]n|termina)", peticion, re.I)))
+    return empezar() if es_pedido(peticion) else None
+
+
+def empezar():
     import subprocess
     import sys
-    if PEDIDO_RESULTADOS.search(peticion or ""):
-        carpeta = ultima_carpeta()
-        if re.search(r"\b(para|det[eé]n|termina)", peticion, re.I) and carpeta:
-            (carpeta / "parar.txt").write_text("", encoding="utf-8")
-            for _ in range(40):  # espera el informe final (si no, decía «sigue corriendo» al pararla)
-                time.sleep(0.5)
-                if not corriendo():
-                    break
-        try:
-            return (carpeta / "informe.txt").read_text(encoding="utf-8") + \
-                ("\n(La prueba sigue corriendo.)" if corriendo() else "")
-        except (OSError, TypeError):
-            return "Todavía no hay resultados de la prueba de Música."
-    if not es_pedido(peticion):
-        return None
     if corriendo():
         return "La prueba de Música ya está corriendo. Pide «resultados del test de música» cuando quieras."
     pythonw = Path(sys.executable).with_name("pythonw.exe")

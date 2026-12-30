@@ -21,6 +21,25 @@ def _archivo():
     return sistema.CARPETA / "ollama_de_luna.json"
 
 
+def _uso():
+    return _archivo().with_name("ollama_en_uso.txt")
+
+
+def anotar_uso():
+    """Al empezar y al terminar de pensar, desde cualquier proceso de Luna."""
+    try:
+        _uso().write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def recien_usado():
+    try:
+        return time.time() - _uso().stat().st_mtime < DESCANSO_S
+    except OSError:
+        return False
+
+
 def al_pedir(cfg):
     from . import equipo_ia
     return bool(equipo_ia.ajustes(cfg).get("ollama_solo_al_pedir"))
@@ -76,6 +95,10 @@ def descansar(cfg, log=print, ahora=None):
     _quieto["visto"] = ahora
     p = _el_de_luna()
     if not p:
+        _quieto["desde"] = None
+        return False
+    # 2026-12-29: un modelo que se está cargando no sale en /api/ps; la vigía apagó Ollama a media respuesta.
+    if recien_usado():
         _quieto["desde"] = None
         return False
     try:

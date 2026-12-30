@@ -23,7 +23,10 @@ foreach ($r in $datos.registro) {
     if (-not (Test-Path $r.ruta)) { New-Item -Path $r.ruta -Force | Out-Null }
     New-ItemProperty -Path $r.ruta -Name $r.nombre -Value $r.valor -PropertyType $r.tipo -Force | Out-Null
   }
-  "Registro: $($r.ruta)\$($r.nombre) = $($r.valor)"
+  # 2026-12-29: decía «= 0» aunque Windows no dejó escribirlo (Widgets). Se vuelve a leer antes de decirlo.
+  $q = (Get-ItemProperty -Path $r.ruta -Name $r.nombre -ErrorAction SilentlyContinue).($r.nombre)
+  if ("$q" -eq "$($r.valor)") { "Registro: $($r.ruta)\$($r.nombre) = $($r.valor)" }
+  else { "NO QUEDÓ PUESTO: $($r.ruta)\$($r.nombre). Windows no dejó cambiarlo; sigue en '$q'." }
 }
 $prevSrv = @{}
 foreach ($p in $datos.servicios.PSObject.Properties) {
@@ -99,29 +102,34 @@ def de_catalogo(cfg, ids):
 
 
 # Se ejecuta en cada inicio de sesión con permisos altos. Solo vuelve a poner valores fijos (los de __DATOS__).
+# 2026-12-29: anotaba como puesto lo que Windows no deja escribir (Widgets). Ahora vuelve a leer cada valor.
 REVISAR_PS = r"""
 $f = '__ARCHIVO__'
 $datos = @'
 __DATOS__
 '@ | ConvertFrom-Json
-$re = @()
+$re = @(); $no = @()
 foreach ($r in $datos.r) {
   $v = (Get-ItemProperty -Path $r[0] -Name $r[1] -ErrorAction SilentlyContinue).($r[1])
   if ("$v" -ne "$($r[2])") {
     if (-not (Test-Path $r[0])) { New-Item -Path $r[0] -Force | Out-Null }
-    New-ItemProperty -Path $r[0] -Name $r[1] -Value $r[2] -PropertyType $r[3] -Force | Out-Null
-    $re += "$($r[1]): '$v' -> '$($r[2])'"
+    New-ItemProperty -Path $r[0] -Name $r[1] -Value $r[2] -PropertyType $r[3] -Force -ErrorAction SilentlyContinue | Out-Null
+    $q = (Get-ItemProperty -Path $r[0] -Name $r[1] -ErrorAction SilentlyContinue).($r[1])
+    if ("$q" -eq "$($r[2])") { $re += "$($r[1]): '$v' -> '$($r[2])'" } else { $no += "$($r[1]): sigue en '$q'" }
   }
 }
 foreach ($p in $datos.s.PSObject.Properties) {
   $s = Get-Service -Name $p.Name -ErrorAction SilentlyContinue
   if ($s -and [string]$s.StartType -ne $p.Value) {
     if ($p.Value -eq 'Disabled') { Stop-Service -Name $p.Name -Force -ErrorAction SilentlyContinue }
-    Set-Service -Name $p.Name -StartupType $p.Value; $re += "servicio $($p.Name): $($s.StartType) -> $($p.Value)"
+    $v = [string]$s.StartType
+    Set-Service -Name $p.Name -StartupType $p.Value -ErrorAction SilentlyContinue
+    $q = [string](Get-Service -Name $p.Name -ErrorAction SilentlyContinue).StartType
+    if ($q -eq $p.Value) { $re += "servicio $($p.Name): $v -> $q" } else { $no += "servicio $($p.Name): sigue en $q" }
   }
 }
 if (Test-Path $f) { Remove-Item $f -Force }
-[pscustomobject]@{ fecha = (Get-Date -Format s); reaplicados = @($re) } | ConvertTo-Json | Out-File -Encoding utf8 $f
+[pscustomobject]@{ fecha = (Get-Date -Format s); reaplicados = @($re); no_quedaron = @($no) } | ConvertTo-Json | Out-File -Encoding utf8 $f
 """
 
 TAREA_PS = r"""
@@ -147,12 +155,56 @@ def script_tarea(cfg, ids):
     return base64.b64encode(script.encode("utf-16-le")).decode()
 
 
+def _tarea(cfg, ids):
+    return datos_ps({"codificado": script_tarea(cfg, ids),
+                     "usuario": f"{os.environ.get('USERDOMAIN', '')}\\{os.environ['USERNAME']}".lstrip("\\")}) + TAREA_PS
+
+
+def como_estaba(cfg, ids):
+    """(registro, servicios, sin_dato): los valores de antes de poner esos ajustes, sacados del historial. Sin historial, una
+    directiva (\\Policies\\) se borra, que es como viene Windows; de lo demás no se inventa el valor: va en sin_dato."""
+    from . import sistema
+    antes_r, antes_s = {}, {}
+    for e in sistema.historial():  # del más viejo al más nuevo: gana el último valor distinto al del ajuste
+        d = e.get("deshacer")
+        if e["deshecho"] or not isinstance(d, dict) or e["herramienta"] not in ("ajustes_juego", "telemetria", "servicios"):
+            continue
+        for r in d.get("registro") or []:
+            antes_r.setdefault((r["ruta"], r["nombre"]), []).append(r["valor"])
+        for s, tipo in (d.get("servicios") or {}).items():
+            antes_s.setdefault(s, []).append(tipo)
+    registro, servicios_ = de_catalogo(cfg, ids)
+    poner_r, poner_s, sin_dato = [], {}, []
+    for r in registro:
+        otros = [v for v in antes_r.get((r["ruta"], r["nombre"]), []) if str(v) != str(r["valor"])]
+        if otros or "\\policies\\" in r["ruta"].lower():
+            poner_r.append({**r, "valor": otros[-1] if otros else None})
+        else:
+            sin_dato.append(r["nombre"])
+    for s, tipo in servicios_.items():
+        otros = [v for v in antes_s.get(s, []) if v != tipo]
+        if otros:
+            poner_s[s] = otros[-1]
+        else:
+            sin_dato.append(s)
+    return poner_r, poner_s, sin_dato
+
+
+def quitar_ajustes(cfg, ids):
+    """Regresa SOLO esos ajustes a como estaban; la tarea Optimizar sigue cuidando los demás (2026-12-29: «vuelve a poner bing»
+    proponía quitarlo otra vez, porque no había forma de regresar uno solo)."""
+    from .. import metricas
+    registro, servicios_, _ = como_estaba(cfg, ids)
+    return _cambios(registro, servicios_, extra=_tarea(cfg, [i for i in metricas.windows_puestos(cfg) if i not in ids]))
+
+
 def ajustes_juego(cfg, ids):
     """Un solo UAC: punto de restauración + ajustes (guardando lo anterior) + tarea Optimizar, que al iniciar sesión
     vuelve a poner los que Windows deshaga. Su script va DENTRO de la tarea (como SMART), no en un archivo editable."""
-    tarea = {"codificado": script_tarea(cfg, ids),
-             "usuario": f"{os.environ.get('USERDOMAIN', '')}\\{os.environ['USERNAME']}".lstrip("\\")}
-    return _cambios(*de_catalogo(cfg, ids), extra=datos_ps(tarea) + TAREA_PS)
+    from .. import metricas
+    # 2026-12-29: la tarea cuida también los que ya estaban puestos; al poner uno suelto se olvidaba de los demás.
+    cuida = list(dict.fromkeys([*ids, *metricas.windows_puestos(cfg)]))
+    return _cambios(*de_catalogo(cfg, ids), extra=_tarea(cfg, cuida))
 
 
 QUITAR_TAREA_PS = ("\nUnregister-ScheduledTask -TaskPath '\\MiSistema\\' -TaskName 'Optimizar' -Confirm:$false "

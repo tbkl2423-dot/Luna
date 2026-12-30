@@ -54,34 +54,18 @@ def test_contenido_y_capturas_de_ventana(tmp_path):
     assert oe.capturas_a_crear(lista, estado) == []
 
 
-def _plan(bitrate):
-    p = next(x for x in obs.CATALOGO["stream"] if x["bitrate_kbps"] == bitrate)
-    return obs.Plan(stream=obs.Stream(**{k: p[k] for k in obs.Stream.model_fields}),
-                    grabar=obs.Grabar(resolucion="1080p", fps=60, codec="h264", calidad_cq=20), motivo="x" * 60)
-
-
 def _directo(red=0.0, cod=0.0, gpu=50, bitrate=8000):
     return {"perdidos": {"red_pct": red, "codificacion_pct": cod, "render_pct": 0.0}, "uso": {"gpu_prom": gpu},
             "bitrate": bitrate, "resolucion": "1920x1080", "fps": "60", "juegos": ["javaw.exe"],
             "captura_ok": ["javaw.exe"], "captura_falla": []}
 
 
-def test_ajustar_baja_si_se_perdio_por_red_y_no_salta_sin_probar():
-    cat = obs.catalogo()
-    plan, motivos = oe.ajustar(_plan(9000), {}, [_directo(red=2.5)], cat)
-    assert plan.stream.bitrate_kbps < 8000 and "red" in motivos[0]
-    plan, motivos = oe.ajustar(_plan(9000), {}, [_directo()], cat)
-    assert plan.stream.bitrate_kbps == 9000 and "limpios" in motivos[0]   # un escalón sobre 8000 probado
-    plan, _ = oe.ajustar(_plan(9000), {}, [_directo(cod=3.0)], cat)
-    assert plan.stream.bitrate_kbps < 9000
-
-
-def test_sin_subida_medida_usa_los_directos_limpios_como_prueba():
-    plan = _plan(9000).model_copy(update={"stream": None, "motivo": "Del catálogo: stream «ninguno» y " + "x" * 60})
-    nuevo, motivos = oe.ajustar(plan, {"ancho": 1920, "nvenc": True}, [_directo(bitrate=8000)], obs.catalogo())
-    assert nuevo.stream.bitrate_kbps == 8000 and "probada" in motivos[0] and "probado en tus directos" in nuevo.motivo
-    sucio, _ = oe.ajustar(plan, {}, [_directo(red=3.0)], obs.catalogo())
-    assert sucio.stream is None
+def test_los_limites_salen_de_los_directos():
+    from luna import obs_ia
+    d = {"subida_mbps": 0, "red": "cable", "latencia": {}, "plataforma": "YouTube"}
+    assert obs_ia.limites(d, [_directo()])["maximo_kbps"] == 8000  # sin medir la subida, lo que ya salió limpio
+    assert obs_ia.limites({**d, "subida_mbps": 100}, [_directo(red=2.5)])["maximo_kbps"] == 6400  # se perdió por red
+    assert obs_ia.limites(d, [_directo(cod=3.0)])["corta"] and obs_ia.limites(d, [])["maximo_kbps"] is None
 
 
 def test_canal_detecta_negro_silencio_y_volumen_bajo():

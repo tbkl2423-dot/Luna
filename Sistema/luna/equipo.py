@@ -4,6 +4,7 @@ Lo usa el primer arranque de Luna para decidir qué descargar, qué drivers busc
 cómo diseñar Norbanner. Solo lee (WMI, psutil, nvidia-smi): no cambia nada.
 """
 import json
+import re
 import shutil
 import subprocess
 
@@ -79,19 +80,41 @@ def leer(wmi=None, bateria=None, vram_mb=None):
         "gpus": gpus, "gpu_vendedores": vendedores, "vram_mb": vram, "sin_driver_video": sin_driver_video,
         "cpu_vendedor": vendedor(f"{w.get('cpu_fab') or ''} {w.get('cpu') or ''}".replace("GenuineIntel", "intel")
                                  .replace("AuthenticAMD", "amd")),
-        # Dedicada = NVIDIA o AMD Radeon (no la integrada de Intel/AMD): decide HAGS y los ajustes de GPU.
+        # Dedicada = NVIDIA, AMD Radeon RX o Intel Arc A/B (no la integrada de Intel/AMD): decide HAGS y los ajustes de GPU.
         "gpu_dedicada": any(vendedor(g["nombre"], g.get("pnp", "")) == "nvidia" or "radeon rx" in g["nombre"].lower()
-                            for g in todas),
+                            or re.search(r"\barc(\(tm\))? (pro )?[ab]\d", g["nombre"], re.I) is not None for g in todas),
         # RGB por la placa: solo escritorios con placa de marca gamer (OpenRGB habla con ellas)
         "rgb_probable": t == "escritorio" and any(m in placa for m in MARCAS_RGB),
         "bateria": bool(bat),
     }
 
 
+def ajustes_por_componentes(e):
+    """(poner, quitar): ajustes de Windows del catálogo que los COMPONENTES piden o descartan (2026-12-29, usuario: "quiero que
+    luna optimice el equipo de acuerdo a sus componentes"). Se usa al instalar, en `luna optimizar` y en «configura mi PC».
+    Lo que no se pudo leer no decide nada."""
+    e = e or {}
+    ram, dedicada, t = e.get("ram_gb") or 0, e.get("gpu_dedicada"), e.get("tipo")
+    poner, quitar = set(), set()
+    if t == "laptop":
+        quitar.add("sin_limite_energia")  # en batería, frenar lo de fondo es lo que da autonomía
+    if t and not dedicada:
+        quitar.add("gpu_hags")  # HAGS es para tarjetas dedicadas; en una integrada no ayuda
+    if t == "escritorio" and ram >= 16:
+        poner.add("agrupar_svchost")  # con 16 GB o más Windows abre un svchost por servicio
+    modesta = 0 < ram <= 8 or (t and dedicada is False)
+    (poner if modesta else quitar).add("efectos_ligeros")  # en una PC potente solo afea
+    return poner, quitar
+
+
+def segun_componentes(e, ids, cat):
+    """La lista de ajustes corregida con lo que tiene el equipo."""
+    poner, quitar = ajustes_por_componentes(e)
+    return [i for i in dict.fromkeys([*ids, *sorted(poner)]) if i in cat and i not in quitar]
+
+
 def resumen(e):
     g = ", ".join(x["nombre"] for x in e["gpus"]) or "sin tarjeta de video dedicada"
-    vram = f" ({e['vram_mb'] // 1024} GB)" if e.get("vram_mb") else ""
+    vram = f" ({round(e['vram_mb'] / 1024)} GB)" if e.get("vram_mb") else ""
     return (f"{'Laptop' if e['tipo'] == 'laptop' else 'PC de escritorio'} {e['fabricante']} {e['modelo']}".strip()
             + f" · {e['cpu']} · {e['ram_gb']} GB de RAM · {g}{vram}")
-
-

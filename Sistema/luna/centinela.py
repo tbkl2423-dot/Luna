@@ -9,11 +9,13 @@ el CÓDIGO (sin IA: el 9B inventa y omite) revisa:
   - Aparatos que fallan o desaparecen (Bluetooth, Wi-Fi, video, sonido...), con su nombre (2026-12-27).
   - Pruebas reales cada 6 h (pruebas_reales.py): Luna usa la pieza y mira si responde, sin creerle a Windows.
   - Errores críticos NUEVOS de Windows (pantallazos, apagones, GPU, disco, Bluetooth...; lista de salud.EVENTOS).
+  - Internet: conexiones nuevas que se pierden aunque el ping salga bien (red_ia.py, 2026-12-29).
   - Ollama, tareas de MiSistema, y el diseño/panel (reparar.diagnosticar).
   - Espacio libre, solo cada `vigia.espacio_h` horas (consultarlo seguido despierta el HDD).
 Jugando o en stream también revisa (el calor importa más ahí), en modo ligero: sin panel (está pausado a
 propósito), sin espacio ni respaldo (no carga el disco), y solo libera memoria.
-Resolución AUTOMÁTICA (2026-12-09, usuario: "arregla la IA intensamente en eso"). Sin preguntar, todo lo que
+Resolución AUTOMÁTICA (2026-12-09, usuario: "arregla la IA intensamente en eso"). Desde el 2026-12-29 Ollama decide qué hacer con
+cada anomalía (centinela_ia.py); aquí solo se mide y se ejecuta. Sin preguntar al usuario, todo lo que
 no pide administrador y no borra nada tuyo; cada arreglo queda en la bitácora (origen "centinela") y en el aviso:
   - panel     : reabre/regenera panel, barra, skins de ejemplo, barra oculta y animaciones (tu diseño guardado).
   - ollama    : si no responde, lo arranca (sin él la IA no piensa).
@@ -194,6 +196,20 @@ def pruebas(cfg):
             for k, v in pruebas_reales.correr(cfg).items() if v["ok"] is False]
 
 
+def internet(cfg, estado, ahora):
+    """Conexiones que fallan aunque el ping salga bien (red_ia.py). La causa la decide Ollama; se vuelve a probar cada hora."""
+    from . import nucleo, red_ia
+    e = estado.get("internet") or {}
+    if not e or datetime.fromisoformat(e["t"]) < ahora - timedelta(hours=1):
+        try:
+            with nucleo.turno_ollama(timeout=0):
+                mal, texto, causa = red_ia.revisar(cfg)
+        except TimeoutError:  # Ollama atiende otra cosa: en la próxima vuelta
+            return []
+        e = estado["internet"] = {"t": ahora.isoformat(timespec="seconds"), "mal": mal, "texto": texto, "causa": causa}
+    return [_anomalia("internet_conexiones", e["texto"], True)] if e["mal"] else []
+
+
 def norbanner_cpu(estado):
     """Norbanner en Música ronda 2 núcleos. Avisa si pasa de 3 o si sube de golpe."""
     import psutil
@@ -267,6 +283,7 @@ def escanear(cfg, estado=None, ahora=None, revisiones=None, en_juego=False):
         if os.name == "nt" and not en_juego:  # jugando el panel está pausado a propósito: no es una falla
             revisiones.append(("panel", lambda: panel(cfg)))
             revisiones.append(("aparatos", lambda: aparatos(estado, ahora)))
+            revisiones.append(("internet", lambda: internet(cfg, estado, ahora)))
             from . import pruebas_reales
             if pruebas_reales.toca(cfg, ahora):  # cada 6 h: usa la antena y escribe 8 MB por disco
                 revisiones.append(("las pruebas reales", lambda: pruebas(cfg)))
@@ -505,6 +522,8 @@ def ciclo(cfg, log=None, aviso=notificar, ahora=None, en_juego=False):
     ahora = ahora or datetime.now()
     estado = cargar_estado(cfg)
     anomalias = escanear(cfg, estado, ahora, en_juego=en_juego)
+    from . import centinela_ia
+    anomalias = centinela_ia.juzgar(cfg, anomalias, estado, ahora, en_juego, log)  # qué hacer con cada una lo decide Ollama
     hechos, resueltos = resolver_solo(cfg, anomalias, estado, ahora, log=log,
                                       acciones={k: ACCIONES[k] for k in EN_JUEGO} if en_juego else None)
     anomalias = [a for a in anomalias if a.get("auto") not in resueltos]  # lo que quedó bien ya no es problema
@@ -565,6 +584,8 @@ def interactivo(cfg, confirmar):
     ahora = datetime.now()
     estado.pop("espacio_t", None)  # a mano sí se revisa el espacio
     anomalias = escanear(cfg, estado, ahora)
+    from . import centinela_ia
+    anomalias = centinela_ia.juzgar(cfg, anomalias, estado, ahora)
     estado["actuales"], estado["ultimo"] = anomalias, ahora.isoformat(timespec="seconds")
     guardar_estado(cfg, estado)
     if not anomalias:

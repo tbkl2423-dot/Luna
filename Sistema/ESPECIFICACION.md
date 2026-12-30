@@ -1,6 +1,6 @@
 # Luna: especificación
 
-Versión 2.0.0, del 2026-12-14. Sustituye a MiSistema (ver CHANGELOG.md).
+Versión 0.2, del 2026-12-14. Sustituye a MiSistema (ver CHANGELOG.md).
 
 ## 0. Versión 3: Luna es Ollama (2026-12-21)
 

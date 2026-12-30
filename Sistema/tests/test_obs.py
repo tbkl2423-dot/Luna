@@ -2,48 +2,6 @@ from luna import obs
 from unittest.mock import patch
 
 
-def _equipo():
-    return {"red": "cable", "subida_mbps": 13.9, "latencia": {"perdida_pct": 0, "jitter_ms": 6.9},
-            "plataforma": "YouTube", "ancho": 1920, "nucleos": 8, "nvenc": True, "av1": True, "libre_gib": 845}
-
-
-def test_obs_calcula_directo_y_grabacion_por_separado():
-    datos = _equipo()
-    plan, avisos = obs.calcular_plan(datos)
-    # 13.9 Mbps * 0.65 - audio = 8875 kbps: el mejor del catálogo que cabe es 1080p60 a 8000.
-    assert plan.stream.model_dump() == {"resolucion": "1080p", "fps": 60, "bitrate_kbps": 8000, "codec": "h264"}
-    assert plan.grabar.model_dump() == {"resolucion": "1080p", "fps": 60, "codec": "av1", "calidad_cq": 18}
-    assert not avisos
-    datos.update(subida_mbps=0.0)
-    offline, avisos = obs.calcular_plan(datos)
-    assert offline.stream is None and avisos
-    assert offline.grabar == plan.grabar
-
-
-def test_obs_respeta_limite_plataforma_y_reduce_con_mala_red():
-    datos = {**_equipo(), "plataforma": "Twitch", "subida_mbps": 25.0}
-    plan, _ = obs.calcular_plan(datos)
-    assert plan.stream.bitrate_kbps == 6000
-    datos.update(subida_mbps=9.0, red="wifi", latencia={"perdida_pct": 10, "jitter_ms": 18})
-    plan, _ = obs.calcular_plan(datos)
-    assert (plan.stream.resolucion, plan.stream.fps, plan.stream.bitrate_kbps) == ("720p", 30, 3000)
-
-
-def test_obs_solo_elige_del_catalogo():
-    """Regla: catálogo cerrado. Cualquier subida da un perfil que EXISTE en el catálogo (o ninguno)."""
-    validos = {(p["resolucion"], p["fps"], p["bitrate_kbps"]) for p in obs.CATALOGO["stream"]}
-    for subida in (0.5, 2, 3.7, 5, 8, 11, 13.9, 40, 500):
-        plan, _ = obs.calcular_plan({**_equipo(), "subida_mbps": subida})
-        assert plan.stream is None or (plan.stream.resolucion, plan.stream.fps, plan.stream.bitrate_kbps) in validos
-
-
-def test_obs_catalogo_de_config_invalido_se_ignora():
-    cfg = {"obs": {"catalogo": {"stream": [{"nombre": "loco", "resolucion": "4k", "fps": 240, "bitrate_kbps": 90000,
-                                            "codec": "h264"}],
-                                "grabar": obs.CATALOGO["grabar"]}}}
-    assert obs.catalogo(cfg)["stream"] == []  # fuera de esquema/rango: no llega a OBS
-
-
 def _log_obs(carpeta, nombre, texto):
     carpeta.mkdir(parents=True, exist_ok=True)
     (carpeta / nombre).write_text(texto, encoding="utf-8")

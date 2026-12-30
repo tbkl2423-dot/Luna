@@ -3,7 +3,7 @@
 DIAGNÓSTICO (solo lectura)
   luna test profundo              video, audio, LED, Norbanner, sensores, juego y música (solo lee)
   luna test escritorios           escritorios guardados y área de música (solo lee)
-  luna test de juegos             sigue midiendo hasta que digas «para el test»; «sigues corriendo el test?»
+  luna test de juegos             sigue midiendo hasta que digas «para el test»
   luna test de stream             directo, OBS y YouTube (solo lee); al terminar, «resultados del stream»
   luna test de musica             escritorio Música con video, audio y clics (solo lee)
   luna ya esta roblox puedes verlo   detecta el juego y mide; no optimiza
@@ -20,9 +20,9 @@ OPTIMIZACIÓN (pide confirmación)
   luna optimizar | luna inicio | luna procesos | luna limpiar-programas | luna limpiar-restos
   luna primer-arranque [deshacer]  lo que hace el instalador: escaneo, drivers, apps, optimizar, ordenar
   luna semana [iniciar|comprobar|cerrar --ya]  test de 1 semana: cómo usas la PC (juegos, sistema) y optimizar con eso
-  luna perfil [nombre]            perfiles de Windows; también: perfil roblox|fortnite|minecraft <perfil>
+  luna perfil [nombre]            perfiles de Windows; también: perfil fortnite <perfil>, perfil roblox|minecraft <cómo lo quieres>
   luna calibra fortnite para competitivo | luna prueba roblox resultado | luna mide fps
-  luna configura obs              perfiles de stream y grabación (catálogo, respaldo, medición)
+  luna obs                        Ollama decide la calidad de stream y grabación con lo medido (respaldo y prueba)
   luna obs medir | luna obs revertir
 DISEÑO (pide confirmación)
   luna pon la barra de tareas transparente | luna agrega una tarjeta de temperatura al panel
@@ -274,6 +274,40 @@ def herramientas_ia(args, cfg):
         print(f"  vigía: {v['herramienta']} cada {v['cada_min']} min, avisa si {v['condicion']} {v['valor']}: {v['mensaje']}")
 
 
+def _comando_de_prueba(comando, args, cfg):
+    """`luna test juegos`, `luna calibra fortnite competitivo`, `luna prueba roblox resultado`... None = no es un comando exacto."""
+    from . import tareas
+    dice = [a.casefold() for a in args if a.casefold() not in ("de", "del", "la", "para", "los")]
+    objeto, resto = (dice[0] if dice else ""), dice[1:]
+    if comando == "test":
+        tarea = {"profundo": "entorno_empezar", "escritorios": "escritorios_empezar", "juegos": "juegos_empezar",
+                 "stream": "stream_revisar", "musica": "musica_empezar", "música": "musica_empezar", "parar": "test_parar"}.get(objeto)
+        datos = {}
+    elif comando in ("calibra", "prueba") and objeto in ("fortnite", "roblox"):
+        datos = {"juego": objeto}
+        if resto == ["resultado"]:
+            tarea = "perfiles_resultado"
+        elif comando == "calibra" or resto == ["todos"]:
+            tarea = "perfiles_calibrar"
+            datos |= {"objetivo": x for x in resto if x in ("competitivo", "entretenimiento")}
+        else:
+            tarea = f"{objeto}_medir"
+            datos = {"perfil": p for p in tareas.PERFILES_JUEGO if resto and p.casefold().replace("á", "a").startswith(resto[0].replace("á", "a"))}
+    elif comando == "prueba" and objeto == "minecraft":
+        tarea, datos = "minecraft_medir", {}
+    elif dice == ["fps"] and comando == "mide":
+        tarea, datos = "fps_modo_juego", {}
+    elif objeto == "partida" and comando in ("registra", "termina", "observa"):
+        tarea = {"registra": "partida_grabar", "termina": "partida_terminar", "observa": "partida_observar"}[comando]
+        datos = {"etiqueta": resto[0]} if resto else {}
+    else:
+        return None
+    if not tarea or len(resto) > 1:
+        return None
+    r = tareas.hacer("pruebas", " ".join([comando, *args]), cfg, lambda *a: _si("¿Lo hago? (s/N): "), (tarea, datos))
+    return r["respuesta"]
+
+
 def hablar(peticion, cfg):
     from .cadena import atender
     from .consola import formatear_respuesta
@@ -339,15 +373,10 @@ def main():
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(f"Luna: {error}")
 
-    from . import salud
-    if salud.PEDIDO_DIAGNOSTICO.fullmatch(peticion.strip()):
+    # Aquí solo hay comandos exactos (`luna ayuda`). Una frase no se interpreta: la entiende Ollama (cerebro.py y tareas.py).
+    if peticion.casefold() == "diagnostica mi pc":
+        from . import salud
         return print(salud.diagnostico(cfg))
-    if perfil_roblox := re.fullmatch(r"(?:aplica\s+)?perfil\s+(?:de\s+)?roblox(?:\s+(?:para\s+)?(.+))?", peticion, re.I):
-        from . import optimizar_roblox
-        return print(optimizar_roblox.aplicar_perfil(perfil_roblox[1] or ""))
-    if perfil_fortnite := re.fullmatch(r"(?:aplica\s+)?perfil\s+(?:de\s+)?fortnite(?:\s+(?:para\s+)?(.+))?", peticion, re.I):
-        from . import optimizar_juego
-        return print(optimizar_juego.aplicar_perfil(perfil_fortnite[1] or ""))
     if comando == "herramientas":
         return herramientas_ia(args, cfg)
     if comando == "motor" and args[:1] in ([], ["estado"], ["recortar"], ["restaurar"]):
@@ -377,6 +406,14 @@ def main():
         if not args:
             return print(perfiles.listar(cfg))
         from .cadena import preguntar_confirmacion
+        juego = args[0].casefold()
+        if juego == "fortnite":
+            from . import optimizar_juego
+            return print(optimizar_juego.aplicar_perfil(" ".join(args[1:])))
+        if juego in ("minecraft", "roblox"):
+            from . import juegos_ia
+            with nucleo.turno_ollama():
+                return print(juegos_ia.ajustar(juego, " ".join(args[1:]) or "que vaya bien en esta PC", cfg, preguntar_confirmacion))
         return print(perfiles.aplicar(perfiles._normal(" ".join(args)), cfg, preguntar_confirmacion))
     if comando == "bitacora":
         from .herramientas.sistema import leer_bitacora
@@ -405,38 +442,8 @@ def main():
     if comando == "tecla-windows":  # lo lanza la vigía al detectar un juego (pythonw: sin ventana)
         from . import tecla_windows
         return tecla_windows.correr(cfg)
-    if prueba_java := re.fullmatch(
-            r"(?:prueba stream minecraft java|(?:inicia |corre )?(?:test(?:ea)?|prueba) (?:de )?minecraft(?: java)?)"
-            r"(?: (?:con (?:el )?perfil )?(max-fps|competitivo|rendimiento|equilibrado|ultra))?[.!]?", peticion, re.I):
-        from . import medir_stream_minecraft
-        return medir_stream_minecraft.correr(perfil=prueba_java[1].lower() if prueba_java[1] else None)
-    perfil_java = re.fullmatch(
-        r"(?:(?:perfil|configura) minecraft(?: java)? (max-fps|competitivo|rendimiento|equilibrado|ultra)"
-        r"|(?:carga|aplica|pon|activa) (?:el )?perfil (max-fps|competitivo|rendimiento|equilibrado|ultra)"
-        r" (?:en|de|para) minecraft(?: java)?)[.!]?", peticion, re.I)
-    if perfil_java:
-        from . import optimizar_minecraft
-        perfil = (perfil_java[1] or perfil_java[2]).lower()
-        try:
-            if optimizar_minecraft.comprobar_perfil(perfil)["perfil_guardado_correcto"]:
-                return print(f"Minecraft Java ya tiene el perfil {perfil} guardado y verificado.")
-            respaldo_mc = optimizar_minecraft.aplicar_perfil(perfil)
-        except (OSError, RuntimeError) as error:
-            return print(f"No se pudo cargar el perfil {perfil} de Minecraft Java. {error} "
-                         f"Si el juego está abierto, ciérralo y repite `luna perfil minecraft {perfil}`.")
-        return print(f"Perfil {perfil} aplicado. Respaldo: {respaldo_mc}" if respaldo_mc else
-                     f"Minecraft Java ya tiene el perfil {perfil} verificado.")
-    if re.search(r"\bminecraft\b", peticion, re.I) and re.match(
-            r"(?:(?:carga|aplica|pon|activa) (?:el )?perfil |(?:perfil|configura) minecraft\b)", peticion, re.I):
-        from . import optimizar_minecraft
-        return print("Perfiles de Minecraft Java disponibles: " + ", ".join(optimizar_minecraft.PERFILES))
-    from . import prueba_entorno, prueba_escritorios, prueba_musica, prueba_stream  # tests sin el 9B: solo leen
-    texto_prueba = (prueba_entorno.atajo(peticion, cfg)  # entorno completo: video, audio, sensores
-                    or prueba_escritorios.atajo(peticion, cfg)  # escritorios y área de música
-                    or prueba_musica.atajo(peticion)  # escritorio Música con video y audio
-                    or prueba_stream.atajo(peticion, cfg, avisar=lambda mensaje: print(mensaje, flush=True)))
-    if texto_prueba:
-        return print(texto_prueba)
+    if comando in ("test", "calibra", "prueba", "mide", "registra", "termina", "observa") and (hecho := _comando_de_prueba(comando, args, cfg)):
+        return print(hecho)
     if youtube := re.fullmatch(r"verifica directo youtube ([A-Za-z0-9_-]{11})", peticion, re.I):
         from . import medir_stream_minecraft
         return print(medir_stream_minecraft.observar_youtube(youtube[1]))
@@ -515,66 +522,24 @@ def main():
         from . import primer_arranque
         return primer_arranque.main(sys.argv[2:])
 
-    from . import retirar_disco  # "luna retira el disco D:": directo, sin el 9B
-    m = retirar_disco.PEDIDO.search(peticion) if comando != "retirar-disco" else None
-    if comando == "retirar-disco" or m:
-        letra = m.group(2) if m else (args[0][0] if args else "")
-        destino = args[1] if comando == "retirar-disco" and len(args) > 1 else None
-        return print(retirar_disco.correr(letra, destino) if letra else "¿Qué disco? Ej.: luna retira el disco D:")
-    if re.search(r"\b(descarg|instal|baj)\w*\b.*\b(drivers?|controladores|apps?|programas?)\b.*\b(faltan|falten|"
-                 r"perif[eé]ricos?|gadgets?|mouse|teclado)", peticion.lower()):
-        from . import perifericos  # apps oficiales de periféricos
-        return print(perifericos.instalar_faltantes(confirmar=_letra))
-    if comando == "escanea-mouse" or re.search(r"\b(escane|mid|med)\w*\b.*\b(mouse|rat[oó]n)\b", peticion.lower()):
+    if comando == "retirar-disco":
+        from . import retirar_disco
+        return print(retirar_disco.correr(args[0][0], args[1] if len(args) > 1 else None) if args else
+                     "¿Qué disco? Ej.: luna retirar-disco D:")
+    if comando == "escanea-mouse":
         if sys.platform != "win32":
             return print("El escáner del mouse requiere Windows.")
         from . import mouse_fabricante
         return print(mouse_fabricante.texto(mouse_fabricante.leer()))
-    if re.search(r"\b(perif[eé]ricos?|gadgets?|mis aparatos)\b", peticion.lower()):
+    if comando == "perifericos":
         from . import perifericos
         return print(perifericos.texto(perifericos.detectar()))
-    from . import prueba_fortnite  # "luna prueba fortnite equilibrado": la IA hace toda la prueba
-    if prueba_fortnite.PEDIDO_REGISTRO.search(peticion):
-        return print(prueba_fortnite.preparar_registro())
-    if pedido_juego := prueba_fortnite.PEDIDO.search(peticion.lower()):
-        juego = "roblox" if pedido_juego[2] == "roblox" else "fortnite"
-        if re.search(r"\b(resultado|informe|como (le )?fue)\b", peticion.lower()):
-            return print(prueba_fortnite.ultimo_informe(juego=juego))
-        objetivo = re.search(r"\bpara\s+(competitivo|entretenimiento)\b", peticion, re.I)
-        if objetivo or re.search(r"\b(todos|todas|campa[nñ]a|calibra|cada perfil)\b", peticion.lower()):
-            return print(prueba_fortnite.preparar_campana(objetivo=objetivo[1].lower() if objetivo else "ambos",
-                                                         juego=juego))
-        if juego == "roblox":
-            return print(prueba_fortnite.preparar_roblox("medicion"))
-        return print(prueba_fortnite.preparar(peticion))
-    if re.search(r"\b(registra|graba|mide)\w*\s+(la\s+|una\s+)?partida\b", peticion.lower()):
-        from . import partida  # segundo a segundo, sin el 9B
-        perfil = re.search(r"\b(maximo|máximo|competitivo|rendimiento|equilibrado|calidad)\b", peticion.lower())
-        etiqueta = (f"{perfil.group(1).replace('á', 'a')}_ia" if perfil else
-                    "con_ia" if re.search(r"\bcon\s+(la\s+)?ia\b", peticion.lower()) else "sin_ia")
-        return print(partida.registrar(etiqueta))
-    if re.search(r"\bprioridad\b.*\bjuegos\b", peticion.lower()):
-        from . import prioridad_juegos  # Windows arranca los juegos en prioridad alta (IFEO)
-        if re.search(r"\b(quita|deshaz|normal)\w*\b", peticion.lower()):
-            return print(prioridad_juegos.quitar([j["exe"] for j in prioridad_juegos.buscar()]))
-        return print(prioridad_juegos.correr(confirmar=_si))
-    from . import fabricantes
-    if comando == "fabricantes" or re.search(fabricantes.PEDIDO, peticion.lower()):
+    if comando == "fabricantes":
+        from . import fabricantes
         return print(fabricantes.texto(fabricantes.inventario()))
-    if re.search(r"\boptimi[sz]\w*\s+(el\s+)?fortnite\b", peticion.lower()):
-        from . import optimizar_juego  # mide la última partida; la IA elige del catálogo; el código valida y aplica
-        return print(optimizar_juego.correr(elegir=lambda p: _letra(p)[:1],
-                                            rehacer=bool(re.search(r"\b(de nuevo|otra vez|rehaz|rehacer|nuevos?)\b",
-                                                                   peticion.lower()))))
-    if re.search(r"\b(observa|vigila|captura)\w*\s+(la\s+)?partida\b", peticion.lower()):
-        from . import observador
-        return print(observador.observar())
-    if re.search(r"\b(termina|acaba|deten|para)\w*\s+(la\s+)?partida\b", peticion.lower()):
-        from . import partida
-        return print(partida.detener())
-    from . import fps
-    if comando == "fps" or re.search(fps.PEDIDO, peticion.lower()):
-        return print(fps.correr(confirmar=_si))  # prueba A/B del modo juego con PresentMon, sin el 9B
+    if comando == "fps":
+        from . import fps
+        return print(fps.correr(confirmar=_si))  # prueba A/B del modo juego con PresentMon
     if comando in ("anomalias", "anomalías", "resuelve"):  # centinela: ver y resolver lo que encontró
         from . import centinela
         texto, hay_salud = centinela.interactivo(cfg, _si)
