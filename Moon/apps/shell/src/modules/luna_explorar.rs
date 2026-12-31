@@ -233,6 +233,49 @@ fn explorar(orden: &str) -> Action {
     Action::LunaWidget(Accion::Explorar(orden.into(), String::new()))
 }
 
+/// La barra musical como pieza del escritorio, con los colores y el trazo del diseño (2026-12-30, usuario: "la barra
+/// musical debe ser diseñada"). Sirve con lo que esté sonando, sea de Luna Música o no.
+pub(super) fn barra_pieza(ui: &mut Ui, r: Rect) {
+    let pal = *ui.pal;
+    let cy = r.center().1;
+    let track = ui.state.media.clone().filter(|t| titulo_real(&t.title));
+    let lado = r.h.min(76.0);
+    let foto = Rect::new(r.x, cy - lado / 2.0, lado, lado);
+    if let Some(t) = &track {
+        let img = portada_actual(t);
+        let ancho = img.as_ref().map_or(0, |i| i.width);
+        portada(ui, img.as_ref(), &format!("luna_pieza:{}:{}:{ancho}", t.title, t.artist), foto, 8.0);
+    } else {
+        ui.p.icon(icons::MUSIC_NOTE, foto.center().0, cy, lado * 0.5, 1.0, pal.primary);
+    }
+    let suena = suena_vinilo(track.as_ref());
+    let volumen = Rect::new(r.right() - 34.0, cy - 15.0, 30.0, 30.0);
+    let mut x = volumen.x - 150.0;
+    let texto = Rect::new(foto.right() + 16.0, r.y, (x - 34.0 - foto.right() - 16.0).max(60.0), r.h);
+    for (icono, tam, control) in [(icons::SKIP_PREVIOUS, 26.0, Control::Previous),
+        (if suena { icons::PAUSE } else { icons::PLAY_ARROW }, 38.0, Control::PlayPause), (icons::SKIP_NEXT, 26.0, Control::Next)] {
+        let zona = Rect::new(x - 22.0, cy - 22.0, 44.0, 44.0);
+        let sobre = ui.hovered(zona);
+        let c = if control == Control::PlayPause || sobre { pal.primary } else { pal.on_surface };
+        ui.p.icon(icono, x, cy, if sobre { tam + 3.0 } else { tam }, 1.0, c);
+        let accion = if track.is_none() && control == Control::PlayPause { explorar("continuar") } else { Action::Media(control) };
+        ui.click(zona, accion);
+        x += 48.0;
+    }
+    if let Some(t) = &track {
+        let (grande, chica) = (TextStyle::new(17.0).weight(750.0), TextStyle::new(13.5).weight(500.0));
+        let titulo = corto(ui, &t.title, grande, texto.w);
+        let artista = corto(ui, t.artist.split(" — ").next().unwrap_or("").trim(), chica, texto.w);
+        ui.p.text(&titulo, Rect::new(texto.x, cy - 36.0, texto.w, 24.0), grande, pal.on_surface);
+        ui.p.text(&artista, Rect::new(texto.x, cy - 12.0, texto.w, 20.0), chica, pal.on_surface_variant);
+        tiempo_barra(ui, Rect::new(texto.x, cy + 13.0, texto.w, 20.0));
+    } else {
+        let estilo = TextStyle::new(15.0).weight(600.0);
+        ui.p.text("No hay música sonando", texto, estilo, pal.on_surface_variant);
+    }
+    boton_volumen(ui, volumen);
+}
+
 /// La ventana de la barra: los controles y, abierto, el buscador encima (o debajo, si va arriba).
 pub fn dibujar_barra(ui: &mut Ui, r: Rect) {
     let arriba = ajustes().barra == "arriba";
@@ -248,7 +291,17 @@ pub fn dibujar_barra(ui: &mut Ui, r: Rect) {
         let ancho = img.as_ref().map_or(0, |i| i.width);
         portada(ui, img.as_ref(), &format!("luna_barra:{}:{}:{ancho}", t.title, t.artist), zona, 9.0);
     };
-    cristal(ui, fila, 17.0, 0.94);
+    if ui.config.bar.look == "obra" {
+        // La flotante lleva el mismo panel que la barra de tareas.
+        let o = |k: &str| ui.config.bar.options.get(k).cloned().unwrap_or_default();
+        let (trazo, motivos) = (super::super::acabado::Acabado::de(&o("acabado")), super::super::motivos::Motivos {
+            titulo: o("motivo_titulo"), barra: o("motivo_barra"), marca: o("motivo_marca") });
+        (ui.p.acabado, ui.p.motivos) = (trazo, motivos);
+        super::super::acabado::panel(ui, fila.inset(4.0), 17.0, false);
+        (ui.p.acabado, ui.p.motivos) = Default::default();
+    } else {
+        cristal(ui, fila, 17.0, 0.94);
+    }
     let cy = fila.center().1;
     if chica {
         let zona = fila.inset(7.0);

@@ -130,7 +130,7 @@ def _sistema(mias, lecciones=""):
 def _opciones(cfg):
     from . import luces
     c = equipo_ia.ajustes(cfg)
-    o = {"temperature": c.get("temperatura", 0.2), "num_ctx": c.get("num_ctx", 4096), "num_predict": 900}
+    o = {"temperature": c.get("temperatura", 0.2), "num_ctx": c.get("num_ctx", equipo_ia.CTX_MINIMO), "num_predict": 900}
     if luces.en_juego():  # jugando no se le quita la VRAM al juego: Luna piensa en el procesador
         print("  [Luna] estás jugando: pienso con el procesador, tardo más.")
         o["num_gpu"] = 0
@@ -166,6 +166,17 @@ def pensar(cfg, mensajes, herramientas, opciones):
         if f["name"] not in nombres:
             f["name"] = next(iter(difflib.get_close_matches(f["name"], nombres, 1, 0.75)), f["name"])
     return m
+
+
+def despertar(cfg):
+    """Carga el modelo mientras el usuario escribe (2026-12-30: «ollama/luna tarda en contestar»). Jugando no se toca la tarjeta."""
+    from . import luces
+    if luces.en_juego():
+        return False
+    mias = taller.reusables()  # con sus reglas y funciones de verdad: eso queda ya leído cuando llegue el mensaje
+    pensar(cfg, [{"role": "system", "content": _sistema(mias)}, {"role": "user", "content": "hola"}], _herramientas(mias),
+           {**_opciones(cfg), "num_predict": 1})
+    return True
 
 
 def _segunda_mirada(cfg, peticion, previos=()):

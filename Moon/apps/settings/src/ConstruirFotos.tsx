@@ -65,8 +65,8 @@ export function fotoDe(w: DeskWidget): Pide | null {
   return { widgets: [{ ...w, screen: 0, x: (1 - w.width / ancho) / 2, y: (1 - w.height / h) / 2 }], w: ancho, h, ancho: 320 };
 }
 /** Un escritorio completo; `null` si lleva algo que Moon no fotografía. */
-export const fotoEscritorio = (ws: DeskWidget[], W: number, H: number): Pide | null =>
-  (ws.length && ws.every(conFoto) ? { widgets: ws.filter((w) => !w.screen), w: W, h: H, ancho: 360 } : null);
+export const fotoEscritorio = (ws: DeskWidget[], W: number, H: number, nitido = false): Pide | null =>
+  (ws.length && ws.every(conFoto) ? { widgets: ws.filter((w) => !w.screen), w: W, h: H, ancho: nitido ? 560 : 360, ...(nitido ? { nitido } : {}) } : null);
 
 const TANDA = 24;
 /** Todas las letras de la PC, cada una escrita con ella misma. */

@@ -12,13 +12,13 @@ import time
 from pathlib import Path
 
 ESTADO = Path(os.environ.get("LOCALAPPDATA", "")) / "Luna" / "escritorio_uso.json"
-AJUSTES = {"luces": ("espejo", "vivo", "efecto", "pantalla", "apagar"), "ventiladores": ("silencio", "normal", "juego"),
+AJUSTES = {"luces": ("diseno", "espejo", "vivo", "efecto", "pantalla", "apagar"), "ventiladores": ("silencio", "normal", "juego"),
            "rendimiento": ("max", "balanced", "visual")}
 # Los mismos usos que Construir (ConstruirUsos.ts). Qué luces, ventiladores y rendimiento lleva cada uno lo decide Ollama.
 USOS = {"jugar": "jugar", "musica": "oír y ver su música", "diario": "el uso de todos los días: navegar, chatear", "trabajo":
         "trabajar o estudiar concentrado", "peliculas": "ver películas y series", "descanso": "descansar, con la PC casi sin usarse"}
 QUE_HACE = {
-    "luces": {"espejo": "la luz alrededor copia lo que pasa en la pantalla, mete más en el juego o la película", "vivo": "bailan al ritmo de la música que suena", "efecto": "un efecto de adorno",
+    "luces": {"diseno": "el efecto que Moon diseñó con el fondo; al jugar o trabajar no gasta nada y con videos o música cambia solo", "espejo": "la luz alrededor copia siempre la pantalla; le quita fuerza a la PC", "vivo": "bailan al ritmo de la música que suena", "efecto": "un efecto de adorno",
               "pantalla": "un solo color sacado de la pantalla", "apagar": "luces apagadas", "como_siempre": "no tocarlas"},
     "ventiladores": {"silencio": "casi sin ruido, enfría menos", "normal": "equilibrado", "juego": "enfría mucho, hace ruido"},
     "rendimiento": {"max": "toda la fuerza para juegos o trabajo pesado; el escritorio pierde efectos", "balanced": "lo normal",

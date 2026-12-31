@@ -87,6 +87,7 @@ def guardar_ajustes(cambios):
 
 # Paquetes del SDK de OpenRGB (protocolo 0: el formato más simple, lo entienden todas las versiones).
 CONTEO, DATOS, NOMBRE, ACTUALIZAR_LEDS, MODO_DIRECTO = 0, 1, 50, 1050, 1100
+PONER_MODO, VERSION = 1101, 40
 REDIMENSIONAR_ZONA = 1000  # NET_PACKET_ID_RGBCONTROLLER_RESIZEZONE: zona (int32), LEDs (int32)
 ZONA_ARGB = 24  # LEDs que Luna le pone a una tira ARGB sin tamaño (un ventilador ARGB trae de 8 a 24)
 
@@ -555,7 +556,7 @@ def paquete(dispositivo, tipo, datos=b""):
     return b"ORGB" + struct.pack("<III", dispositivo, tipo, len(datos)) + datos
 
 
-def zonas_de_controlador(datos):
+def zonas_de_controlador(datos, version=0):
     """(LEDs en total, [LEDs de cada zona]): las zonas son las tiras/conectores (JRAINBOW1, ONBOARD...)."""
     p = 4 + 4  # tamaño total, tipo
 
@@ -572,16 +573,21 @@ def zonas_de_controlador(datos):
         p += n
         return s
 
-    for _ in range(5):  # nombre, descripción, versión, serie, ubicación
+    for _ in range(6 if version else 5):  # nombre, (fabricante), descripción, versión, serie, ubicación
         texto()
     modos = u16()
     p += 4  # modo activo
+    propios = []  # los efectos que el aparato hace solo: (nombre, banderas, dónde va la velocidad, más lento, más rápido, bytes)
     for _ in range(modos):
-        texto()
-        p += 4 * 8  # valor, banderas, vel. mín/máx, colores mín/máx, velocidad, dirección
+        inicio = p
+        nombre = texto()
+        banderas, lento, rapido = struct.unpack_from("<III", datos, p + 4)
+        velocidad = p + (32 if version >= 3 else 24) - inicio  # la 3 agrega el brillo del efecto
+        p += 4 * (11 if version >= 3 else 8)  # valor, banderas, vel. mín/máx, colores mín/máx, velocidad, dirección
         p += 4  # modo de color
         n = u16()  # colores del modo (u16() mueve p: se lee antes de sumar)
         p += 4 * n
+        propios.append((nombre, banderas, velocidad, lento, rapido, bytes(datos[inicio:p])))
     tamanos, nombres, maximos = [], [], []
     for _ in range(u16()):
         nombres.append(texto())
@@ -590,20 +596,39 @@ def zonas_de_controlador(datos):
         p += 4 * 4
         n = u16()  # matriz (alto, ancho y mapa, en bytes)
         p += n
-    return u16(), tamanos, nombres, maximos
+    return u16(), tamanos, nombres, maximos, struct.unpack_from("<i", datos, 4)[0], propios
 
 
 class OpenRGB:
     def __init__(self, puerto=PUERTO, espera=2.0):
         self.s = socket.create_connection(("127.0.0.1", puerto), timeout=espera)
         self.s.sendall(paquete(0, NOMBRE, b"Luna\0"))
-        datos = [zonas_de_controlador(self._pedir(i, DATOS)) for i in range(self._conteo())]
+        # Con la versión 0 la placa no acepta sus efectos propios: el mensaje va sin brillo y OpenRGB lo descarta (2026-12-30).
+        self.version = min(3, self._version())
+        pide = struct.pack("<I", self.version) if self.version else b""
+        datos = [zonas_de_controlador(self._pedir(i, DATOS, pide), self.version) for i in range(self._conteo())]
         self.leds = [d[0] for d in datos]
+        self.tipos = [d[4] for d in datos]  # 0 placa, 2 gráfica, 5 teclado, 6 ratón... (luces_diseno.TIPOS)
+        self.modos = [d[5] for d in datos]
         self.zonas = [d[1] for d in datos]  # para los cuartos por tira
         self.nombres = [d[2] for d in datos]  # JRAINBOW1, ONBOARD...: dónde están los ventiladores
         self.maximos = [d[3] for d in datos]
+        self.directo()
+
+    def directo(self):
+        """Los LEDs los pinta Luna, uno por uno."""
         for i in range(len(self.leds)):
             self.s.sendall(paquete(i, MODO_DIRECTO))
+
+    def modo(self, i, nombre, rapidez=0.5):
+        """El aparato `i` hace solo ese efecto suyo (rapidez 0 a 1), sin gastar nada de la PC. No se graba en su memoria."""
+        for k, (n, _, donde, lento, rapido, crudo) in enumerate(self.modos[i]):
+            if n == nombre:
+                cuerpo = bytearray(crudo)
+                struct.pack_into("<I", cuerpo, donde, round(lento + (rapido - lento) * rapidez))
+                self.s.sendall(paquete(i, PONER_MODO, struct.pack("<Ii", 8 + len(cuerpo), k) + cuerpo))
+                return True
+        return False
 
     def completar_zonas(self, tam=None):
         """Las tiras ARGB (JRAINBOW, ADD_GEN2...) llegan con 0 LEDs hasta que alguien les pone su tamaño en OpenRGB:
@@ -633,8 +658,15 @@ class OpenRGB:
             raise ConnectionError("respuesta rara de OpenRGB")
         return self._leer(struct.unpack_from("<I", cab, 12)[0])
 
-    def _pedir(self, dispositivo, tipo):
-        self.s.sendall(paquete(dispositivo, tipo))
+    def _version(self):
+        try:
+            r = self._pedir(0, VERSION, struct.pack("<I", 3))
+        except socket.timeout:  # un OpenRGB viejo no contesta: es la 0
+            return 0
+        return struct.unpack("<I", r)[0] if len(r) == 4 else 0
+
+    def _pedir(self, dispositivo, tipo, datos=b""):
+        self.s.sendall(paquete(dispositivo, tipo, datos))
         return self._respuesta()
 
     def _conteo(self):
@@ -1111,6 +1143,17 @@ def espejo_y_musica(cliente):
         efecto_vivo(cliente, parar=hasta(lambda: not con_la_musica(), espera_s=3.0))
 
 
+def diseno_y_musica(cliente):
+    """Las luces que diseñó Moon para el fondo. Solo cambian con un video o en Música, y si Moon así lo decidió."""
+    from . import luces_diseno
+    while True:
+        luces_diseno.seguir(cliente, parar=hasta(luces_diseno.momento, espera_s=1.0, cada_s=1.0))
+        que = luces_diseno.momento()
+        if que:
+            sigue = hasta(lambda: luces_diseno.momento() != que, espera_s=3.0)
+            (efecto_vivo if que == "musica" else seguir_espejo)(cliente, parar=sigue)
+
+
 def _publicar(cliente, origen, rgb_teclado=None):
     """El pulso: dice que las luces siguen vivas y de dónde sale su color (y el del teclado)."""
     datos = {"token": os.environ.get("LUNA_TOKEN_LUCES"), "escrita": int(time.time() * 1000),
@@ -1204,6 +1247,9 @@ def iniciar(modo="pantalla", color=None):
     if not abrir_servidor():  # antes de detener(): si falla, el modo guardado se queda para reintentar
         raise RuntimeError("OpenRGB no abrió su servidor (puerto 6742).")
     detener()
+    if modo != "diseno":
+        from . import vhub_teclado
+        vhub_teclado.soltar_diseno()
     raiz = Path(__file__).resolve().parent.parent
     pyw = raiz / ".venv" / "Scripts" / "pythonw.exe"
     if not pyw.is_file():
@@ -1217,6 +1263,7 @@ def iniciar(modo="pantalla", color=None):
                          env={**os.environ, "LUNA_TOKEN_LUCES": token})
     _guardar({"pid": p.pid, "modo": modo, "color": color, "token": token})
     return {"pantalla": "Las luces siguen la pantalla.",
+            "diseno": "Cada parte lleva el efecto y los colores que Moon diseñó para tu fondo.",
             "espejo": ("Cada LED refleja su propia parte de la pantalla; en el escritorio Música, con Sona sonando, toman los "
                        "colores del diseño y se mueven con las notas."),
             "vivo": ("Las luces en modo vivo: con música toman los colores del álbum que suena; sin música, los de la "
@@ -1318,6 +1365,8 @@ def main(args):
             efecto_vivo(cliente)
         elif args[:1] == ["espejo"]:
             espejo_y_musica(cliente)
+        elif args[:1] == ["diseno"]:
+            diseno_y_musica(cliente)
         elif args[:1] == ["efecto"]:
             efecto_elegido(cliente)
         else:

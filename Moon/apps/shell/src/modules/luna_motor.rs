@@ -133,6 +133,11 @@ pub(super) fn suena_apple() -> bool {
     propio() && estado().is_some_and(|v| v["suena"] == "apple")
 }
 
+/// Tiene abierto al centro su buscador, su biblioteca o sus estadísticas: lo que Moon dibuja ahí quedaría a medio tapar.
+pub(super) fn abierta() -> bool {
+    propio() && estado().is_some_and(|v| v["abierta"] == true)
+}
+
 /// El programa del mezclador que lleva la música.
 pub(super) fn es_su_sonido(ruta: &str, apple: bool) -> bool {
     if apple { ruta.to_ascii_lowercase().ends_with("\\amplibraryagent.exe") } else { super::es_motor(ruta) }

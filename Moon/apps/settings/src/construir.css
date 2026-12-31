@@ -137,3 +137,6 @@
 .en-tarjeta { padding: 16px 20px 18px; }
 .renglon .tiene { color: #4d4757; }
 .tira .renglon select { width: 164px; }
+/* Un escritorio entero necesita más lugar que una pieza. */
+.tira .estante.disenos { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.estante.disenos small { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

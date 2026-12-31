@@ -43,7 +43,7 @@ NO_TOCAR = ("version", "paths.", "bar.logo", "general.autoUpdate", "desktop.layo
 _LADOS4 = ["left", "right", "top", "bottom"]
 OPCIONES = {"theme.source": ["wallpaper", "accent", "custom"], "theme.mode": ["dark", "light", "system"],
             "theme.variant": ["tonalSpot", "vibrant", "expressive", "neutral", "monochrome", "fidelity", "content",
-                              "rainbow", "fruitSalad"],
+                              "rainbow", "fruitSalad", "llamativos"],
             "bar.side": _LADOS4, "launcher.side": _LADOS4, "dashboard.side": _LADOS4,
             "launcher.galleryStyle": ["cinematic", "minimal", "neon"],
             "general.language": ["system", "en", "es", "fr", "pt", "zh", "hi", "ar", "bn"],
@@ -59,6 +59,7 @@ COLOR = re.compile(r"#?[0-9A-Fa-f]{6}")
 RUTA_AJUSTE = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*){1,3}")
 TEMAS = {"oscuro": "dark", "claro": "light", "sistema": "system"}  # theme.mode; con oscuro sale una línea en el borde
 ABRE = ("menu", "sesion")  # qué abre el botón de usuario: el menú de apps (launcher) o la burbuja de apagar/salir
+MARCO_MINIMO = 2.0
 MARCO = {"thickness": 10.0, "rounding": 25.0}  # valores de fábrica de Norbanner
 
 
@@ -536,6 +537,11 @@ def cambiados(d):
     if en_obra():
         return {}
     ahora, quiero = estado(d), fijos()
+    # Moon guarda 2 aunque se le pida un marco más delgado (moon-config: clamp): 0 y 2 son lo mismo. Sin esto, el centinela lo
+    # "arreglaba" reiniciando Moon una y otra vez (2026-12-30).
+    grosor = (d.get("border") or {}).get("thickness") or 0
+    if quiero.get("marco") is False and grosor <= MARCO_MINIMO:
+        ahora["marco"] = False
     if _un_boton(d):  # lo fijado cuando eran dos botones vale igual para el que quedó
         if "mostrar" in quiero:
             quiero["mostrar"] = list(dict.fromkeys("usuario" if m == "logo" else m for m in quiero["mostrar"]))
@@ -544,7 +550,8 @@ def cambiados(d):
     salida = {k: v for k, v in quiero.items() if k != "ajustes" and k in ahora
               and (set(ahora[k]) != set(v) if k == "mostrar" else ahora[k] != v)}
     m = fijables(d)
-    otros = {r: v for r, v in quiero.get("ajustes", {}).items() if r in m and m[r] != v}
+    otros = {r: v for r, v in quiero.get("ajustes", {}).items() if r in m and m[r] != v
+             and not (r == "border.thickness" and max(m[r], v) <= MARCO_MINIMO)}
     if otros:
         salida["ajustes"] = otros
     return salida
@@ -899,6 +906,9 @@ def general(cfg, **args):
     previo = leer()
     nuevo = con_general(previo, args)
     guardar(nuevo)
+    from . import widgets_fondo
+    antes = dict(hojas(previo))
+    widgets_fondo.aprender(nuevo, [r for r, v in hojas(nuevo) if antes.get(r) != v])  # su gusto: los próximos diseños lo respetan
     fijar(nuevo, _plano(args.get("ajustes", {})))  # queda fijo en todos los escritorios: el centinela lo sostiene
     return _texto_general(args), {"config": previo}
 

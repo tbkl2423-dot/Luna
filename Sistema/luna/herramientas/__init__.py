@@ -6,7 +6,7 @@ Para agregar una: escribe su función en un módulo de herramientas/ y añádela
 """
 import json
 
-from . import diseno, fondo, norbanner, norbanner_luna, norbanner_update, optimizacion, programas, sistema
+from . import diseno, fondo, norbanner, norbanner_luna, norbanner_update, optimizacion, programas, sistema, widgets_fondo
 from . import widgets_luna
 
 
@@ -154,8 +154,8 @@ def _luces_mod():
 def _luces_valido(args):
     import re
     modo = args.get("modo")
-    if set(args) - {"modo", "color"} or modo not in ("espejo", "pantalla", "vivo", "efecto", "fijo", "apagar", "soltar"):
-        return "luces lleva modo = espejo|pantalla|vivo|efecto|fijo|apagar|soltar (y color = \"#RRGGBB\" con fijo)."
+    if set(args) - {"modo", "color"} or modo not in ("diseno", "espejo", "pantalla", "vivo", "efecto", "fijo", "apagar", "soltar"):
+        return "luces lleva modo = diseno|espejo|pantalla|vivo|efecto|fijo|apagar|soltar (y color = \"#RRGGBB\" con fijo)."
     if modo == "fijo" and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(args.get("color", ""))):
         return "Con modo fijo, color debe ser como \"#00AAFF\"."
     if not _luces_mod().OPENRGB.is_file():
@@ -411,8 +411,22 @@ HERRAMIENTAS = {
         "deshacer": lambda cfg, prev: fondo.quitar_de_moon(cfg, prev),
         "revertir": "Regresa el fondo que había.",
     },
+    "adaptar_widgets": {
+        "descripcion": ("Mira el fondo de pantalla y rediseña TODO el escritorio para que combine con él: tipo de letra, estilo del "
+                        "reloj, símbolos, fondo de los widgets, barra de tareas, luces LED, qué está a la vista y qué se guarda en las orillas (sin tapar el dibujo). Moon tiene varias propuestas para cada fondo: "
+                        "opcion = " + ", ".join(f"{o} ({n.lower()})" for o, (n, _) in widgets_fondo.OPCIONES.items())  + ". Sin opcion diseña otras nuevas. gustos = solo si la persona dice cómo lo quiere SIEMPRE: barra_lado y musica_lado (izquierda | derecha | arriba | abajo), "
+                        "barra_se_ve (se esconde | siempre a la vista | debajo de las ventanas), barra_forma, marco (sin marco | fino | grueso), barra_fondo y musica_fondo "
+                        "(transparente = sin marco | vidrio | propio), estilo (una frase con el estilo de diseño que le gusta)."),
+        "args": '{"opcion": "1|2|3|4"} o {} o {"gustos": {"barra_lado": "izquierda"}}',
+        "validar": lambda args, cfg, ctx: (f"adaptar_widgets lleva opcion ({', '.join(widgets_fondo.OPCIONES)}) y gustos."
+                                           if set(args) - {"opcion", "gustos"} or str(args.get("opcion", "1")) not in widgets_fondo.OPCIONES
+                                           else widgets_fondo.validar_gustos(args["gustos"]) if "gustos" in args else None),
+        "ejecutar": lambda cfg, ctx, opcion=None, gustos=None: widgets_fondo.pedir(cfg, opcion and str(opcion), gustos),
+        "deshacer": lambda cfg, prev: widgets_fondo.deshacer(cfg, prev),
+        "revertir": "Regresa los widgets, la barra y las luces como estaban.",
+    },
     "luces": {
-        "descripcion": ("Las luces LED de la PC (placa MSI y lo conectado a ella) con OpenRGB. modo = espejo (cada LED refleja SU "
+        "descripcion": ("Las luces LED de la PC (placa MSI y lo conectado a ella) con OpenRGB. modo = diseno (el que Moon diseñó para tu fondo: cada parte con su efecto) | espejo (cada LED refleja SU "
                         "parte de la pantalla, cada uno un color diferente, siempre lo que se está viendo) | pantalla (TODAS "
                         "del mismo color, el que más se ve) | vivo (con música los colores del álbum que suena; sin música los de la pantalla en arcoíris, cada LED de un color distinto; el brillo pulsa con el sonido; en modo juego copian la pantalla, de izquierda a derecha) | efecto (la animación y los colores que diga ajustar_luces en efecto y paleta) | fijo (un color, con color = "
                         "\"#RRGGBB\") | apagar (las apaga) | soltar (Luna deja de manejarlas)."),
@@ -652,7 +666,7 @@ diseno_mod = diseno
 DOMINIO = {
     "optimizacion": ("telemetria", "servicios", "ajustes_juego", "quitar_inicio", "quitar_apps", "plan_energia",
                      "modo_juego", "ventiladores", "rendimiento_automatico", "obs_vivo", "deshacer"),
-    "diseno": ("norbanner", "actualizar_norbanner", "escritorio", "fondo_video", "editar_panel", "bordes", "barra", "diseno", "tema", "reparar",
+    "diseno": ("norbanner", "actualizar_norbanner", "escritorio", "fondo_video", "adaptar_widgets", "editar_panel", "bordes", "barra", "diseno", "tema", "reparar",
                "instalar_programa", "instalar_skin", "luces", "ajustar_luces", "widgets_luna", "ordenar_escritorios", "deshacer",
                "reaplicar_todo", "letra_motion", "estilo_musica"),
 }

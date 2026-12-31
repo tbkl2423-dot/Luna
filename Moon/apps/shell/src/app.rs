@@ -162,7 +162,7 @@ static CONFIG_CHANGED: AtomicU32 = AtomicU32::new(0);
 
 /// Results from background workers.
 enum Work {
-    Theme(u64, u32),
+    Theme(u64, moon_theme::Llamativos),
     /// Every app, the ids of those pinned to Windows' taskbar, and how
     /// much Windows has seen each used.
     Apps(
@@ -455,6 +455,28 @@ fn wallpaper_stamp() -> Option<(PathBuf, Option<std::time::SystemTime>)> {
 
 fn wallpaper_result_is_current(current: u64, received: u64) -> bool {
     current == received
+}
+
+/// Moon: whether the person is in a program or a game rather than on the desktop (2026-12-30: "en juegos y trabajo ocupo
+/// que todo el equipo esté dedicado a esas áreas"): the wallpaper stands still and the widgets update slowly meanwhile.
+fn working() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
+    let mut class = [0u16; 64];
+    let mut pid = 0;
+    // SAFETY: Read-only queries on the window in front.
+    let len = unsafe {
+        let front = GetForegroundWindow();
+        if front.0.is_null() {
+            return false;
+        }
+        GetWindowThreadProcessId(front, Some(&raw mut pid));
+        GetClassNameW(front, &mut class)
+    };
+    pid != std::process::id()
+        && !matches!(
+            String::from_utf16_lossy(&class[..len.max(0) as usize]).as_str(),
+            "" | "Progman" | "WorkerW" | "Shell_TrayWnd" | "Moon" | "Windows.UI.Core.CoreWindow" | "XamlExplorerHostIslandWindow"
+        )
 }
 
 /// Whether a panel of Windows (Start, search, notifications) is in front.
@@ -1028,7 +1050,7 @@ pub struct App {
     config_stamp: Option<SystemTime>,
     tokens: Tokens,
     theme: Theme,
-    wallpaper_source: Option<u32>,
+    wallpaper_source: Option<moon_theme::Llamativos>,
     /// Rejects wallpaper results from an older file change.
     wallpaper_generation: u64,
     state: SystemState,
@@ -1636,7 +1658,7 @@ impl App {
                         // The theme's colours come from this same capture,
                         // taken with our own layers out of the way.
                         let pixels = wallpaper::pixels_of(captured);
-                        if let Some(source) = moon_theme::source_from_pixels(&pixels) {
+                        if let Some(source) = moon_theme::Llamativos::de(&pixels) {
                             let _ = tx.send(Work::Theme(generation, source));
                         }
                         wake(control);
@@ -1684,7 +1706,7 @@ impl App {
                 let source = wallpaper::engine()
                     .and_then(|path| wallpaper::pixels(&path))
                     .or_else(|| wallpaper::current().and_then(|path| wallpaper::pixels(&path)))
-                    .and_then(|pixels| moon_theme::source_from_pixels(&pixels));
+                    .and_then(|pixels| moon_theme::Llamativos::de(&pixels));
                 if let Some(source) = source {
                     let _ = tx.send(Work::Theme(generation, source));
                     // SAFETY: As in `start_workers`.
@@ -1715,12 +1737,15 @@ impl App {
                 self.wallpaper_source
             }
             SchemeSource::Accent => system::accent_color()
-                .map(|[r, g, b]| (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)),
-            SchemeSource::Custom => moon_config::parse_hex(&self.config.theme.source_color),
+                .map(|[r, g, b]| (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
+                .map(moon_theme::Llamativos::de_uno),
+            SchemeSource::Custom => {
+                moon_config::parse_hex(&self.config.theme.source_color).map(moon_theme::Llamativos::de_uno)
+            }
         }
-        .unwrap_or(moon_theme::DEFAULT_SOURCE);
-        self.theme = Theme::from_source(source, dark, variant);
-        self.theme_other = Theme::from_source(source, !dark, variant);
+        .unwrap_or(moon_theme::Llamativos::de_uno(moon_theme::DEFAULT_SOURCE));
+        self.theme = Theme::del_fondo(source, dark, variant);
+        self.theme_other = Theme::del_fondo(source, !dark, variant);
         self.mark_all_dirty();
     }
 
@@ -1765,23 +1790,28 @@ impl App {
     /// applications. Notes which screens have one hiding the whole bar.
     fn refresh_covered(&mut self) {
         let over = self.config.windows_over_bar();
-        let windows: Vec<RECT> = if over {
-            self.tracker
-                .list()
-                .iter()
-                .filter(|w| !w.minimized)
-                .filter_map(|w| tracker::visible_rect(w.hwnd))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let windows: Vec<RECT> = self
+            .tracker
+            .list()
+            .iter()
+            .filter(|w| !w.minimized)
+            .filter_map(|w| tracker::visible_rect(w.hwnd))
+            .collect();
         let (side, border) = (self.config.bar.side, self.config.border.thickness);
         for screen in &mut self.screens {
             let t = Tokens::for_scale(&self.config, screen.scale);
             let depth = (bar::width(t.bar_inner, border, t.padding.small) * screen.scale) as i32;
-            let covered = windows
+            let covered = over && windows
                 .iter()
                 .any(|w| hides_the_bar(*w, screen.rect, side, depth));
+            let s = screen.rect;
+            let con_apps = windows
+                .iter()
+                .any(|w| w.left < s.right && w.right > s.left && w.top < s.bottom && w.bottom > s.top);
+            if con_apps != screen.con_apps {
+                screen.con_apps = con_apps;
+                screen.dirty = true;
+            }
             if covered != screen.bar_covered {
                 screen.bar_covered = covered;
                 screen.dirty = true;

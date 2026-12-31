@@ -952,6 +952,7 @@ def test_atajo_modo_disco(monkeypatch):
     from luna.herramientas import fondo, norbanner
     caja = {"x": 0.1, "y": 0.1, "width": 100.0, "height": 100.0, "screen": 0}
     d = _config([{"name": "Música", "widgets": [{"kind": "music", "style": "crystal", **caja}]}])
+    monkeypatch.setattr("luna.luces.leer_estado", lambda: {"modo": "vivo"})
     monkeypatch.setattr(norbanner, "leer", lambda: d)
     monkeypatch.setattr(fondo, "colores_de_pantalla", lambda *a, **k: None)
     monkeypatch.setattr(wl, "soporta", lambda exe=None, kinds=(): False)
@@ -1031,6 +1032,7 @@ def test_atajo_tiempo_leds_y_letra(monkeypatch):
     from luna.herramientas import fondo, norbanner
     caja = {"x": 0.1, "y": 0.1, "width": 100.0, "height": 100.0, "screen": 0}
     d = _config([{"name": "Música", "widgets": [{"kind": "music", "style": "luna_disco", **caja}]}])
+    monkeypatch.setattr("luna.luces.leer_estado", lambda: {"modo": "vivo"})
     monkeypatch.setattr(norbanner, "leer", lambda: d)
     monkeypatch.setattr(fondo, "colores_de_pantalla", lambda *a, **k: None)
     monkeypatch.setattr(wl, "soporta", lambda exe=None, kinds=(): False)

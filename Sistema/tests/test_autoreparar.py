@@ -108,6 +108,7 @@ def test_si_no_cabe_se_repite_con_mas_espacio(monkeypatch):
         if o < 8192:
             raise nucleo.urllib.error.HTTPError("u", 400, "x", {}, io.BytesIO(b"longer than the context length"))
         return io.BytesIO(b"{}")
+    monkeypatch.setattr(nucleo, "_sin_recargar", lambda cfg, datos: datos)
     monkeypatch.setattr(nucleo.urllib.request, "urlopen", abre)
     assert nucleo._ollama({"ollama_url": "http://x"}, "/api/chat", {"options": {"num_ctx": 4096}}) == {} and vistos == [4096, 8192]
 
@@ -119,6 +120,7 @@ def test_respuesta_cortada_se_repite_completa(monkeypatch):
     def abre(req, timeout):
         o = nucleo.json.loads(req.data)["options"]["num_ctx"]
         return io.BytesIO(nucleo.json.dumps({"done_reason": "length" if o == 4096 else "stop", "eval_count": 40, "ctx": o}).encode())
+    monkeypatch.setattr(nucleo, "_sin_recargar", lambda cfg, datos: datos)
     monkeypatch.setattr(nucleo.urllib.request, "urlopen", abre)
     pide = lambda n: nucleo._ollama({"ollama_url": "http://x"}, "/api/chat", {"options": {"num_ctx": 4096, "num_predict": n}})  # noqa: E731
     assert pide(900)["ctx"] == 8192

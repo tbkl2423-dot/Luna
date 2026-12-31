@@ -3,15 +3,15 @@ import { useEffect, useState } from "react";
 
 const redondo = (v: number) => Math.round(v * 1000) / 1000;
 
-/** Un deslizador con su número: se arrastra o se escribe el valor exacto. */
-export function Deslizador({ nombre, valor, min, max, paso, unidad = "", alMover }:
-  { nombre: string; valor: number; min: number; max: number; paso: number; unidad?: string; alMover: (v: number) => void }) {
+/** Un deslizador con su número: se arrastra o se escribe el valor exacto. `sinTope`: escrito puede pasar de `max`. */
+export function Deslizador({ nombre, valor, min, max, paso, unidad = "", sinTope = false, alMover }:
+  { nombre: string; valor: number; min: number; max: number; paso: number; unidad?: string; sinTope?: boolean; alMover: (v: number) => void }) {
   const [texto, setTexto] = useState(String(redondo(valor)));
   useEffect(() => setTexto(String(redondo(valor))), [valor]);
   const dejar = () => {
     const v = Number(texto);
     if (texto.trim() === "" || !Number.isFinite(v)) setTexto(String(redondo(valor)));
-    else { const va = Math.min(Math.max(v, min), max); setTexto(String(redondo(va))); if (redondo(va) !== redondo(valor)) alMover(va); }
+    else { const va = Math.min(Math.max(v, min), sinTope ? Infinity : max); setTexto(String(redondo(va))); if (redondo(va) !== redondo(valor)) alMover(va); }
   };
   return <div className="desliza"><span>{nombre}</span>
     <input type="range" aria-label={nombre} min={min} max={max} step={paso} value={valor} onChange={(e) => alMover(Number(e.target.value))} />

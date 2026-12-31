@@ -306,6 +306,8 @@ pub struct Screen {
     /// Moon: one app hides the whole bar, so opening a drawer over that app
     /// must not bring the bar in front of it.
     pub bar_covered: bool,
+    /// Moon: there is an application open on this screen.
+    pub con_apps: bool,
     was_covered: bool,
     /// Moon: the window sits under the applications (see `keep_level`).
     pub low: bool,
@@ -477,6 +479,7 @@ impl Screen {
             fullscreen: Anim::new(0.0),
             is_fullscreen: false,
             bar_covered: false,
+            con_apps: false,
             was_covered: false,
             low: false,
             hits: Vec::new(),
@@ -1233,7 +1236,9 @@ impl Screen {
 
         let transparency = &config.appearance.transparency;
         // 2026-12-22: encima de una app el menú sin fondo no se leía: ahí lleva el fondo del tema.
-        let over_app = self.bar_covered && self.drawer_shows(now);
+        // 2026-12-30: y también si la app no llega a tapar la barra, que igual quedaba debajo de las letras.
+        // Y sobre el escritorio también: se encimaba con las piezas.
+        let over_app = self.drawer_shows(now);
         let surface_alpha = if over_app {
             transparency.base.max(0.95)
         } else if transparency.enabled {
@@ -1256,7 +1261,10 @@ impl Screen {
             palette.surface_container
         };
         let s = self.scale;
-        let physical = Scene {
+        // 2026-12-30 (usuario: "la barra de tareas oculta, sin bordes"): con el marco transparente, el relleno que hace legible
+        // el menú encima de una app es solo del menú; antes se pintaba una franja de lado a lado detrás de la barra.
+        let sin_franja = over_app && transparency.enabled && transparency.base <= 0.0;
+        let mut physical = Scene {
             screen: self.scene.screen.scale(s),
             inner: self.scene.inner.scale(s),
             inner_radius: self.scene.inner_radius * s,
@@ -1271,6 +1279,11 @@ impl Screen {
                 })
                 .collect(),
         };
+        if sin_franja {
+            let fuera = physical.smoothing * 2.0 + 8.0;
+            physical.inner = physical.screen.inset(-fuera);
+            physical.inner_radius = 0.0;
+        }
         let blob_scene = BlobScene {
             scene: physical,
             color: surface,

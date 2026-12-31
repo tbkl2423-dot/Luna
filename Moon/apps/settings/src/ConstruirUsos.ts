@@ -8,7 +8,7 @@ const p = (nombre: string, ...sirve: string[]): Pide => ({ nombre, sirve });
 export const USOS: Uso[] = [
   { id: "jugar", nombre: "Jugar y stream", para: "Ver de un vistazo cómo va tu PC y tener a la mano volumen, chat y hora mientras juegas o transmites.",
     piezas: [p("Temperaturas y uso", "luna_sistema", "system"), p("Hora", "luna_reloj", "clock"), p("Volumen y brillo", "luna_control"), p("Chat de Luna", "luna_chat")],
-    pone: { luces: "espejo", ventiladores: "juego", rendimiento: "max" } },
+    pone: { luces: "diseno", ventiladores: "juego", rendimiento: "max" } },
   { id: "musica", nombre: "Escuchar música", para: "La canción al centro, con su letra y ondas que siguen el sonido.",
     piezas: [p("Ondas de sonido", "visualizer"), p("La canción", "music"), p("La letra", "lyrics"), p("Volumen", "luna_control")],
     pone: { luces: "vivo", ventiladores: "normal", rendimiento: "visual" } },
@@ -20,14 +20,14 @@ export const USOS: Uso[] = [
     pone: { ventiladores: "silencio", rendimiento: "balanced" } },
   { id: "peliculas", nombre: "Ver películas", para: "Pantalla despejada y luces que siguen la imagen, con los ventiladores callados.",
     piezas: [p("Volumen y brillo", "luna_control")],
-    pone: { luces: "espejo", ventiladores: "silencio", rendimiento: "balanced" } },
+    pone: { luces: "diseno", ventiladores: "silencio", rendimiento: "balanced" } },
   { id: "descanso", nombre: "Descansar", para: "Nada en pantalla y la PC gastando lo menos posible.",
     piezas: [],
     pone: { luces: "apagar", ventiladores: "silencio", rendimiento: "balanced" } },
 ];
 /** Lo que Luna puede poner al entrar; "" = como siempre. */
 export const PONE: { id: string; nombre: string; opciones: [string, string][] }[] = [
-  { id: "luces", nombre: "Luces", opciones: [["", "Como siempre"], ["espejo", "Reflejan la pantalla"], ["vivo", "Música y pantalla"], ["efecto", "Mi efecto"], ["pantalla", "Un solo color"], ["apagar", "Apagadas"]] },
+  { id: "luces", nombre: "Luces", opciones: [["", "Como siempre"], ["diseno", "Las que diseñó Moon"], ["espejo", "Reflejan la pantalla"], ["vivo", "Música y pantalla"], ["efecto", "Mi efecto"], ["pantalla", "Un solo color"], ["apagar", "Apagadas"]] },
   { id: "ventiladores", nombre: "Ventiladores", opciones: [["", "Como siempre"], ["silencio", "Silencio"], ["normal", "Normal"], ["juego", "Juego"]] },
   { id: "rendimiento", nombre: "Rendimiento", opciones: [["", "Como siempre"], ["balanced", "Equilibrado"], ["visual", "Visual"], ["max", "Máximo"]] },
 ];

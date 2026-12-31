@@ -61,7 +61,9 @@ def encender(cfg, esperar_s=40):
         return False
     print("  [Luna] Ollama estaba descansando: lo enciendo...")
     # 2026-12-22: nunca con DETACHED_PROCESS: Windows ignora «sin ventana» y Ollama abre ~9 terminales al cargar un modelo
-    p = subprocess.Popen([str(exe), "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    # 2026-12-30, medido en la RTX 4060 Ti: con el contexto comprimido, 8192 ocupa lo mismo que 4096 y cabe entero en la tarjeta.
+    entorno = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0", **os.environ}
+    p = subprocess.Popen([str(exe), "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, env=entorno,
                          stderr=subprocess.DEVNULL, creationflags=0x08000000 if os.name == "nt" else 0)
     _archivo().write_text(json.dumps({"pid": p.pid, "creado": psutil.Process(p.pid).create_time(),
                                       "fecha": f"{datetime.now():%Y-%m-%d %H:%M}"}), encoding="utf-8")

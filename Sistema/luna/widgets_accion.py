@@ -3,8 +3,10 @@
   habito <n>           palomea o despalomea hoy el hábito n (1..)
   habito_nuevo <texto> crea un hábito
   chat <texto>         manda un mensaje al chat de agentes
+  chat_despierta       Luna se va cargando mientras escribes en el chat
   chat_para <nombre>   elige a quién le hablas en el chat (Luna, un agente o Todos)
   apps                 vuelve a armar el menú de apps
+  adaptar_al_fondo <ruta>  Moon tiene un fondo nuevo: Ollama lo mira y diseña los widgets para él
 Sin consola; lo que falle queda en widgets_accion.log (Datos).
 """
 import re
@@ -35,9 +37,16 @@ def main(args):
     elif orden == "chat" and len(args) >= 2:
         from . import chat_agentes
         chat_agentes.enviar(cfg, " ".join(args[1:]))
+    elif orden == "chat_despierta":
+        from . import cerebro, chat_agentes
+        if cerebro.activo(cfg) and chat_agentes._leer().get("para", "Luna") in ("Luna", "Todos"):
+            cerebro.despertar(cfg)
     elif orden == "chat_para" and len(args) >= 2:
         from . import chat_agentes
         chat_agentes.elegir(" ".join(args[1:]))
+    elif orden == "adaptar_al_fondo" and len(args) == 2:
+        from .herramientas import widgets_fondo
+        widgets_fondo.fondo_nuevo(cfg, args[1])
     elif orden == "apps":
         from . import apps_menu
         apps_menu.escribir(cfg)

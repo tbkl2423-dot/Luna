@@ -132,7 +132,7 @@ impl App {
             .desktop
             .widgets
             .iter()
-            .filter(|w| w.screen == 0)
+            .filter(|w| w.screen == 0 && w.option("oculto") != "si" && w.edge().is_empty())
             .map(|w| widgets::rect_of(w, bounds, safe))
             .collect();
         // Each group's members and box size.

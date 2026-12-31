@@ -8,6 +8,7 @@
 //! %LOCALAPPDATA%\Norbanner\luna_*.json; un clic o un Enter corre `pythonw -m luna.widgets_accion ...`.
 //! Tipos: luna_habitos, luna_sistema, luna_chat, luna_apps. Escribir usa lo mismo que las notas (Desk::WriteNote).
 
+use super::acabado::{self, Acabado};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -45,6 +46,8 @@ use crate::{
 /// Lo que hace un clic en un widget de Luna.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Accion {
+    /// Solo ocupa su lugar: que el mouse no le llegue a lo de atrás.
+    Nada,
     /// Corre `luna.widgets_accion` con estos argumentos.
     Luna(Vec<String>),
     /// Abre una app (su acceso directo).
@@ -350,6 +353,7 @@ pub fn abrir_musica() {
 /// Lo que hace un clic (lo llama app.rs).
 pub fn hacer(a: Accion) {
     match a {
+        Accion::Nada => {}
         Accion::Luna(args) => {
             correr(&args);
             olvidar();
@@ -549,9 +553,123 @@ pub fn fondo_de_panel(ui: &mut Ui, r: Rect) {
 /// Las vistas previas de Construir (app/estudio.rs) se dibujan en una pantalla con este número o mayor.
 const FOTOS: u32 = 900;
 
-/// ¿Esta pieza del escritorio Música no se ve ahora? (es de otro diseño, o no suena nada).
+/// Dónde está el menú de Inicio mientras está abierto.
+static MENU: Mutex<Option<Rect>> = Mutex::new(None);
+
+/// Anota el lugar del menú; dice si cambió.
+pub fn poner_menu(r: Option<Rect>) -> bool {
+    let Ok(mut m) = MENU.lock() else { return false };
+    let igual = match (*m, r) {
+        (None, None) => true,
+        (Some(a), Some(b)) => (a.x - b.x).abs() + (a.y - b.y).abs() + (a.w - b.w).abs() + (a.h - b.h).abs() < 1.0,
+        _ => false,
+    };
+    *m = r;
+    !igual
+}
+
+/// 2026-12-30: el menú no lleva fondo y sus letras se encimaban con las de los widgets de abajo.
+fn bajo_el_menu(r: Rect) -> bool {
+    MENU.lock().is_ok_and(|m| m.is_some_and(|m| m.x < r.right() && r.x < m.right() && m.y < r.bottom() && r.y < m.bottom()))
+}
+
+static ABIERTOS: Mutex<Option<HashMap<usize, bool>>> = Mutex::new(None);
+
+/// Las piezas sin fondo que están fuera de su orilla (2026-12-30, usuario: "la barra musical arriba sin marco"): como no llevan
+/// nada detrás, lo que tienen debajo se quita mientras están afuera.
+static SIN_FONDO: Mutex<Option<HashMap<usize, Rect>>> = Mutex::new(None);
+
+fn bajo_una_pieza(r: Rect) -> bool {
+    SIN_FONDO.lock().is_ok_and(|s| {
+        s.as_ref().is_some_and(|s| s.values().any(|m| m.x < r.right() && r.x < m.right() && m.y < r.bottom() && r.y < m.bottom()))
+    })
+}
+
+/// ¿Está guardada en su orilla? Entonces no hay nada que volver a dibujar aunque sus datos cambien.
+pub fn guardada(widget: &Widget, i: usize) -> bool {
+    !widget.edge().is_empty()
+        && !ABIERTOS.lock().is_ok_and(|a| a.as_ref().is_some_and(|a| a.get(&i).copied().unwrap_or(false)))
+}
+
+/// Lo guardado en una orilla (2026-12-30, usuario: "al ocultarlos me refería a que los pusiera como la barra de tareas, que
+/// se oculta"): queda una pestañita y la pieza sale al acercar el mouse. Devuelve qué tan afuera está (0 a 1) y su pestaña.
+pub fn cajon(ui: &mut Ui, widget: &Widget, i: usize, r: Rect, bounds: Rect, view: DeskView) -> (f32, Rect) {
+    let orilla = widget.edge();
+    let (largo, grueso) = (78.0, 30.0);
+    let f = widget.number("pestana").map_or_else(
+        || if matches!(orilla, "izquierda" | "derecha") { r.center().1 / bounds.h } else { r.center().0 / bounds.w },
+        |v| (v / 100.0).clamp(0.05, 0.95),
+    );
+    let pestana = match orilla {
+        "izquierda" => Rect::new(bounds.x, bounds.y + bounds.h * f - largo / 2.0, grueso, largo),
+        "derecha" => Rect::new(bounds.right() - grueso, bounds.y + bounds.h * f - largo / 2.0, grueso, largo),
+        "arriba" => Rect::new(bounds.x + bounds.w * f - largo / 2.0, bounds.y, largo, grueso),
+        _ => Rect::new(bounds.x + bounds.w * f - largo / 2.0, bounds.bottom() - grueso, largo, grueso),
+    };
+    if view.screen >= FOTOS {
+        return (0.0, pestana);
+    }
+    if view.editing {
+        return (if view.focus == Some(i) { 1.0 } else { 0.0 }, pestana);
+    }
+    // Desde la orilla hasta el final de la pieza, para que no se cierre en el camino.
+    let x0 = r.x.min(pestana.x);
+    let y0 = r.y.min(pestana.y);
+    let todo = Rect::new(x0, y0, r.right().max(pestana.right()) - x0, r.bottom().max(pestana.bottom()) - y0).inset(-10.0);
+    let abierto = {
+        let Ok(mut a) = ABIERTOS.lock() else { return (0.0, pestana) };
+        let e = a.get_or_insert_default().entry(i).or_insert(false);
+        *e = if *e { ui.hovered(todo) || ui.pressed } else { ui.hovered(pestana) };
+        *e
+    };
+    if let Ok(mut s) = SIN_FONDO.lock() {
+        let s = s.get_or_insert_default();
+        if abierto && widget.background == "none" {
+            s.insert(i, r);
+        } else {
+            s.remove(&i);
+        }
+    }
+    // Los cuadros siguen al mouse por estas zonas: entrar o salir de una vuelve a dibujar.
+    ui.click(if abierto { todo } else { pestana }, Action::LunaWidget(Accion::Nada));
+    (suave_en(&format!("cajon{i}"), if abierto { 1.0 } else { 0.0 }, 220.0), pestana)
+}
+
+/// Cuánto se corre la pieza hacia su orilla cuando le falta `falta` (0 a 1) para salir.
+pub fn corrida(orilla: &str, r: Rect, bounds: Rect, falta: f32) -> (f32, f32) {
+    match orilla {
+        "izquierda" => (-(r.right() - bounds.x + 30.0) * falta, 0.0),
+        "derecha" => ((bounds.right() - r.x + 30.0) * falta, 0.0),
+        "arriba" => (0.0, -(r.bottom() - bounds.y + 30.0) * falta),
+        _ => (0.0, (bounds.bottom() - r.y + 30.0) * falta),
+    }
+}
+
+/// El icono de la pestaña de cada pieza.
+pub fn icono_de(kind: &str) -> char {
+    match kind {
+        "luna_habitos" => icons::CHECK,
+        "luna_sistema" | "system" => icons::MEMORY,
+        "luna_chat" => icons::CHAT,
+        "luna_control" => icons::VOLUME_UP,
+        "luna_musica" | "music" => icons::MUSIC_NOTE,
+        "clock" | "luna_reloj" | "calendar" => icons::SCHEDULE,
+        "notes" => icons::CONTENT_PASTE,
+        _ => icons::APPS,
+    }
+}
+
+/// ¿Esta pieza no se ve ahora? (es de otro diseño de Música, no suena nada, o tiene el menú encima).
 #[must_use]
 pub fn escondida(ui: &Ui, widget: &Widget, r: Rect, view: DeskView) -> bool {
+    // Lo que el diseño decidió no enseñar. Tampoco al construir (se encimaba con lo demás): se regresa desde «Ocultas».
+    if widget.option("oculto") == "si" {
+        return true;
+    }
+    let fondo = widget.kind == "visualizer" || (widget.kind == "music" && widget.style == "luna_disco");
+    if view.screen < FOTOS && !view.editing && !fondo && (bajo_el_menu(r) || (widget.edge().is_empty() && bajo_una_pieza(r))) {
+        return true;
+    }
     view.screen < FOTOS && modo_disco(ui) && luna_vitrina::escondida(ui, widget, r, view.editing)
 }
 
@@ -566,6 +684,7 @@ pub fn draw(ui: &mut Ui, widget: &Widget, card: Rect, r: Rect, index: usize, vie
         "luna_control" if widget.style == "luna_cajon" => {},
         "luna_control" if widget.style == "luna_lateral" => lateral(ui, r),
         "luna_control" => control(ui, widget, r),
+        "luna_musica" => luna_explorar::barra_pieza(ui, r),
         _ => {}
     }
     let _ = card;
@@ -707,6 +826,8 @@ fn control(ui: &mut Ui, widget: &Widget, r: Rect) {
     let espacio = ((r.w - ancho_col * 2.0 - iconos_w) / 2.0).max(6.0);
     // Volumen
     let (con_vol, con_bri) = (widget.shows("volumen"), widget.shows("brillo"));
+    // Un monitor que no deja cambiar el brillo no ocupa lugar, si hay otra cosa que enseñar.
+    let con_bri = con_bri && (!ui.state.brightness.is_empty() || !(con_vol || widget.shows("iconos")));
     let vol = Rect::new(r.x, r.y, if con_vol { ancho_col } else { 0.0 }, r.h);
     if let Some(v) = ui.state.volume.filter(|_| con_vol) {
         let icono = if v.muted || v.percent == 0 { icons::VOLUME_OFF } else { icons::VOLUME_UP };
@@ -1195,6 +1316,9 @@ fn tiempo() -> f32 {
 fn encabezado(ui: &mut Ui, r: Rect, icono: char, titulo: &str, derecha: &str) -> f32 {
     let t = *ui.t;
     let pal = *ui.pal;
+    if ui.p.acabado != Acabado::Suave {
+        return acabado::titulo(ui, r, titulo, derecha);
+    }
     let h = t.font.normal * 1.7;
     ui.p.icon(icono, r.x + 10.0, r.y + h / 2.0, 18.0, 1.0, pal.primary);
     ui.p.text(
@@ -1231,8 +1355,12 @@ fn campo(ui: &mut Ui, widget: &Widget, r: Rect, index: usize, view: DeskView, va
     } else {
         pal.on_surface.with_alpha(0.07)
     };
-    ui.p.rect(r, r.h / 2.0, fondo);
-    if escribiendo {
+    if ui.p.acabado == Acabado::Suave {
+        ui.p.rect(r, r.h / 2.0, fondo);
+    } else {
+        ui.p.rect(Rect::new(r.x, r.bottom() - 4.0, r.w, 1.5), 0.0, if escribiendo { pal.primary } else { pal.on_surface });
+    }
+    if escribiendo && ui.p.acabado == Acabado::Suave {
         ui.p.outline(r, r.h / 2.0, 1.0, pal.primary.with_alpha(0.6));
     }
     ui.p.icon(icons::ADD, r.x + r.h / 2.0 + 2.0, r.y + r.h / 2.0, 18.0, 1.0, pal.primary);
@@ -1275,7 +1403,12 @@ fn grafica(ui: &mut Ui, r: Rect, serie: &[f32], color: Color) {
         return;
     }
     let pal = *ui.pal;
-    ui.p.rect(r, 6.0, pal.on_surface.with_alpha(0.05));
+    if ui.p.acabado == Acabado::Suave {
+        ui.p.rect(r, 6.0, pal.on_surface.with_alpha(0.05));
+    } else {
+        ui.p.rect(Rect::new(r.x, r.bottom(), r.w, 1.0), 0.0, pal.on_surface.with_alpha(0.45));
+    }
+    let relleno = if ui.p.acabado == Acabado::Lineas { 0.0 } else { 0.16 };
     let paso = r.w / (serie.len() - 1) as f32;
     let sube = entrada(150.0 + r.x * 0.2); // al aparecer, la gráfica sube desde abajo
     let punto =
@@ -1283,10 +1416,10 @@ fn grafica(ui: &mut Ui, r: Rect, serie: &[f32], color: Color) {
     for (i, v) in serie.iter().enumerate().skip(1) {
         let (x, y) = punto(i, *v);
         let ancho = paso.max(1.0);
-        ui.p.rect(Rect::new(x - ancho, y, ancho + 0.5, (r.bottom() - y).max(0.0)), 0.0, color.with_alpha(0.16));
+        ui.p.rect(Rect::new(x - ancho, y, ancho + 0.5, (r.bottom() - y).max(0.0)), 0.0, color.with_alpha(relleno));
     }
     let puntos: Vec<(f32, f32)> = serie.iter().enumerate().map(|(i, v)| punto(i, *v)).collect();
-    ui.p.polyline(&puntos, 2.0, color);
+    ui.p.polyline(&puntos, match ui.p.acabado { Acabado::Tinta => 3.0, Acabado::Lineas => 1.5, _ => 2.0 }, color);
     if let Some(&(x, y)) = puntos.last() {
         ui.p.circle(x, y, 3.0, color);
     }
@@ -1294,8 +1427,11 @@ fn grafica(ui: &mut Ui, r: Rect, serie: &[f32], color: Color) {
 
 fn barra(ui: &mut Ui, r: Rect, valor: f32, color: Color) {
     let pal = *ui.pal;
-    ui.p.rect(r, r.h / 2.0, pal.on_surface.with_alpha(0.10));
     let valor = suave(&format!("barra{:.0}_{:.0}", r.x, r.y), valor.clamp(0.0, 1.0)) * entrada(300.0 + r.y * 0.3);
+    if ui.p.acabado != Acabado::Suave {
+        return acabado::medida(ui, r, valor, color);
+    }
+    ui.p.rect(r, r.h / 2.0, pal.on_surface.with_alpha(0.10));
     let w = (r.w * valor).max(r.h);
     ui.p.rect(Rect::new(r.x, r.y, w, r.h), r.h / 2.0, color);
 }
@@ -1375,28 +1511,20 @@ fn habitos(ui: &mut Ui, widget: &Widget, r: Rect, index: usize, view: DeskView) 
     }
     // La lista: palomear hoy, y los últimos 7 días en puntitos. Al aparecer, cada fila entra deslizándose.
     let top = y + graf_h + t.spacing.medium;
-    let fila = t.font.normal * 2.1;
+    let fila = t.font.normal * if ui.p.acabado == Acabado::Suave { 2.1 } else { 1.9 };
     let caben = (((abajo - top) / fila).floor() as usize).max(1);
     for (i, h) in lista.iter().take(caben).enumerate() {
         let desliza = (1.0 - entrada(250.0 + i as f32 * 70.0)) * 28.0;
         let fr = Rect::new(r.x + desliza, top + fila * i as f32, r.w, fila - 3.0);
         let hecho = h["hoy"].as_bool().unwrap_or(false);
         let hover = ui.hovered(fr) && !view.editing;
-        ui.p.rect(
-            fr,
-            fr.h / 2.0,
-            if hecho {
-                pal.primary.with_alpha(0.18)
-            } else if hover {
-                pal.on_surface.with_alpha(0.08)
-            } else {
-                pal.on_surface.with_alpha(0.04)
-            },
-        );
+        acabado::renglon(ui, fr, hecho, hover);
         let dd = fr.h * 0.62;
         let cx = fr.x + 6.0 + dd / 2.0;
         let cy = fr.y + fr.h / 2.0;
-        if hecho {
+        if ui.p.acabado != Acabado::Suave {
+            acabado::marca(ui, cx, cy, dd / 2.0, hecho);
+        } else if hecho {
             ui.p.circle(cx, cy, dd / 2.0, pal.primary);
             ui.p.icon(icons::CHECK, cx, cy, dd * 0.8, 1.0, pal.on_primary);
         } else {
@@ -1556,7 +1684,7 @@ fn sistema(ui: &mut Ui, widget: &Widget, r: Rect) {
         for (i, f) in fans.iter().enumerate() {
             let cx = r.x + cw * i as f32;
             let chip = Rect::new(cx + 2.0, yy, cw - 4.0, fila * 1.1);
-            ui.p.rect(chip, chip.h / 2.0, pal.on_surface.with_alpha(0.06));
+            let _ = acabado::boton(ui, chip, false);
             ui.p.text(
                 &format!("{}  {} rpm", f["nombre"].as_str().unwrap_or(""), f["rpm"].as_i64().unwrap_or(0)),
                 chip,
@@ -1583,6 +1711,57 @@ fn lineas(ui: &mut Ui, texto: &str, ancho: f32, estilo: TextStyle) -> f32 {
             (w / ancho.max(1.0)).ceil().max(1.0)
         })
         .sum()
+}
+
+/// Sin las marcas de Markdown que escribe el modelo («**52 °C**»): aquí no se dibujan negritas.
+fn sin_marcas(texto: &str) -> String {
+    texto.lines().map(|l| {
+        let l = l.trim_end().replace("**", "").replace("__", "").replace('`', "");
+        let dentro = l.trim_start();
+        let sangria = &l[..l.len() - dentro.len()];
+        if let Some(titulo) = dentro.strip_prefix('#') {
+            titulo.trim_start_matches('#').trim_start().to_string()
+        } else if let Some(punto) = dentro.strip_prefix("* ").or_else(|| dentro.strip_prefix("- ")) {
+            format!("{sangria}• {}", punto.trim_start())
+        } else {
+            l
+        }
+    }).collect::<Vec<_>>().join("\n")
+}
+
+/// El principio de `texto` que ocupa `caben` líneas, con «…».
+fn que_quepa(ui: &mut Ui, texto: &str, ancho: f32, estilo: TextStyle, caben: f32) -> String {
+    let letras: Vec<char> = texto.chars().collect();
+    let corta = |n: usize| letras[..n].iter().collect::<String>().trim_end().to_string() + "…";
+    let (mut lo, mut hi) = (0, letras.len());
+    while lo < hi {
+        let m = (lo + hi).div_ceil(2);
+        if lineas(ui, &corta(m), ancho, estilo) <= caben { lo = m } else { hi = m - 1 }
+    }
+    corta(lo)
+}
+
+/// 2026-12-30, usuario: "que moon diseñe los widgets dependiendo el wallpaper", "eso lo debe hacer moon". Con un fondo que no
+/// ha visto, Moon le pide a Ollama que lo mire y elija letra, reloj y formas, y acomoda sus widgets donde no hay dibujo. Una
+/// vez por fondo: lo que la persona cambie después en Construir se queda hasta el próximo.
+pub fn adaptar_al_fondo(fondo: &str) {
+    static PEDIDO: Mutex<String> = Mutex::new(String::new());
+    let Ok(mut pedido) = PEDIDO.lock() else { return };
+    if cfg!(test) || fondo.is_empty() || *pedido == fondo {
+        return;
+    }
+    *pedido = fondo.to_string();
+    if datos("luna_fondo_adaptado.json")["fondo"] != fondo {
+        moon_shell::log::line("diseño: fondo nuevo, Ollama lo está mirando para adaptar los widgets");
+        correr(&["adaptar_al_fondo".into(), fondo.to_string()]);
+    }
+}
+
+/// Al empezar a escribir en el chat, Luna se va cargando: para cuando mandas el mensaje ya está despierta.
+pub fn va_a_escribir(kind: &str) {
+    if kind == "luna_chat" {
+        correr(&["chat_despierta".into()]);
+    }
 }
 
 fn chat(ui: &mut Ui, widget: &Widget, r: Rect, index: usize, view: DeskView) {
@@ -1612,18 +1791,8 @@ fn chat(ui: &mut Ui, widget: &Widget, r: Rect, index: usize, view: DeskView) {
             cy += chip_h + 4.0;
         }
         let rect = Rect::new(cx, cy, cw, chip_h);
-        let elegido = *nombre == para;
-        ui.p.rect(
-            rect,
-            chip_h / 2.0,
-            if elegido { pal.primary } else { pal.on_surface.with_alpha(0.08) },
-        );
-        ui.p.text(
-            nombre,
-            rect,
-            estilo.center(),
-            if elegido { pal.on_primary } else { pal.on_surface },
-        );
+        let color = acabado::boton(ui, rect, *nombre == para);
+        ui.p.text(nombre, rect, estilo.center(), color);
         if !view.editing {
             ui.click(rect, Action::LunaWidget(Accion::Luna(vec!["chat_para".into(), nombre.clone()])));
         }
@@ -1664,13 +1833,22 @@ fn chat(ui: &mut Ui, widget: &Widget, r: Rect, index: usize, view: DeskView) {
     let mut yb = abajo;
     for m in mensajes.iter().rev() {
         let de = m["de"].as_str().unwrap_or("");
-        let texto = m["texto"].as_str().unwrap_or("");
+        let texto = &sin_marcas(m["texto"].as_str().unwrap_or(""));
         let mio = de == "Tú";
-        let n = lineas(ui, texto, ancho_burbuja - 20.0, texto_estilo);
-        let alto = n * linea_h + 14.0 + if mio { 0.0 } else { nombre_h };
-        if yb - alto < arriba {
-            break;
+        let extra = 14.0 + if mio { 0.0 } else { nombre_h };
+        let mut n = lineas(ui, texto, ancho_burbuja - 20.0, texto_estilo);
+        let mut recortado = String::new();
+        if yb - (n * linea_h + extra) < arriba {
+            // Lo último que se dijo siempre se ve: si no cabe, su principio (2026-12-30: el chat quedaba vacío).
+            let caben = ((yb - arriba - extra) / linea_h).floor();
+            if yb < abajo || caben < 1.0 {
+                break;
+            }
+            recortado = que_quepa(ui, texto, ancho_burbuja - 20.0, texto_estilo, caben);
+            n = lineas(ui, &recortado, ancho_burbuja - 20.0, texto_estilo);
         }
+        let texto = if recortado.is_empty() { texto } else { &recortado };
+        let alto = n * linea_h + extra;
         yb -= alto;
         let (w_txt, _) = ui.p.measure(texto.lines().max_by_key(|l| l.len()).unwrap_or(""), texto_estilo);
         let autor = (!mio).then(|| {
@@ -1686,7 +1864,7 @@ fn chat(ui: &mut Ui, widget: &Widget, r: Rect, index: usize, view: DeskView) {
         ui.p.rect(
             burbuja,
             12.0,
-            if mio { pal.primary.with_alpha(0.22) } else { pal.on_surface.with_alpha(0.07) },
+            if mio { pal.primary.mix(pal.surface, 0.62).with_alpha(0.80) } else { pal.surface.with_alpha(0.62) },
         );
         let mut ty = burbuja.y + 6.0;
         if let Some(autor) = &autor {
@@ -1740,18 +1918,8 @@ fn apps(ui: &mut Ui, r: Rect, index: usize, view: DeskView) {
             cy += chip_h + 4.0;
         }
         let rect = Rect::new(cx, cy, cw, chip_h);
-        let elegido = i == tab;
-        ui.p.rect(
-            rect,
-            chip_h / 2.0,
-            if elegido { pal.primary } else { pal.on_surface.with_alpha(0.08) },
-        );
-        ui.p.text(
-            &etiqueta,
-            rect,
-            estilo.center(),
-            if elegido { pal.on_primary } else { pal.on_surface },
-        );
+        let color = acabado::boton(ui, rect, i == tab);
+        ui.p.text(&etiqueta, rect, estilo.center(), color);
         if !view.editing {
             ui.click(rect, Action::LunaWidget(Accion::Pestana(index, i)));
         }
@@ -2472,6 +2640,11 @@ pub fn mostrar_video_musica(visible: bool) {
     VIDEO_MUSICA.store(visible, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// ¿Lo que se ve detrás es el video de la canción?
+pub fn con_video_detras() -> bool {
+    VIDEO_MUSICA.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn video_musica_fallido(ruta: PathBuf) {
     if let Ok(mut ultima) = VIDEO_FALLIDO.lock() {
         *ultima = Some(ruta);
@@ -3085,12 +3258,24 @@ fn pistas_letra(linea: &moon_core::lyrics::Line, posicion: Duration, indice: usi
     let (palabras, edades) = if linea.words.is_empty() {
         linea.text.split_whitespace().map(|p| (p.to_string(), edad(linea.at))).unzip()
     } else {
+        // 2026-12-30: hay letras con un tiempo por SÍLABA («me», «mo», «ria»); cada una salía como si fuera una palabra.
+        // Se juntan las que van pegadas; en japonés o chino no hay espacios, y ahí cada marca sigue sola.
+        let de_palabra = |c: char| (c.is_alphanumeric() || matches!(c, '\'' | '’' | '-')) && c < '\u{2e80}';
         let mut anterior = 0;
-        linea.words.iter().filter_map(|marca| {
-            let texto = linea.text.get(anterior..marca.end)?.trim();
+        let mut juntas: Vec<(String, Option<f32>)> = Vec::new();
+        for marca in &linea.words {
+            let Some(trozo) = linea.text.get(anterior..marca.end) else { continue };
+            let pegada = linea.text[..anterior].chars().next_back().is_some_and(de_palabra)
+                && trozo.chars().next().is_some_and(de_palabra);
             anterior = marca.end;
-            (!texto.is_empty()).then(|| (texto.to_string(), edad(marca.at)))
-        }).unzip()
+            let texto = trozo.trim();
+            match juntas.last_mut() {
+                Some((palabra, _)) if pegada => palabra.push_str(texto),
+                _ if texto.is_empty() => {}
+                _ => juntas.push((texto.to_string(), edad(marca.at))),
+            }
+        }
+        juntas.into_iter().unzip()
     };
     LineaCantada { indice, por_palabra: !linea.words.is_empty(), palabras, edades }
 }
@@ -3152,6 +3337,25 @@ mod pruebas_instante_letra {
         assert_eq!(pistas_letra(&linea, ms(999), 0).edades, vec![None, None, None]);
         assert_eq!(pistas_letra(&linea, ms(1250), 0).edades, vec![Some(0.25), Some(0.0), None]);
         assert_eq!(pistas_letra(&linea, ms(1000), 0).edades, vec![Some(0.0), None, None]);
+    }
+
+    #[test]
+    fn las_silabas_se_juntan_en_su_palabra() {
+        let linea = |texto: &str, fines: &[usize]| moon_core::lyrics::Line {
+            at: Duration::from_secs(1), text: texto.into(),
+            words: fines.iter().enumerate().map(|(i, &end)| moon_core::lyrics::Word { at: Duration::from_secs(1 + i as u64), end }).collect()
+        };
+        let pistas = pistas_letra(&linea("don't re-member me", &[3, 5, 9, 12, 15, 18]), Duration::from_secs(9), 0);
+        assert_eq!(pistas.palabras, ["don't", "re-member", "me"]);
+        assert_eq!(pistas.edades, [Some(8.0), Some(6.0), Some(3.0)], "cuenta desde su primera sílaba");
+        let japones = pistas_letra(&linea("教えて", &[3, 6, 9]), Duration::from_secs(9), 0);
+        assert_eq!(japones.palabras, ["教", "え", "て"]);
+    }
+
+    #[test]
+    fn el_chat_no_ensena_las_marcas_del_modelo() {
+        assert_eq!(sin_marcas("Tiene **52.0 °C**.\n## Datos\n* **RAM:** 7 GB\n  - `C:` libre"),
+            "Tiene 52.0 °C.\nDatos\n• RAM: 7 GB\n  • C: libre");
     }
 
     #[test]
@@ -3409,7 +3613,7 @@ fn letra_cinetica(
 fn anillo_letra(ui: &mut Ui, cx: f32, cy: f32, radio: f32, medio: f32, alto: f32,
     acento: Color, cola: bool) {
     // 2026-12-18: las favoritas traen la letra dentro de su edit (video de fondo): aquí no se dibuja otra encima.
-    if edit_sonando() {
+    if edit_sonando() || luna_motor::abierta() {
         return;
     }
     let Some(track) = ui.state.media.clone() else { return };
@@ -3424,13 +3628,24 @@ fn anillo_letra(ui: &mut Ui, cx: f32, cy: f32, radio: f32, medio: f32, alto: f32
     // los 4 lugares alrededor del disco
     let margen = 40.0;
     let arriba = (cy - alto / 2.0 + 120.0).max(cy - radio - 260.0);
+    // Con el reproductor de Sona, abajo está su barra y arriba su buscador: la letra quedaba tapada (2026-12-30).
+    let abajo = if luna_motor::propio() { ALTO_BARRA_SONA } else { 40.0 };
     let lugares = [
         Rect::new(cx - medio + margen, cy - 300.0, medio - radio - margen - 70.0, 600.0),
         Rect::new(cx - medio + 140.0, arriba, 2.0 * medio - 280.0, cy - radio - 30.0 - arriba),
         Rect::new(cx + radio + 70.0, cy - 300.0, medio - radio - margen - 70.0, 600.0),
-        Rect::new(cx - medio + 140.0, cy + radio + 30.0, 2.0 * medio - 280.0, (cy + alto / 2.0 - 40.0) - (cy + radio + 30.0)),
+        Rect::new(cx - medio + 140.0, cy + radio + 30.0, 2.0 * medio - 280.0, (alto / 2.0 - abajo) - (radio + 30.0)),
     ];
-    let elegido = if cola {
+    let lugares: Vec<Rect> = lugares.into_iter().filter(|l| l.w >= 72.0 && l.h >= 86.0).collect();
+    if lugares.is_empty() {
+        return;
+    }
+    let elegido = if cola && luna_motor::propio() {
+        // A los lados del aro de portadas.
+        let ancho = medio - (radio + 78.0 + 59.0) - margen - 20.0;
+        let x = if (indice * perfil.recorrido + semilla as usize) % 2 == 0 { cx - medio + margen } else { cx + medio - margen - ancho };
+        Rect::new(x, cy - 220.0, ancho, 440.0)
+    } else if cola {
         // Fuera del aro de portadas y de sus acciones, también cuando la letra sigue sonando.
         let banda = (alto / 2.0 - radio - 78.0 - 59.0).max(40.0);
         Rect::new(cx - medio * 0.65, cy - alto / 2.0 + 10.0, medio * 1.3, banda)
@@ -3451,6 +3666,9 @@ fn anillo_letra(ui: &mut Ui, cx: f32, cy: f32, radio: f32, medio: f32, alto: f32
         letra_cinetica(ui, lugar, &linea.palabras, &linea.edades, &estilo, semilla, colores, acento);
     }
 }
+
+/// Lo que ocupan abajo la barra del reproductor de Sona y su aire.
+const ALTO_BARRA_SONA: f32 = 130.0;
 
 /// El punto del aro de radio `radio` en el ángulo `angulo` (0 = arriba, a favor del reloj).
 fn punto_arco_vinilo(cx: f32, cy: f32, radio: f32, angulo: f32) -> (f32, f32) {

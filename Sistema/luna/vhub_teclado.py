@@ -233,6 +233,57 @@ def poner_luces(estado):
     return actual
 
 
+# Los efectos que el Neon75 HE hace solo, sin gastar nada de la PC (nombres y números de V HUB 4.0.11, neon75ProMainLightData).
+EFECTOS = {
+    "fijo": (1, "todas las teclas prendidas, quietas"), "respirar": (2, "suben y bajan despacio"), "ola": (4, "una ola cruza el teclado"),
+    "ondas": (5, "ondas que se abren"), "estrellas": (6, "teclas que brillan al azar"), "corriente": (7, "una corriente que fluye"),
+    "sombra": (8, "se prende la tecla que tocas y se apaga despacio"), "montanas": (9, "picos que suben y bajan"),
+    "seno": (10, "una línea que ondea"), "fuente": (11, "sube desde abajo, como fuente"), "giro": (15, "gira alrededor del centro"),
+    "nieve": (17, "caen puntos de luz, como nieve, pétalos o gotas"), "fugaz": (18, "rayas que caen, como estrellas fugaces")}
+ANTES = RESTAURAR.with_name("teclado_antes_del_diseno.json")
+
+
+def bancos(d):
+    """El diseño de Moon en los dos bancos del teclado: las teclas con su efecto y color, y los lados con el segundo color."""
+    v, b = d["velocidad"], d["brillo"]  # palabra de Moon, o de 0 a 100 si la persona movió el deslizador
+    paso = {"lenta": 3, "media": 2, "rapida": 1}[v] if isinstance(v, str) else round(4 - v / 25)  # al revés: 0 es lo más rápido
+    luz = {"tenue": 1, "medio": 3, "fuerte": 4}[b] if isinstance(b, str) else round(b / 25)
+    vivos = [c for c in d["rgb"] if any(c)] or [[255, 255, 255]]
+    return {"crudo": [GET_MAIN_LIGHT, EFECTOS[d["efecto"]][0], paso, luz, 7, *vivos[0]],
+            "lateral": [GET_SIDE_LIGHT, 1, 0, luz, 7, *vivos[-1]]}
+
+
+def disenar(d):
+    """Pone el diseño (una sola vez: lo recuerda el teclado). True si quedó o si no hay nada que poner."""
+    if not d:
+        return True
+    actual = leer_luces()
+    if not actual:
+        return False
+    if not ANTES.exists():
+        ANTES.parent.mkdir(parents=True, exist_ok=True)
+        ANTES.write_text(json.dumps(actual), encoding="utf-8")
+    nuevo = bancos(d)
+    if not actual.get("lateral"):
+        nuevo["lateral"] = None
+    if all(not nuevo[k] or actual[k][1:8] == nuevo[k][1:8] for k in nuevo):
+        return True
+    return bool(poner_luces(nuevo))
+
+
+def soltar_diseno():
+    """El teclado como estaba antes de que Moon lo diseñara."""
+    try:
+        antes = json.loads(ANTES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    try:
+        if poner_luces(antes):
+            ANTES.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def configurar():
     luces = leer_luces()
     if not luces:

@@ -69,7 +69,9 @@ def test_cliente_con_servidor_falso():
                         break
                     cuerpo, datos = datos[16:16 + n], datos[16 + n:]
                     recibido.append((disp, tipo, cuerpo))
-                    if tipo == luces.CONTEO:
+                    if tipo == luces.VERSION:
+                        c.sendall(luces.paquete(0, 40, struct.pack("<I", 0)))
+                    elif tipo == luces.CONTEO:
                         c.sendall(luces.paquete(0, 0, struct.pack("<I", 2)))
                     elif tipo == luces.DATOS:
                         c.sendall(luces.paquete(disp, 1, controlador(3 if disp == 0 else 0)))

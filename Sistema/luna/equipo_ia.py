@@ -15,6 +15,9 @@ from pydantic import BaseModel, Field, create_model
 from . import nucleo, taller
 
 CLAVES = ("encendida", "minutos_despierta", "modelo", "num_ctx", "en_juego")
+# Lo que Luna lee en cada mensaje (reglas, funciones y tu equipo) ya mide ~4050 tokens: en 4096 no queda sitio para contestar,
+# se corta y hay que repetir todo (2026-12-30). Es un límite medido, no una preferencia.
+CTX_MINIMO = 8192
 
 
 def _ruta():
@@ -42,6 +45,7 @@ def ajustes(cfg):
         base.update({k: v for k, v in leer().items() if k in CLAVES})
         if base.get("encendida"):
             base["ollama_solo_al_pedir"] = base["encendida"] == "al_pedir"
+        base["num_ctx"] = max(CTX_MINIMO, base.get("num_ctx") or 0)
     return base
 
 
@@ -85,7 +89,6 @@ def configurar(cfg):
                            modelo=(Literal[tuple(rapidos or posibles)], ...),
                            encendida=(Literal["siempre", "al_pedir"], ...),
                            minutos_despierta=(int, Field(ge=1, le=60)),
-                           num_ctx=(Literal[4096, 8192], ...),
                            en_juego=(Literal["procesador", "esperar"], ...),
                            motivo=(str, Field(min_length=40, max_length=900)))
     actual = (cfg.get("cerebro") or {}).get("modelo")
@@ -95,15 +98,13 @@ def configurar(cfg):
             "Eres Luna (Ollama). Decide TU configuración para este equipo usando solo lo medido. "
             "encendida=siempre: tu servicio queda prendido y contestas antes, pero ocupa memoria aunque nadie te use; "
             "al_pedir: te apagas y despiertas cuando te hablan; las vigías siguen corriendo como scripts sin ti. "
-            "minutos_despierta: cuánto te quedas en memoria tras contestar. num_ctx 8192 ocupa ~0.8 GB más que 4096. "
+            "minutos_despierta: cuánto te quedas en memoria tras contestar; dormida, la siguiente respuesta tarda lo que tarda en cargar. "
             "en_juego: procesador = contestas lento sin quitar VRAM al juego; esperar = no piensas mientras juega. "
             "Explica el motivo en español, en 3 frases cortas, solo con cifras medidas."},
-        {"role": "user", "content": texto}], esquema, options={"num_ctx": 4096, "num_predict": 500}).model_dump()
-    if d["num_ctx"] == 8192 and vram and modelos[d["modelo"]] + 2.1 > vram:
-        d["num_ctx"] = 4096
-        d["motivo"] += " (El código bajó el contexto a 4096: con 8192 no cabía en la GPU.)"
+        {"role": "user", "content": texto}], esquema, options={"num_ctx": CTX_MINIMO, "num_predict": 500}).model_dump()
+    d["num_ctx"] = CTX_MINIMO
     from .cerebro import _numeros_sin_dato
-    if _numeros_sin_dato(d["motivo"], texto + " 4096 8192 0.8 1.3"):
+    if _numeros_sin_dato(d["motivo"], texto + " 8192 1.3"):
         d["motivo"] += "\n(Alguna cifra del motivo no sale de lo medido.) Lo medido:\n" + texto
     guardar(d)
     return describir(d)

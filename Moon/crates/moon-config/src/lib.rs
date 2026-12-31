@@ -161,7 +161,8 @@ section!(
         mode: Mode = Mode::Dark,
         /// Material scheme variant: tonalSpot, vibrant, expressive, neutral,
         /// monochrome, fidelity, content, rainbow, fruitSalad.
-        variant: String = "tonalSpot".into(),
+        /// Moon's own llamativos: the wallpaper's most striking colours as they are.
+        variant: String = "llamativos".into(),
     }
 );
 
@@ -385,6 +386,11 @@ section!(
         clock: BarClock = BarClock::default(),
         scroll_actions: ScrollActions = ScrollActions::default(),
         popouts: BarPopouts = BarPopouts::default(),
+        /// Moon: what the bar is drawn on: empty (its usual glass), `none`,
+        /// `solid` or `obra` (a panel in the strokes of the wallpaper).
+        look: String = String::new(),
+        /// Moon: the strokes of that panel (`acabado`, `motivo_titulo`…).
+        options: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new(),
         /// Apps pinned to the bar, in order (`shell:AppsFolder\…` ids or
         /// program paths). Unset, the bar shows Windows' taskbar pins; the
         /// first pin or unpin in the bar starts this list from them.
@@ -643,7 +649,7 @@ pub const WIDGET_STYLES: &[(&str, &[&str])] = &[
         "clock",
         &[
             "digital", "analog", "stacked", "flip", "neon", "words", "rings", "dots", "orbit",
-            "gradient", "lcd", "outline",
+            "gradient", "lcd", "outline", "obra",
         ],
     ),
     (
@@ -713,6 +719,16 @@ impl Widget {
         self.options.get(key).map_or("", String::as_str)
     }
 
+    /// Moon: the screen edge it is tucked away on (`izquierda`, `derecha`, `arriba`, `abajo`), coming out like an
+    /// auto-hidden taskbar; empty when it is always in sight.
+    #[must_use]
+    pub fn edge(&self) -> &str {
+        match self.option("orilla") {
+            o @ ("izquierda" | "derecha" | "arriba" | "abajo") => o,
+            _ => "",
+        }
+    }
+
     /// Its own `key` as a number.
     #[must_use]
     pub fn number(&self, key: &str) -> Option<f32> {
@@ -759,7 +775,11 @@ impl Widget {
     }
 }
 
-/// Smallest size of each widget kind, in logical pixels.
+/// The least side of a widget: enough to see and grab it.
+pub const WIDGET_LEAST: f32 = 8.0;
+
+/// The room each widget kind needs to lay out its parts, in logical pixels.
+/// It is not a limit: a smaller widget is laid out at this size and scaled.
 #[must_use]
 pub fn widget_min_size(kind: &str, style: &str) -> (f32, f32) {
     // Each style needs its own room: below it, its parts would overlap.
@@ -793,6 +813,11 @@ pub fn widget_min_size(kind: &str, style: &str) -> (f32, f32) {
         ("claude", "chart") => (270.0, 200.0),
         ("claude", _) => (270.0, 160.0),
         ("luna_lista", _) => (220.0, 160.0),
+        ("luna_musica", _) => (460.0, 96.0),
+        ("luna_sistema", _) => (380.0, 440.0),
+        ("luna_control", "") => (240.0, 330.0),
+        ("luna_habitos" | "luna_chat", _) => (380.0, 360.0),
+        ("luna_apps", _) => (380.0, 400.0),
         ("visualizer", "circle" | "pulse") => (150.0, 150.0),
         ("visualizer", _) => (160.0, 70.0),
         _ => (120.0, 80.0),
@@ -841,6 +866,7 @@ pub fn widget_size(kind: &str, style: &str) -> (f32, f32) {
         ("luna_lista", "abanico") => (808.0, 372.0),
         ("luna_lista", _) => (330.0, 600.0),
         ("luna_control", _) => (260.0, 370.0),
+        ("luna_musica", _) => (680.0, 112.0),
         ("luna_sistema" | "luna_apps", _) => (460.0, 540.0),
         ("luna_habitos" | "luna_chat", _) => (460.0, 450.0),
         ("visualizer", "circle" | "pulse") => (240.0, 240.0),
@@ -1164,14 +1190,16 @@ impl Config {
             {
                 w.color = "primary".into();
             }
-            if !matches!(w.background.as_str(), "glass" | "liquid" | "solid" | "none") {
+            if !matches!(w.background.as_str(), "glass" | "liquid" | "solid" | "none" | "obra") {
                 w.background = "glass".into();
             }
-            let (min_w, min_h) = widget_min_size(&w.kind, &w.style);
-            w.width = w.width.clamp(min_w, 2000.0);
-            w.height = w.height.clamp(min_h, 2000.0);
-            w.x = w.x.clamp(0.0, 0.98);
-            w.y = w.y.clamp(0.0, 0.98);
+            // Moon (2026-12-30, usuario: "los tamaños no deben tener un límite"): only what could not be drawn or
+            // grabbed again is refused. Under its style's least size a widget is drawn whole, just smaller; one larger
+            // than the screen may start outside of it.
+            w.width = w.width.clamp(WIDGET_LEAST, 100_000.0);
+            w.height = w.height.clamp(WIDGET_LEAST, 100_000.0);
+            w.x = w.x.clamp(-100.0, 0.98);
+            w.y = w.y.clamp(-100.0, 0.98);
             w.tilt = w.tilt.clamp(-35.0, 35.0);
         }
         let s = &mut self.services;

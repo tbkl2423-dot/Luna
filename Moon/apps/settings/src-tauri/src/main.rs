@@ -98,14 +98,17 @@ async fn scheme_preview(
         // SAFETY: COM for this blocking worker thread only.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let source = match theme.source {
-            SchemeSource::Wallpaper => moon_shell::wallpaper::current()
+            // Moon: the same colours the desktop takes, not Material You's (Construir showed peach for a red wallpaper).
+            SchemeSource::Wallpaper => moon_shell::wallpaper::engine()
                 .and_then(|path| moon_shell::wallpaper::pixels(&path))
-                .and_then(|pixels| moon_theme::source_from_pixels(&pixels)),
+                .or_else(|| moon_shell::wallpaper::current().and_then(|path| moon_shell::wallpaper::pixels(&path)))
+                .and_then(|pixels| moon_theme::Llamativos::de(&pixels)),
             SchemeSource::Accent => moon_shell::system::accent_color()
-                .map(|[r, g, b]| (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)),
-            SchemeSource::Custom => moon_config::parse_hex(&theme.source_color),
+                .map(|[r, g, b]| (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
+                .map(moon_theme::Llamativos::de_uno),
+            SchemeSource::Custom => moon_config::parse_hex(&theme.source_color).map(moon_theme::Llamativos::de_uno),
         }
-        .unwrap_or(moon_theme::DEFAULT_SOURCE);
+        .unwrap_or(moon_theme::Llamativos::de_uno(moon_theme::DEFAULT_SOURCE));
         let dark = match theme.mode {
             Mode::Dark => true,
             Mode::Light => false,
@@ -115,9 +118,9 @@ async fn scheme_preview(
             .into_iter()
             .find(|v| v.id() == theme.variant)
             .unwrap_or_default();
-        let p = moon_theme::Theme::from_source(source, dark, variant).palette;
+        let p = moon_theme::Theme::del_fondo(source, dark, variant).palette;
         let roles = [
-            ("source", moon_theme::Color::from_u32(source)),
+            ("source", moon_theme::Color::from_u32(source.fuente)),
             ("primary", p.primary),
             ("onPrimary", p.on_primary),
             ("primaryContainer", p.primary_container),

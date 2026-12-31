@@ -729,11 +729,11 @@ fn vitrina(ui: &mut Ui, r: Rect, a: Ajustes) {
     luz(ui, r, &a, &paleta, l.e, presencia);
     let sueltas = sueltas(ui); // el reloj, la lista y la letra son piezas del escritorio: se dibujan aparte
     if a.reloj && !sueltas {
-        let (w, color) = (Widget { kind: "clock".into(), ..Widget::default() }, if suena { vivo(paleta[0], 0.62) } else { BLANCO });
+        let (w, color) = (Widget { kind: "clock".into(), ..Widget::default() }, if suena { vivo(paleta[0], LUZ_RELOJ) } else { BLANCO });
         reloj(ui, l.reloj, l.e, &fecha_de(ui, &w), &hora_de(ui, &w), color, "");
     }
     let Some(track) = track.filter(|t| titulo_real(&t.title)) else { return sin_cancion(ui, l.barra, l.e) };
-    if suena {
+    if suena && !luna_motor::abierta() {
         let salta = es_motor(&track.app) && !saltando();
         if a.lista && !sueltas {
             let giro = ui.p.begin_tilt(l.lista, 26.0, 0.0);
@@ -950,6 +950,9 @@ pub(super) fn corto(ui: &mut Ui, texto: &str, estilo: TextStyle, ancho: f32) -> 
     letras[..lo].iter().collect::<String>().trim_end().to_string() + "…"
 }
 
+/// Qué tan claro va el reloj con el color del álbum: con menos no se leía sobre los videos.
+const LUZ_RELOJ: f32 = 0.80;
+
 /// El reloj de Vitrina: la fecha y, debajo, la hora delgada y estirada. `letra` vacía = la suya.
 fn reloj(ui: &mut Ui, r: Rect, e: f32, fecha: &str, texto: &str, color: Color, letra: &str) {
     con_sombra(ui, fecha, Rect::new(r.x, r.y, r.w, 26.0 * e), TextStyle::new(20.0 * e).weight(650.0).center(), color);
@@ -1157,6 +1160,10 @@ pub(super) fn escondida(ui: &Ui, w: &Widget, r: Rect, editando: bool) -> bool {
     if editando || (suya && !sueltas(ui)) {
         return false;
     }
+    // 2026-12-30: las estadísticas y el buscador de Sona tapaban media lista de canciones.
+    if (!en.is_empty() || matches!(w.kind.as_str(), "luna_lista" | "lyrics")) && luna_motor::abierta() {
+        return true;
+    }
     let suena = suena_vinilo(ui.state.media.as_ref());
     let callada = match w.kind.as_str() {
         "clock" | "luna_reloj" => en == "vitrina" && !a.reloj,
@@ -1203,7 +1210,7 @@ pub fn reloj_pieza(ui: &mut Ui, w: &Widget, r: Rect) {
     let alto = 306.0 * e;
     let caja = Rect::new(r.x, r.y + (r.h - alto) / 2.0, r.w, alto);
     let color = color_propio(ui, w).unwrap_or_else(|| {
-        if suena_vinilo(ui.state.media.as_ref()) { vivo(colores(ui, &ajustes())[0], 0.62) } else { tinta_de(w) }
+        if suena_vinilo(ui.state.media.as_ref()) { vivo(colores(ui, &ajustes())[0], LUZ_RELOJ) } else { tinta_de(w) }
     });
     let (fecha, hora) = (fecha_de(ui, w), hora_de(ui, w));
     reloj(ui, caja, e, &fecha, &hora, color, &w.font);

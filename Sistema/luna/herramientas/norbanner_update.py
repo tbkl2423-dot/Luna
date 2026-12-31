@@ -797,6 +797,8 @@ PARCHES_POSTER = [
 TODOS = PARCHES + SUBIR_MOON_IA + PARCHES_PANEL + PARCHES_MOON + PARCHES_POSTER + PARCHES_MOON_IA
 
 def carpeta(version):
+    if version and version_codigo(rutas.MOON) == version:  # el código de Moon vive ahí; una copia en Fuentes se quedaba vieja (2026-12-30)
+        return rutas.MOON
     return FUENTES / f"Norbanner-{version}"
 
 

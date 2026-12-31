@@ -12,12 +12,13 @@ MANDOS = {
     "norbanner": ("barra y marco de Moon: lado, ocultar, qué muestra, menú, iconos, color, ciudad", "escritorio"),
     "escritorio": ("cambiar a un escritorio guardado (Música, Juego, Limpio, Home)", "escritorio"),
     "widgets_luna": ("poner o quitar un widget del escritorio (no arregla los que fallan)", "escritorio"),
-    "estilo_musica": ("diseño del escritorio Música: disco, sona o vitrina; su video de fondo, tipo de letra y colores", "escritorio"),
+    "estilo_musica": ("SOLO el escritorio Música: disco, sona o vitrina; su video de fondo, tipo de letra y colores", "escritorio"),
     "ordenar_escritorios": ("renombrar, vaciar o decir para qué es un escritorio y qué luces, ventiladores y "
                             "rendimiento lleva", "escritorio"),
     "fondo_video": ("video de fondo", "escritorio"),
+    "adaptar_widgets": ("diseñar o rediseñar TODO el escritorio (widgets, reloj, letras, barra de tareas, luces LED) según el fondo, o poner una de las 4 propuestas de Moon", "escritorio"),
     "tema": ("Windows oscuro o claro", "escritorio"),
-    "luces": ("QUÉ siguen las luces LED de la PC: la pantalla, el fondo, la música, un color fijo, un efecto; o apagarlas", "escritorio"),
+    "luces": ("QUÉ siguen las luces LED de la PC: el diseño de Moon, la pantalla, el fondo, la música, un color fijo, un efecto; o apagarlas", "escritorio"),
     "ajustar_luces": ("CÓMO se ven los LED: brillo, más lentas o rápidas, un color distinto en cada LED o varios por ventilador", "escritorio"),
     "ventiladores": ("TODO lo de ventiladores: ruido, velocidad, y que se ajusten solos según lo que haces", "optimizar"),
     "rendimiento_automatico": ("que la PC cambie sola, o deje de cambiar, su modo de rendimiento y energía; nada de ventiladores", "optimizar"),
@@ -40,6 +41,8 @@ VECINOS = {
     "red_pc": "Si habló de su router, usa el mando router. Si solo quiere medir, pedir_sistema con area=pruebas.",
     "grafica": "Si pidió drivers nuevos, usa pedir_sistema con area=drivers.",
     "widgets_luna": "Si un widget falla o quiere otro diseño, usa pedir_sistema con area=escritorio.",
+    "estilo_musica": "Si pidió diseñar el escritorio sin decir que el de Música, usa el mando adaptar_widgets.",
+    "adaptar_widgets": "Si no dijo cuál propuesta quiere, args={}: así Moon diseña otras nuevas. Si dijo cómo le gusta siempre (de qué lado, sin marco, qué estilo), va en gustos.",
     "norbanner": "Si la barra o el menú fallan o se traban, usa pedir_sistema con area=escritorio.",
 }
 MAX_MANUAL = 3000  # 4096 tokens de contexto: el manual no puede comerse la conversación

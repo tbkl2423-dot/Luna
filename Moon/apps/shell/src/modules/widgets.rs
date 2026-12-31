@@ -194,8 +194,13 @@ pub fn fit_layout(widgets: &[Widget], from: &[(f32, f32)], to: &[(f32, f32)]) ->
             .unwrap_or((tw, th));
         let ratio = (tw / fw).min(th / fh);
         let (mw, mh) = moon_config::widget_min_size(&w.kind, &w.style);
-        w.width = (w.width * ratio).max(mw).min(tw * 0.9).max(1.0);
-        w.height = (w.height * ratio).max(mh).min(th * 0.9).max(1.0);
+        // What the user made tiny or larger than its screen stays that way.
+        let fit = |v: f32, least: f32, had: f32, has: f32| {
+            let v = (v * ratio).max(least.min(v));
+            if had <= 0.0 || widget_fits(v, ratio, had) { v.min(has * 0.9) } else { v }.max(1.0)
+        };
+        w.width = fit(w.width, mw, fw, tw);
+        w.height = fit(w.height, mh, fh, th);
         w.screen = target as u32;
         let bounds = Rect::new(0.0, 0.0, tw, th);
         let want = rect_of(&w, bounds, bounds);
@@ -208,15 +213,24 @@ pub fn fit_layout(widgets: &[Widget], from: &[(f32, f32)], to: &[(f32, f32)]) ->
     out
 }
 
-/// Where a widget sits on a screen of `bounds`.
+/// Whether a side `v` (already scaled by `ratio`) was within its screen's `had`.
+fn widget_fits(v: f32, ratio: f32, had: f32) -> bool {
+    ratio <= 0.0 || v / ratio <= had
+}
+
+/// How far a side `size` can go within `from..to`: inside it, or covering it when it is larger.
+pub fn reach(from: f32, to: f32, size: f32) -> (f32, f32) {
+    (from.min(to - size), from.max(to - size))
+}
+
 /// Where a widget goes: its place is kept as a fraction of the whole
 /// screen (`bounds`), and it is kept inside `safe`, the part of the screen
 /// the bar and the frame leave free.
 pub fn rect_of(widget: &Widget, bounds: Rect, safe: Rect) -> Rect {
-    let w = widget.width.min(safe.w);
-    let h = widget.height.min(safe.h);
-    let x = (bounds.x + widget.x * bounds.w).clamp(safe.x, (safe.right() - w).max(safe.x));
-    let y = (bounds.y + widget.y * bounds.h).clamp(safe.y, (safe.bottom() - h).max(safe.y));
+    let (w, h) = (widget.width, widget.height);
+    let ((x0, x1), (y0, y1)) = (reach(safe.x, safe.right(), w), reach(safe.y, safe.bottom(), h));
+    let x = (bounds.x + widget.x * bounds.w).clamp(x0, x1);
+    let y = (bounds.y + widget.y * bounds.h).clamp(y0, y1);
     Rect::new(x, y, w, h)
 }
 
@@ -380,21 +394,65 @@ pub fn draw(
         ui.p.rect(bounds, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.3));
         grid(ui, bounds);
     }
-    for (i, widget) in widgets.iter().enumerate() {
+    // Moon: what is tucked away on an edge comes out over the rest.
+    let (sueltos, guardados): (Vec<_>, Vec<_>) = widgets.iter().enumerate().partition(|(_, w)| w.edge().is_empty());
+    for (i, widget) in sueltos.into_iter().chain(guardados) {
         if widget.screen != view.screen {
             continue;
         }
-        let r = rect_of(widget, bounds, safe);
+        let mut r = rect_of(widget, bounds, safe);
         // Moon: a piece of the Music desktop shows only with its design.
         if crate::modules::luna_widgets::escondida(ui, widget, r, view) {
             continue;
         }
+        let mut sale = 1.0;
+        if !widget.edge().is_empty() {
+            use crate::modules::{acabado, luna_widgets as luna, motivos};
+            let (p, tab) = luna::cajon(ui, widget, i, r, bounds, view);
+            if p < 0.99 {
+                ui.p.acabado = acabado::Acabado::de(widget.option("acabado"));
+                ui.p.motivos = motivos::Motivos::de(widget);
+                let antes = ui.p.opacity;
+                ui.p.opacity = antes * (1.0 - p);
+                let sobre = ui.hovered(tab);
+                acabado::pestana(ui, tab, widget.edge(), luna::icono_de(&widget.kind), sobre);
+                ui.p.opacity = antes;
+                ui.p.acabado = Default::default();
+                ui.p.motivos = Default::default();
+            }
+            if p < 0.02 {
+                if view.editing {
+                    placed.push((i, tab));
+                }
+                continue;
+            }
+            let (dx, dy) = luna::corrida(widget.edge(), r, bounds, 1.0 - p);
+            r = Rect::new(r.x + dx, r.y + dy, r.w, r.h);
+            sale = p;
+        }
         placed.push((i, r));
         // Each widget in the palette that reads over what is behind it.
-        let palette = own_palette(
-            widget,
-            palette_for(ui, widget, bounds, r, extras.palettes),
-        );
+        let (palette, filo) = palette_for(ui, widget, bounds, r, extras.palettes);
+        let palette = own_palette(widget, palette);
+        ui.p.filo = filo;
+        // The clocks and lyrics already take their own font; so do the rest now, and their buttons their corners.
+        crate::render::paint::usar_letra(&widget.font);
+        ui.p.acabado = crate::modules::acabado::Acabado::de(widget.option("acabado"));
+        ui.p.motivos = crate::modules::motivos::Motivos::de(widget);
+        ui.p.letra = if widget.font.is_empty() || matches!(widget.kind.as_str(), "music" | "lyrics" | "luna_lista") {
+            0
+        } else {
+            crate::render::paint::numero_de_letra(&widget.font)
+        };
+        ui.p.radio = widget.number("esquinas").filter(|_| widget.kind.starts_with("luna_") && widget.kind != "luna_lista");
+        ui.p.tinta = if matches!(widget.background.as_str(), "none" | "liquid")
+            && !crate::modules::luna_widgets::con_video_detras()
+            && widget.option("texto").is_empty()
+        {
+            tinta_del_fondo(ui, bounds, extras.palettes)
+        } else {
+            None
+        };
         let tokens = own_tokens(widget, ui.t);
         let config = own_config(widget, ui.config);
         let mut w_ui = Ui {
@@ -421,7 +479,7 @@ pub fn draw(
             || (widget.kind == "music" && widget.style == "drip");
         let opacity = w_ui.p.opacity;
         let share = |key: &str| widget.number(key).map_or(1.0, |v| (v / 100.0).clamp(0.0, 1.0));
-        let whole = opacity * share("opacidad") * moved.opacity;
+        let whole = opacity * share("opacidad") * moved.opacity * sale;
         w_ui.p.opacity = whole * share("fondo");
         if widget.background == "glass" && crate::modules::luna_widgets::con_vidrio(&widget.kind) {
             crate::modules::luna_widgets::fondo_de_panel(&mut w_ui, r);
@@ -429,20 +487,32 @@ pub fn draw(
             card(&mut w_ui, widget, r, bounds);
         }
         w_ui.p.opacity = whole;
-        // Only what nobody clicks: a scaled button would be hit elsewhere.
-        let scale = matches!(
+        let contenido = widget.number("contenido").map(|v| (v / 100.0).max(0.01));
+        // These grow over their own card; the rest are laid out again to the size of their contents.
+        let suelto = matches!(
             widget.kind.as_str(),
             "clock" | "luna_reloj" | "calendar" | "system" | "lyrics" | "visualizer"
-        )
-        .then(|| widget.number("contenido"))
-        .flatten()
-        .map(|v| (v / 100.0).clamp(0.4, 2.0));
+        );
+        let scale = contenido.filter(|_| suelto);
+        // No least size: with less room than its parts need, all of it is drawn smaller, and so are its buttons.
+        let caja = r;
+        let chico = if crate::modules::luna_widgets::fijo(widget) {
+            1.0
+        } else {
+            let (mw, mh) = moon_config::widget_min_size(&widget.kind, &widget.style);
+            contenido.filter(|_| !suelto).unwrap_or(1.0).min(r.w / mw).min(r.h / mh)
+        };
+        let r = Rect::new(r.x, r.y, r.w / chico, r.h / chico);
+        let (puntero, desde) = (w_ui.pointer, w_ui.hits.len());
+        w_ui.pointer = puntero.map(|(x, y)| (r.x + (x - r.x) / chico, r.y + (y - r.y) / chico));
+        w_ui.p.push_scale(chico, r.x, r.y);
         if let Some(scale) = scale {
             let (cx, cy) = r.center();
             w_ui.p.push_scale(scale, cx, cy);
         }
         let inner = r.inset(w_ui.t.padding.large);
         match widget.kind.as_str() {
+            "clock" if widget.style == "obra" => crate::modules::motivos::reloj(&mut w_ui, widget, inner),
             "clock" if widget.style == "luna_vitrina" => {
                 crate::modules::luna_widgets::luna_vitrina::reloj_pieza(&mut w_ui, widget, r);
             }
@@ -481,9 +551,22 @@ pub fn draw(
         if scale.is_some() {
             w_ui.p.pop_transform();
         }
+        w_ui.p.pop_transform();
+        w_ui.pointer = puntero;
+        let r = caja;
+        for hit in &mut w_ui.hits[desde..] {
+            let z = hit.rect;
+            hit.rect = Rect::new(r.x + (z.x - r.x) * chico, r.y + (z.y - r.y) * chico, z.w * chico, z.h * chico);
+        }
         w_ui.p.opacity = opacity;
         w_ui.p.end_tilt(tilt);
         w_ui.p.pop_transform();
+        w_ui.p.filo = None;
+        w_ui.p.tinta = None;
+        w_ui.p.letra = 0;
+        w_ui.p.acabado = Default::default();
+        w_ui.p.motivos = Default::default();
+        w_ui.p.radio = None;
         motion::leave_widget();
         if view.editing {
             ui.hits
@@ -876,10 +959,16 @@ fn desk_icon(ui: &mut Ui, icon: &DeskIcon, r: Rect, amount: f32) {
 fn card(ui: &mut Ui, widget: &Widget, r: Rect, bounds: Rect) {
     let radius = ui.t.rounding.extra_large;
     let p = *ui.pal;
+    if !widget.edge().is_empty() && widget.background != "none" {
+        // It comes out over other widgets: what is behind must not show through.
+        let c = ui.pal.surface.with_alpha(0.94);
+        ui.p.rect(r.inset(4.0), radius, c);
+    }
     match widget.background.as_str() {
         "none" => {}
         "liquid" => liquid_glass(ui, r, radius, bounds),
         "solid" => ui.p.rect(r, radius, p.surface_container.with_alpha(0.92)),
+        "obra" => crate::modules::acabado::panel(ui, r, radius, true),
         _ => {
             match ui.state.backdrop.clone() {
                 Some((generation, image)) => {
@@ -3145,8 +3234,22 @@ fn month(ui: &mut Ui, widget: &Widget, r: Rect) {
         };
         if is_today {
             let (cx, cy) = cell_rect.center();
-            ui.p.circle(cx, cy, cell.min(rows) * 0.46, main);
-            colour = on_main;
+            use crate::modules::acabado::{Acabado, vuelta};
+            let radio = cell.min(rows) * 0.46;
+            let puesto = crate::modules::motivos::hoy(ui.p, cx, cy, radio, main);
+            match ui.p.acabado {
+                _ if puesto => {}
+                Acabado::Suave => {
+                    ui.p.circle(cx, cy, radio, main);
+                    colour = on_main;
+                }
+                Acabado::Tinta => vuelta(ui.p, cx, cy, radio, main),
+                Acabado::Lineas => ui.p.rect(Rect::new(cx - radio * 0.7, cy + radio * 0.8, radio * 1.4, 2.5), 0.0, main),
+                Acabado::Tecnico => {
+                    ui.p.rect(Rect::new(cx - radio, cy - radio, radio * 2.0, radio * 2.0), 0.0, main);
+                    colour = on_main;
+                }
+            }
         }
         ui.p.text(
             &day.day.to_string(),
@@ -3958,6 +4061,12 @@ fn luma(c: Color) -> f32 {
 /// How light the wallpaper is under `r` (0 dark – 1 light), from its
 /// blurred copy.
 fn backdrop_luma(ui: &Ui, bounds: Rect, r: Rect) -> Option<f32> {
+    let luces = backdrop_luces(ui, bounds, r)?;
+    Some(luces.iter().sum::<f32>() / luces.len() as f32)
+}
+
+/// The same at 25 places of `r`: a widget can lie half on light and half on dark.
+fn backdrop_luces(ui: &Ui, bounds: Rect, r: Rect) -> Option<Vec<f32>> {
     let (_, image) = ui.state.backdrop.clone()?;
     let (iw, ih) = (image.width as f32, image.height as f32);
     if iw < 1.0 || ih < 1.0 {
@@ -3966,8 +4075,7 @@ fn backdrop_luma(ui: &Ui, bounds: Rect, r: Rect) -> Option<f32> {
     let scale = (bounds.w / iw).max(bounds.h / ih);
     let ox = bounds.x + (bounds.w - iw * scale) / 2.0;
     let oy = bounds.y + (bounds.h - ih * scale) / 2.0;
-    let mut total = 0.0;
-    let mut n = 0.0;
+    let mut luces = Vec::with_capacity(25);
     for sy in 0..5 {
         for sx in 0..5 {
             let x = r.x + r.w * (sx as f32 + 0.5) / 5.0;
@@ -3977,12 +4085,43 @@ fn backdrop_luma(ui: &Ui, bounds: Rect, r: Rect) -> Option<f32> {
             let o = (py * image.width as usize + px) * 4;
             if let Some(p) = image.bgra.get(o..o + 3) {
                 let (b, g, rr) = (f32::from(p[0]), f32::from(p[1]), f32::from(p[2]));
-                total += (0.2126 * rr + 0.7152 * g + 0.0722 * b) / 255.0;
-                n += 1.0;
+                luces.push((0.2126 * rr + 0.7152 * g + 0.0722 * b) / 255.0);
             }
         }
     }
-    (n > 0.0).then(|| total / n)
+    (!luces.is_empty()).then_some(luces)
+}
+
+/// The wallpaper and the two inks for the letters of a widget without a card.
+fn tinta_del_fondo(ui: &Ui, bounds: Rect, (theme, other, dark): (Palette, Palette, bool)) -> Option<crate::render::paint::Tinta> {
+    let (_, fondo) = ui.state.backdrop.clone()?;
+    let (iw, ih) = (fondo.width as f32, fondo.height as f32);
+    if iw < 1.0 || ih < 1.0 {
+        return None;
+    }
+    let escala = (bounds.w / iw).max(bounds.h / ih);
+    let (oscuro, claro) = if dark { (theme, other) } else { (other, theme) };
+    Some(crate::render::paint::Tinta {
+        fondo,
+        escala,
+        origen: (bounds.x + (bounds.w - iw * escala) / 2.0, bounds.y + (bounds.h - ih * escala) / 2.0),
+        clara: oscuro.on_surface,
+        oscura: claro.on_surface,
+        cajas: Vec::new(),
+    })
+}
+
+/// Light letters over `luces` (true), or dark ones: whichever reads better at its worst place.
+fn letra_sobre(luces: &[f32]) -> bool {
+    use moon_theme::{contraste, luminancia};
+    let peor = |tinta: f32| {
+        // The fifth worst of the 25: one spot does not decide for the whole widget.
+        let mut c: Vec<f32> = luces.iter().map(|l| contraste(tinta, luminancia(Color::rgba(*l, *l, *l, 1.0)))).collect();
+        c.sort_by(f32::total_cmp);
+        c[c.len() / 5]
+    };
+    let (clara, oscura) = (peor(0.9), peor(0.004));
+    clara >= oscura
 }
 
 /// The palette a widget is drawn with: the theme's over its own card; on
@@ -3994,21 +4133,25 @@ fn palette_for(
     bounds: Rect,
     r: Rect,
     palettes: (Palette, Palette, bool),
-) -> Palette {
+) -> (Palette, Option<Color>) {
     let (theme, other, dark) = palettes;
     let (dark_p, light_p) = if dark { (theme, other) } else { (other, theme) };
     let on_wallpaper = matches!(widget.background.as_str(), "none" | "liquid");
     if widget.kind == "lyrics" && widget.style == "beautiful" && !on_wallpaper {
         // Beautiful lyrics darken their card: light letters always.
-        return dark_p;
+        return (dark_p, None);
     }
     if !on_wallpaper {
-        return theme;
+        return (theme, None);
     }
-    match backdrop_luma(ui, bounds, r) {
-        Some(l) if l < 0.55 => dark_p,
-        Some(_) => light_p,
-        None => theme,
+    let filo = |p: Palette| Some(p.surface.with_alpha(0.55));
+    // Moon: the song's video is behind, not the wallpaper, and it changes at every moment.
+    if crate::modules::luna_widgets::con_video_detras() {
+        return (dark_p, filo(dark_p));
+    }
+    match backdrop_luces(ui, bounds, r).map(|l| letra_sobre(&l)) {
+        Some(clara) => (if clara { dark_p } else { light_p }, None),
+        None => (theme, None),
     }
 }
 
@@ -4041,7 +4184,12 @@ fn own_palette(widget: &Widget, mut palette: Palette) -> Palette {
 fn own_tokens(widget: &Widget, tokens: &crate::tokens::Tokens) -> crate::tokens::Tokens {
     let mut tokens = *tokens;
     if let Some(radius) = widget.number("esquinas") {
-        tokens.rounding.extra_large = radius.clamp(0.0, 120.0);
+        let radius = radius.clamp(0.0, 120.0);
+        tokens.rounding.extra_large = radius;
+        // Moon: what is inside follows its card: straight corners are straight everywhere.
+        for r in [&mut tokens.rounding.small, &mut tokens.rounding.medium, &mut tokens.rounding.large, &mut tokens.full] {
+            *r = r.min(radius);
+        }
     }
     tokens
 }
@@ -4784,6 +4932,18 @@ mod tests {
         let r = rect_of(&widget, bounds, bounds);
         assert!(r.right() <= 1000.0 && r.bottom() <= 600.0);
         assert_eq!((r.w, r.h), (300.0, 200.0));
+    }
+
+    #[test]
+    fn a_widget_may_be_any_size() {
+        let bounds = Rect::new(0.0, 0.0, 1000.0, 600.0);
+        let at = |x: f32, width: f32| rect_of(&Widget { x, y: 0.0, width, height: 3000.0, ..Widget::default() }, bounds, bounds);
+        assert_eq!((at(0.5, 20.0).w, at(0.5, 20.0).h), (20.0, 3000.0));
+        // Larger than the screen: it can be moved over it, always covering it.
+        assert_eq!((at(-0.5, 2500.0).x, at(-9.0, 2500.0).x, at(0.9, 2500.0).x), (-500.0, -1500.0, 0.0));
+        let grande = Widget { width: 2500.0, height: 40.0, ..Widget::default() };
+        let w = &fit_layout(&[grande], &[(1000.0, 600.0)], &[(1000.0, 600.0)])[0];
+        assert_eq!((w.width, w.height), (2500.0, 40.0));
     }
 
     #[test]

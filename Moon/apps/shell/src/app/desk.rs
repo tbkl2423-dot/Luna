@@ -4,7 +4,7 @@
 
 use std::{sync::Arc, thread, time::Instant};
 
-use moon_config::{WIDGET_PARTS, WIDGET_STYLES, Widget, widget_min_size, widget_size};
+use moon_config::{WIDGET_LEAST, WIDGET_PARTS, WIDGET_STYLES, Widget, widget_size};
 use moon_core::geom::Rect;
 use moon_shell::desktop_items::{self, DesktopItem};
 use windows::Win32::{
@@ -330,7 +330,7 @@ impl App {
             .desktop
             .widgets
             .iter()
-            .filter(|w| w.screen == 0)
+            .filter(|w| w.screen == 0 && w.option("oculto") != "si" && w.edge().is_empty())
             .map(|w| widgets::rect_of(w, bounds, safe))
             .collect();
         widgets::blocked_cells(
@@ -442,9 +442,13 @@ impl App {
             .live
             .as_ref()
             .is_some_and(crate::live_wallpaper::Live::moving);
-        let luna = self.config.desktop.widgets.iter().any(|w| crate::modules::luna_widgets::vivo(&w.kind))
+        let luna = self.config.desktop.widgets.iter().any(|w| crate::modules::luna_widgets::vivo(&w.kind) || !w.edge().is_empty())
             && crate::modules::luna_widgets::animando();
         let own = crate::modules::motion::moving(&self.config.desktop.widgets, playing);
+        // In a program or a game, only what the person is touching moves.
+        if !self.escritorio_musica() && super::working() {
+            return fading || dragging || crate::modules::luna_widgets::cambiando();
+        }
         // Parche Luna: trabajando o jugando la música solo se escucha (luna/perfil_musica.py).
         if self.escritorio_musica() && crate::modules::luna_widgets::luna_explorar::solo_audio() {
             return fading || dragging || crate::modules::luna_widgets::cambiando();
@@ -531,6 +535,10 @@ impl App {
             }
             self.mark_desks_dirty();
         }
+        // Moon designs its widgets for each wallpaper, not while they are being arranged by hand.
+        if !personalizada && self.live.is_some() && !self.desk_editing {
+            crate::modules::luna_widgets::adaptar_al_fondo(&self.config.desktop.live_wallpaper);
+        }
         if let Some(live) = self.live.as_mut() {
             if personalizada {
                 if let Some(track) = &self.state.media {
@@ -540,7 +548,7 @@ impl App {
                     }
                 }
             } else {
-                live.set_paused(cubierto || (en_musica && musica::luna_explorar::solo_audio()));
+                live.set_paused(cubierto || if en_musica { musica::luna_explorar::solo_audio() } else { super::working() });
             }
         }
     }
@@ -776,6 +784,8 @@ impl App {
         let playing = self.state.media.as_ref().is_some_and(|t| t.playing);
         let numbers: Vec<u32> = (0..self.desks.len()).map(|i| self.desk_number(i)).collect();
         let mut sample = false;
+        // Moon: in a program or a game the live numbers change every 5 seconds.
+        let turn = self.escritorio_musica() || !super::working() || self.state.clock.second.is_multiple_of(5);
         for (i, desk) in self.desks.iter_mut().enumerate() {
             if desk.covered && !desk.raised() {
                 continue;
@@ -785,14 +795,17 @@ impl App {
                 .desktop
                 .widgets
                 .iter()
-                .filter(|w| w.screen == numbers[i]);
+                .enumerate()
+                .filter(|(n, w)| w.screen == numbers[i] && !crate::modules::luna_widgets::guardada(w, *n))
+                .map(|(_, w)| w);
             let mut needs = false;
             for widget in shown {
                 needs |= match widget.kind.as_str() {
                     "clock" => widget.shows("seconds") || clock_minute_changed,
                     "music" => playing,
                     "calendar" => clock_minute_changed,
-                    kind if crate::modules::luna_widgets::vivo(kind) => true,
+                    kind if crate::modules::luna_widgets::vivo(kind) => turn,
+                    "system" if !turn => false,
                     "system" => {
                         sample = true;
                         true
@@ -828,6 +841,13 @@ impl App {
         let dark = self.theme.dark;
         // Only the layers drawn now need their items laid out (this runs on
         // every frame of anything, the bar's included).
+        // Moon: the launcher has no background; the widgets under it step aside while it is open.
+        let menu = self.screens.iter().find_map(|s| s.launcher.wanted.then_some(s.placements.launcher.content));
+        if crate::modules::luna_widgets::poner_menu(menu) {
+            for desk in &mut self.desks {
+                desk.dirty = true;
+            }
+        }
         let drawn: Vec<bool> = self
             .desks
             .iter()
@@ -1202,19 +1222,17 @@ impl App {
         match drag.grab {
             Grab::Move => {
                 // Never under the bar or the frame, on any edge.
-                let x = snap(drag.start.x + dx)
-                    .clamp(safe.x, (safe.right() - drag.start.w).max(safe.x));
-                let y = snap(drag.start.y + dy)
-                    .clamp(safe.y, (safe.bottom() - drag.start.h).max(safe.y));
+                let (x0, x1) = widgets::reach(safe.x, safe.right(), drag.start.w);
+                let (y0, y1) = widgets::reach(safe.y, safe.bottom(), drag.start.h);
+                let x = snap(drag.start.x + dx).clamp(x0, x1);
+                let y = snap(drag.start.y + dy).clamp(y0, y1);
                 widget.x = x / bounds.w;
                 widget.y = y / bounds.h;
             }
             Grab::Resize => {
-                let (min_w, min_h) = widget_min_size(&widget.kind, &widget.style);
-                widget.width =
-                    snap(drag.start.w + dx).clamp(min_w, (safe.right() - drag.start.x).max(min_w));
-                widget.height =
-                    snap(drag.start.h + dy).clamp(min_h, (safe.bottom() - drag.start.y).max(min_h));
+                // Moon: as small or as large as wanted.
+                widget.width = snap(drag.start.w + dx).max(WIDGET_LEAST);
+                widget.height = snap(drag.start.h + dy).max(WIDGET_LEAST);
             }
         }
         self.desks[i].dirty = true;
@@ -1932,7 +1950,8 @@ impl App {
     }
 
     /// After a move or resize: a widget that ended up on another moves to
-    /// the nearest free place (or, resized, goes back to its size).
+    /// the nearest free place, if there is one. Resized, it stays as it was
+    /// left: going back to its size was a limit (Moon, 2026-12-30).
     fn settle_widget(&mut self, i: usize, drag: Drag) {
         let (bounds, safe) = self.widget_space(&self.desks[i]);
         let number = self.desk_number(i);
@@ -1943,7 +1962,7 @@ impl App {
             .iter()
             .enumerate()
             // The visualizer goes behind the others: it is in nobody's way.
-            .filter(|(n, w)| *n != drag.widget && w.screen == number && w.kind != "visualizer")
+            .filter(|(n, w)| *n != drag.widget && w.screen == number && w.kind != "visualizer" && w.option("oculto") != "si" && w.edge().is_empty())
             .map(|(_, w)| widgets::rect_of(w, bounds, safe))
             .collect();
         let Some(widget) = self.config.desktop.widgets.get_mut(drag.widget) else {
@@ -1955,14 +1974,12 @@ impl App {
         }
         match drag.grab {
             Grab::Move => {
-                let spot = widgets::free_spot(r, safe, &others).unwrap_or(drag.start);
-                widget.x = spot.x / bounds.w;
-                widget.y = spot.y / bounds.h;
+                if let Some(spot) = widgets::free_spot(r, safe, &others) {
+                    widget.x = spot.x / bounds.w;
+                    widget.y = spot.y / bounds.h;
+                }
             }
-            Grab::Resize => {
-                widget.width = drag.start.w;
-                widget.height = drag.start.h;
-            }
+            Grab::Resize => {}
         }
         self.desks[i].dirty = true;
     }
@@ -2039,7 +2056,7 @@ impl App {
                         .desktop
                         .widgets
                         .iter()
-                        .filter(|w| w.screen == screen)
+                        .filter(|w| w.screen == screen && w.option("oculto") != "si" && w.edge().is_empty())
                         .map(|w| widgets::rect_of(w, bounds, safe))
                         .collect();
                     if let Some(spot) =
@@ -2198,6 +2215,7 @@ impl App {
                 let Some(i) = (0..self.desks.len()).find(|&i| self.desk_number(i) == screen) else {
                     return;
                 };
+                crate::modules::luna_widgets::va_a_escribir(&widget.kind);
                 self.desk_note = Some(index);
                 let desk = &mut self.desks[i];
                 desk.set_activatable(true);

@@ -4,9 +4,11 @@ Todo lo que cambia (modelos, prompts) vive en config.json; aquí no hay modelos 
 """
 import hashlib
 import json
+import re
 import tempfile
 import urllib.error
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 from filelock import FileLock
@@ -43,10 +45,53 @@ def _ollama(cfg, ruta, datos=None, timeout=120):
         return _llamar(cfg, ruta, datos, timeout)
     from . import ollama_vida
     ollama_vida.anotar_uso()
+    if ruta == "/api/chat":
+        datos = _sin_recargar(cfg, datos)
     try:
         return _llamar(cfg, ruta, datos, timeout)
     finally:
         ollama_vida.anotar_uso()
+
+
+def _mismo(modelo):
+    return str(modelo).removesuffix(":latest").removesuffix("-codigo")  # «-codigo» son los mismos pesos con otros valores
+
+
+def _sin_recargar(cfg, datos):
+    """Los mismos datos, con el espacio que ya tiene cargado el modelo. 2026-12-30: cada tarea pedía su tamaño (2048, 4096, 8192)
+    y Ollama volvía a cargar el modelo entero en cada cambio: ~20 s por vez, 60 de los 87 s de una respuesta."""
+    o = datos.get("options") or {}
+    if "num_ctx" not in o or "num_gpu" in o:  # en el procesador (jugando) no se toca
+        return datos
+    try:
+        cargados = _llamar(cfg, "/api/ps", None, 5).get("models") or []
+    except (OSError, ValueError, AttributeError):
+        cargados = []  # apagado: se enciende al pedir
+    ctx, vida = o["num_ctx"], datos.get("keep_alive")
+    for m in cargados:
+        if _mismo(m.get("name")) == _mismo(datos.get("model")) and m.get("size_vram", 1) > 0:
+            ctx = max(ctx, m.get("context_length") or 0)
+            # Una tarea de fondo con «1m» no le quita los minutos que le quedaban despierta.
+            if vida == "1m" and (quedan := _minutos_que_quedan(m.get("expires_at"))) > 1:
+                vida = f"{quedan}m"
+            break
+    else:
+        from . import equipo_ia
+        a = equipo_ia.ajustes(cfg)
+        if a.get("modelo") and _mismo(a["modelo"]) == _mismo(datos.get("model")):
+            ctx = max(ctx, a.get("num_ctx") or 0)  # se carga una vez, ya con el espacio del chat
+    datos = {**datos, "options": {**o, "num_ctx": ctx}}
+    if vida is not None:
+        datos["keep_alive"] = vida
+    return datos
+
+
+def _minutos_que_quedan(cuando):
+    try:
+        fin = datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", cuando))
+        return int((fin - datetime.now(fin.tzinfo)).total_seconds() // 60)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _llamar(cfg, ruta, datos, timeout):

@@ -23,6 +23,7 @@ export const MUEBLES: Mueble[] = [
     d("gradient", "Degradado", "Números grandes que cambian de tono", [380, 190], [230, 120]),
     d("lcd", "Pantalla LCD", "Como un despertador digital", [340, 150], [230, 120]),
     d("outline", "Contorno", "Solo la orilla de los números", [380, 190], [230, 120]),
+    d("obra", "De la obra", "Tinta y el símbolo de tu fondo", [600, 200], [230, 120]),
     d("luna_vitrina", "Vitrina", "Alto y delgado, del color del álbum", [800, 306], [300, 116]),
   ] },
   { kind: "luna_reloj", nombre: "Reloj de Luna", que: "El reloj grande del centro", grupo: "Relojes", letra: true, disenos: [
@@ -72,6 +73,8 @@ export const MUEBLES: Mueble[] = [
   { kind: "luna_sistema", nombre: "Equipo de Luna", que: "Uso y temperaturas con detalle", grupo: "Equipo", disenos: [
     d("", "De Luna", "Todo tu equipo en una tarjeta", [460, 540], [380, 440]),
   ] },
+  { kind: "luna_musica", nombre: "Barra musical", que: "La canción, sus controles y su volumen", grupo: "Música", letra: true, disenos: [
+    { id: "", nombre: "Barra", cambia: "Portada, controles y tiempo", medida: [680, 112], minimo: [460, 96] }] },
   { kind: "luna_control", nombre: "Controles", que: "Volumen, brillo y accesos", grupo: "Equipo", disenos: [
     d("", "Tarjeta", "Siempre a la vista", [260, 370], [240, 330]),
     d("luna_lateral", "En la orilla", "Sale al llevar el mouse a la orilla derecha", [260, 370], [240, 330]),
@@ -135,7 +138,7 @@ export const OPCIONES: Record<string, Suya[]> = {
   clock: RELOJ, luna_reloj: RELOJ,
   calendar: [{ id: "semana", nombre: "La semana empieza en", opciones: [["", "Como Windows"], ["lunes", "Lunes"], ["domingo", "Domingo"]] }],
 };
-/** A estas se les puede cambiar el tamaño de lo de adentro. */
+/** Estas crecen por dentro sin mover su tarjeta; en las demás la tarjeta crece con lo de adentro. */
 export const ESCALA = new Set(["luna_lista", "clock", "luna_reloj", "calendar", "system", "lyrics", "visualizer"]);
 export const muestra = (w: DeskWidget) => (w.parts.length ? w.parts : (PARTES[w.kind] ?? []).filter((x) => x[2]).map((x) => x[0]));
 

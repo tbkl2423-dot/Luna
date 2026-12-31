@@ -467,11 +467,24 @@ def luces_panel(args):
     """Tarjeta Luces del panel (2026-12-16, "agrega la configuracion de luces en el panel de luna"). Son los botones y
     deslizadores del usuario: se aplican directo, sin IA.
       luces                      -> estado
-      luces modo espejo|vivo|pantalla|apagar|soltar
+      luces modo diseno|espejo|vivo|pantalla|apagar|soltar
       luces modo fijo #RRGGBB
       luces modo efecto [cuál]
-      luces ajustes {"silencio": 8, ...}"""
+      luces ajustes {"silencio": 8, ...}
+      luces estilos [mas]        -> los que Ollama pensó para el fondo, por partes
+      luces combinar {parte: luz}"""
     from . import luces
+    if args[:1] in (["estilos"], ["combinar"]):
+        from .herramientas import estilos
+        try:
+            if args[0] == "combinar" and len(args) == 2:
+                estilos.combinar(json.loads(args[1]))
+            elif args == ["estilos", "mas"]:
+                from . import nucleo
+                return estilos.generar_luces(nucleo.cargar_config())
+        except (OSError, ValueError, RuntimeError) as error:
+            return {"tipo": "error", "texto": str(error)}
+        return estilos.ver_luces()
     texto = ""
     if args[:1] == ["modo"] and len(args) >= 2:
         modo = args[1]
@@ -486,7 +499,7 @@ def luces_panel(args):
             # Si ya corre, toma el efecto nuevo solo: reiniciarlo apagaría las luces unos segundos.
             if not (luces.leer_estado().get("modo") == "efecto" and luces.corriendo()):
                 texto = luces.iniciar("efecto")
-        elif modo in ("espejo", "vivo", "pantalla", "apagar"):
+        elif modo in ("diseno", "espejo", "vivo", "pantalla", "apagar"):
             texto = luces.iniciar(modo)
         else:
             return {"tipo": "error", "texto": "Modo de luces desconocido."}
@@ -659,6 +672,24 @@ def construir(cfg, args):
         texto, antes, video = fondo.cambiar(cfg, args[1])
         sistema.bitacora("construir", "aplicado", {"fondo": args[1]}, {"fondo": antes}, texto)
         return {"tipo": "construir", "texto": texto, "antes": antes, "video": video}
+    if args and args[0] in ("disenos", "proponer") or len(args) == 2 and args[0] == "diseno":
+        # Diseños (2026-12-30, usuario: "que Moon me dé varias opciones de diseño"): los que Ollama pensó para este fondo.
+        from .herramientas import sistema, widgets_fondo
+        if args[0] == "proponer":
+            widgets_fondo.proponer(cfg, de_nuevo=args[1:] == ["otras"])
+        elif args[0] == "diseno":
+            texto, prev = widgets_fondo.poner(cfg, opcion=args[1], en_construir=True)
+            if not prev:
+                return {"tipo": "error", "texto": texto}
+            sistema.bitacora("adaptar_widgets", "aplicado", {"opcion": args[1]}, prev, texto, origen="construir")
+        return {"tipo": "construir", **widgets_fondo.propuestas()}
+    if len(args) == 2 and args[0] == "estilos" or len(args) == 3 and args[0] == "mas_estilos":
+        # Varios estilos de una sola pieza, para combinarlos (2026-12-30).
+        from .herramientas import estilos
+        try:
+            return {"tipo": "construir", **(estilos.ver(args[1]) if args[0] == "estilos" else estilos.generar(cfg, args[1], json.loads(args[2])))}
+        except (OSError, ValueError, RuntimeError) as error:
+            return {"tipo": "error", "texto": str(error)}
     if len(args) == 2 and args[0] == "fijar":
         return _construir_fijar(args[1])
     return {"tipo": "error", "texto": "Uso: panel-luna construir fijar <json> | fondos | subir <archivo> | quitar <archivo> | fondo <archivo>"}
@@ -684,7 +715,8 @@ def _construir_fijar(texto):
         norbanner._poner(d, ruta, valor)
     antes = norbanner.fijos()
     norbanner.fijar(d, nuevos)
-    from .herramientas import sistema
+    from .herramientas import sistema, widgets_fondo
+    widgets_fondo.aprender(d, nuevos)  # lo que acomodó a mano, los próximos diseños lo respetan
     sistema.bitacora("construir", "aplicado", {"ajustes": nuevos}, {"fijos": antes}, "Escritorio construido por el usuario; quedó fijo.")
     return {"tipo": "construir", "texto": f"Fijé {len(nuevos)} ajustes."}
 

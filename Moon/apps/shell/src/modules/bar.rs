@@ -325,7 +325,9 @@ pub fn draw(ui: &mut Ui, bar: Rect, state: &mut BarState, monitor: isize) {
             (first.0 - pad, used + pad * 2.0),
             (cross - pad * 0.5, inner + pad),
         );
-        glass_island(ui, island);
+        fondo(ui, island);
+    } else if !centered && !ui.config.bar.look.is_empty() {
+        fondo(ui, bar.inset(3.0));
     }
     for (entry, slot) in entries.iter().zip(&slots) {
         let Some(slot) = *slot else { continue };
@@ -347,6 +349,29 @@ pub fn draw(ui: &mut Ui, bar: Rect, state: &mut BarState, monitor: isize) {
             }
             Entry::Music => music(ui, rect, along),
         }
+    }
+}
+
+/// Moon: what the bar is drawn on, as the design says (2026-12-30: "que Moon modifique todo el escritorio, incluyendo la
+/// barra de tareas").
+fn fondo(ui: &mut Ui, r: Rect) {
+    use crate::modules::{acabado, motivos};
+    let bar = &ui.config.bar;
+    match bar.look.as_str() {
+        "none" => {}
+        "solid" => {
+            let c = ui.pal.surface.with_alpha(0.92);
+            ui.p.rect(r, r.w.min(r.h) / 2.0, c);
+        }
+        "obra" => {
+            let o = |k: &str| bar.options.get(k).cloned().unwrap_or_default();
+            ui.p.acabado = acabado::Acabado::de(&o("acabado"));
+            ui.p.motivos = motivos::Motivos { titulo: o("motivo_titulo"), barra: o("motivo_barra"), marca: o("motivo_marca") };
+            acabado::panel(ui, r, r.w.min(r.h) * 0.3, false);
+            ui.p.acabado = Default::default();
+            ui.p.motivos = Default::default();
+        }
+        _ => glass_island(ui, r),
     }
 }
 

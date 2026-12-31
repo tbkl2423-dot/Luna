@@ -1,6 +1,8 @@
 //! The shell's modules. The bar is part of the frame; every other module is
 //! a drawer that grows out of one edge of the frame.
 
+pub mod acabado;
+pub mod motivos;
 pub mod bar;
 pub mod battery;
 pub mod bluetooth;

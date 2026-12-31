@@ -1,7 +1,7 @@
 ================================================================================
   CÓMO FUNCIONA LUNA
   Qué es cada parte, qué programas usa y para qué
-  Actualizado: 29 de diciembre de 2026 (versión 1.4, en desarrollo)
+  Actualizado: 31 de diciembre de 2026 (versión 1.5, en desarrollo)
 ================================================================================
 
 CONTENIDO
@@ -296,6 +296,8 @@ tu contraseña.
 10. LUCES LED
 --------------------------------------------------------------------------------
 Usa OpenRGB para hablar con las luces de la placa, la tarjeta y las tiras.
+  - Modo diseño: Moon elige el efecto y los colores de cada parte según tu
+    fondo. Al jugar o trabajar usa los efectos propios de cada aparato.
   - Siguen lo que se ve en la pantalla; en modo espejo, cada LED copia el color
     de su parte.
   - Con música siguen los colores del álbum y las notas.

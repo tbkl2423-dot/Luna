@@ -61,11 +61,13 @@ struct Foto {
     texto: String,
     /// Cuántos píxeles mide la foto a lo ancho.
     ancho: u32,
+    /// Sobre el fondo tal cual, no el desenfocado del vidrio.
+    nitido: bool,
 }
 
 impl Default for Foto {
     fn default() -> Self {
-        Self { widgets: Vec::new(), w: 320.0, h: 180.0, letra: None, boton: None, texto: String::new(), ancho: 280 }
+        Self { widgets: Vec::new(), w: 320.0, h: 180.0, letra: None, boton: None, texto: String::new(), ancho: 280, nitido: false }
     }
 }
 
@@ -158,6 +160,12 @@ fn sonido_de_muestra() -> moon_shell::spectrum::Frame {
     f
 }
 
+/// El fondo de ahora sin desenfocar: lo deja Luna al diseñar (`luna_disenos.fondo`: 960 × 540, BGRA).
+fn fondo_nitido() -> Option<IconImage> {
+    let bgra = std::fs::read(carpeta().join("luna_disenos.fondo")).ok()?;
+    (bgra.len() == 960 * 540 * 4).then_some(IconImage { width: 960, height: 540, bgra })
+}
+
 /// Dibuja una foto: su ancho, su alto y sus píxeles.
 fn una_foto(
     gpu: &Gpu,
@@ -197,9 +205,14 @@ fn una_foto(
     let piezas: Vec<Widget> = foto.widgets.iter().filter(|w| se_puede(w)).cloned().map(quieta).collect();
     let tokens = Tokens::for_scale(&config, 1.0);
     let mut hits = Vec::new();
+    let nitido = foto.nitido.then(fondo_nitido).flatten();
     let pixeles = gpu.picture(ancho, alto, 96.0 * escala, |p| {
         p.rect(bounds, 0.0, palette.surface);
-        if let Some((generation, image)) = &state.backdrop {
+        if let Some(image) = &nitido {
+            // La clave cambia con la imagen: con otro fondo no sale el de antes.
+            let suma = image.bgra.iter().step_by(4099).fold(0_u64, |a, b| a.wrapping_mul(31).wrapping_add(u64::from(*b)));
+            p.image(crate::state::image_key(&format!("fondo-nitido:{suma}")), image, bounds, 0.0);
+        } else if let Some((generation, image)) = &state.backdrop {
             let key = crate::state::image_key(&format!("desk-glass:{generation}"));
             p.image(key, image, bounds, 0.0);
         }
@@ -424,6 +437,85 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Sin límite de tamaño: chica se dibuja completa y sus botones quedan donde se ven.
+    #[test]
+    fn una_pieza_muy_chica_sale_completa_con_sus_botones_en_su_lugar() {
+        let Ok(gpu) = Gpu::new() else { return };
+        let (state, config) = (estado(), Config::default());
+        let tokens = Tokens::for_scale(&config, 1.0);
+        let tema = |dark| Theme::from_source(0x6a_2cf5, dark, Variant::Vibrant).palette;
+        let colores = (tema(true), tema(false), true);
+        let bounds = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+        for (kind, style) in [("luna_apps", ""), ("luna_habitos", ""), ("luna_musica", ""), ("music", "crystal")] {
+            for lado in [90.0, 1500.0] {
+                let pieza = Widget { kind: kind.into(), style: style.into(), x: 0.2, y: 0.2, width: lado, height: lado, ..Widget::default() };
+                let mut hits = Vec::new();
+                let mut placed = Vec::new();
+                gpu.picture(1920, 1080, 96.0, |p| {
+                    let mut ui = Ui {
+                        p, pal: &colores.0, t: &tokens, config: &config, state: &state, hits: &mut hits, pointer: None, pressed: false,
+                        now: Instant::now(), layer: colores.0.surface_container,
+                    };
+                    placed = widgets::draw(&mut ui, bounds, &[pieza], DeskView::default(), DeskExtras {
+                        live: true, icons: &[], fences: &[], band: None, dragged: None, hover: None, hover_left: None, slots: &[],
+                        targets: &[], drop_fence: None, drop_fade: 0.0, palettes: colores,
+                    });
+                }).expect("foto");
+                let caja = placed[0].1;
+                let de_mas = lado * 0.04;  // un renglón sobresale un poco también en su tamaño normal
+                assert_eq!((caja.w, caja.h), (lado, lado), "{kind}");
+                for h in &hits {
+                    let r = h.rect;
+                    assert!(r.x >= caja.x - de_mas && r.y >= caja.y - de_mas && r.right() <= caja.right() + de_mas && r.bottom() <= caja.bottom() + de_mas,
+                            "{kind} de {lado}: {r:?} se sale de {caja:?}");
+                }
+            }
+        }
+    }
+
+    /// Un escritorio entero sobre un fondo, para verlo sin tocar la pantalla: `MOON_FONDO` (BGRA de 1920×1080 en crudo),
+    /// `MOON_WIDGETS` (JSON) y `MOON_FOTOS`.
+    #[test]
+    fn un_escritorio_entero_sobre_su_fondo() {
+        let (Some(fondo), Some(piezas)) = (std::env::var_os("MOON_FONDO"), std::env::var_os("MOON_WIDGETS")) else { return };
+        let bgra = std::fs::read(fondo).expect("fondo");
+        let piezas: Vec<Widget> = serde_json::from_slice(&std::fs::read(piezas).expect("widgets")).expect("json");
+        let (w, h) = (1920_u32, 1080_u32);
+        let pixeles: Vec<u32> = bgra.chunks_exact(4).step_by(97).map(|p| u32::from(p[2]) << 16 | u32::from(p[1]) << 8 | u32::from(p[0])).collect();
+        let l = moon_theme::Llamativos::de(&pixeles).expect("colores");
+        let tema = |oscuro| moon_theme::Theme::del_fondo(l, oscuro, moon_theme::Variant::Llamativos).palette;
+        let colores = (tema(true), tema(false), true);
+        let mut state = estado();
+        state.media = None;
+        state.backdrop = Some((1, Arc::new(IconImage { width: w, height: h, bgra })));
+        let mut config = Config::default();
+        config.border.thickness = 0.0;
+        config.bar.persistent = false;
+        config.desktop.wallpaper = false;
+        let tokens = Tokens::for_scale(&config, 1.0);
+        let gpu = Gpu::new().expect("gpu");
+        let bounds = Rect::new(0.0, 0.0, w as f32, h as f32);
+        let mut hits = Vec::new();
+        for _ in 0..2 {
+            hits.clear();
+            let foto = gpu.picture(w, h, 96.0, |p| {
+                if let Some((_, image)) = &state.backdrop {
+                    p.image(crate::state::image_key("escritorio-entero"), image, bounds, 0.0);
+                }
+                let mut ui = Ui {
+                    p, pal: &colores.0, t: &tokens, config: &config, state: &state, hits: &mut hits, pointer: None, pressed: false,
+                    now: Instant::now(), layer: colores.0.surface_container,
+                };
+                widgets::draw(&mut ui, bounds, &piezas, DeskView::default(), DeskExtras {
+                    live: true, icons: &[], fences: &[], band: None, dragged: None, hover: None, hover_left: None, slots: &[],
+                    targets: &[], drop_fence: None, drop_fade: 0.0, palettes: colores,
+                });
+            }).expect("foto");
+            guardar("escritorio", &(w, h, foto));
+            std::thread::sleep(std::time::Duration::from_millis(1500));
         }
     }
 

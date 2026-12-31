@@ -5,7 +5,7 @@ export type Mode = "dark" | "light" | "system";
 export type SchemeSource = "wallpaper" | "accent" | "custom";
 export const VARIANTS = [
   "tonalSpot", "vibrant", "expressive", "neutral", "monochrome",
-  "fidelity", "content", "rainbow", "fruitSalad",
+  "fidelity", "content", "rainbow", "fruitSalad", "llamativos",
 ] as const;
 export type VariantId = typeof VARIANTS[number];
 

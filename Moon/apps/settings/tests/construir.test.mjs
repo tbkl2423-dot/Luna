@@ -3,6 +3,8 @@ import test from "node:test";
 import { falta, USOS, usoDe } from "../src/ConstruirUsos.ts";
 import { borrar, conDatos, diferencia, guardado, hueco, ir, nuevoEscritorio, puesto, renombrar, soltarMusica } from "../src/construirCuentas.ts";
 
+import { alcance, conEstilo, medidaAl, puestoEstilo } from "../src/construirEstilo.ts";
+
 const pieza = (kind) => ({ kind, style: "", x: 0, y: 0, width: 100, height: 100 });
 const desk = () => ({
   widgets: [pieza("clock")], current: "Estudio", arrange: "free", hoverEffect: "lift",
@@ -65,7 +67,7 @@ test("cada escritorio dice para qué es y qué le falta", () => {
   assert.equal(usoDe({ name: "Juego" }).id, "jugar");
   assert.equal(usoDe({ name: "Juego", purpose: "trabajo" }).id, "trabajo");
   assert.equal(usoDe({ name: "Mi escritorio" }), undefined);
-  const jugar = USOS[0], t = { name: "X", widgets: [pieza("clock"), pieza("luna_chat")], settings: { luces: "espejo" } };
+  const jugar = USOS[0], t = { name: "X", widgets: [pieza("clock"), pieza("luna_chat")], settings: { luces: "diseno" } };
   assert.deepEqual(falta(jugar, t).piezas.map((x) => x.sirve[0]), ["luna_sistema", "luna_control"]);
   assert.deepEqual(falta(jugar, t).pone.map((x) => x[0]), ["ventiladores", "rendimiento"]);
   const p = conDatos(desk(), "Estudio", () => ({ purpose: "trabajo" }));
@@ -82,4 +84,21 @@ test("las piezas de Música se sueltan una vez, en el lugar en que se veían", (
   assert.deepEqual([Math.round(ws[4].x * 1920), Math.round(ws[4].y * 1080), ws[4].width, ws[4].height], [212, 292, 330, 600]);
   assert.equal(soltarMusica(ws, 1920, 1080), null);
   assert.equal(soltarMusica([pieza("clock")], 1920, 1080), null);
+});
+
+test("un estilo cambia el aspecto de una pieza y respeta lo que decidió la persona", () => {
+  const w = { ...pieza("luna_apps"), font: "Rubik", color: "primary", background: "glass", options: { orilla: "derecha", acabado: "suave", motivo_barra: "venas" } };
+  const e = { nombre: "A", texto: "", font: "Impact", color: "tertiary", background: "obra", options: { acabado: "tinta", esquinas: "2" } };
+  const n = conEstilo(w, e, () => undefined);
+  assert.deepEqual(n.options, { orilla: "derecha", acabado: "tinta", esquinas: "2" });
+  assert.deepEqual([n.width, n.height, n.font], [100, 100, "Impact"]);
+  assert.ok(puestoEstilo(n, e) && !puestoEstilo(w, e));
+});
+
+test("los tamaños no tienen límite", () => {
+  const f = (m) => ({ medida: m, minimo: m });
+  assert.deepEqual(medidaAl({ width: 5000, height: 4000 }, f([100, 100]), f([200, 300])), { width: 5000, height: 4000 });
+  assert.deepEqual(medidaAl({ width: 50, height: 50 }, f([100, 100]), f([200, 300])), { width: 100, height: 150 });  // chica se queda chica
+  assert.equal(alcance(9000, 1920), 9000);
+  assert.equal(alcance(300, 1920), 3840);
 });

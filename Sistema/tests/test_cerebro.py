@@ -295,7 +295,7 @@ def test_configuracion_unica_la_decide_ollama_y_el_codigo_pone_limites(luna, mon
     monkeypatch.setattr(nucleo, "chat_json", decide)
     assert "encendida siempre" in equipo_ia.configurar(CFG)
     a = equipo_ia.ajustes(CFG)
-    assert vistos == [["chico", "m"]] and a["num_ctx"] == 4096 and a["ollama_solo_al_pedir"] is False
+    assert vistos == [["chico", "m"]] and a["num_ctx"] == equipo_ia.CTX_MINIMO and a["ollama_solo_al_pedir"] is False
     assert a["minutos_despierta"] == 20 and "encendida" not in CFG["cerebro"]
 
 
@@ -417,3 +417,27 @@ def test_la_vigia_no_apaga_ollama_mientras_luna_piensa(monkeypatch, tmp_path):
     os.utime(ollama_vida._uso(), (viejo, viejo))
     ollama_vida.descansar(cfg, ahora=5100)
     assert ollama_vida.descansar(cfg, ahora=5800) and apagados == [1]
+
+
+@pytest.mark.parametrize("cargado, pide, queda", [
+    ([], 4096, 8192), ([{"name": "m-codigo", "size_vram": 5, "context_length": 8192}], 2048, 8192),
+    ([{"name": "otro", "size_vram": 5, "context_length": 16384}], 2048, 8192),
+    ([{"name": "m", "size_vram": 5, "context_length": 8192}], 16384, 16384)])
+def test_no_recarga_el_modelo_por_pedir_otro_espacio(monkeypatch, cargado, pide, queda):
+    # 2026-12-30: cada cambio de num_ctx volvía a cargar el modelo entero (~20 s); una respuesta tardó 87 s.
+    from luna import equipo_ia
+    monkeypatch.setattr(equipo_ia, "ajustes", lambda cfg: {"modelo": "m", "num_ctx": 8192})
+    monkeypatch.setattr(nucleo, "_llamar", lambda *a: {"models": cargado})
+    datos = {"model": "m", "options": {"num_ctx": pide}}
+    assert nucleo._sin_recargar({}, datos)["options"]["num_ctx"] == queda and datos["options"]["num_ctx"] == pide
+    en_cpu = {"model": "m", "options": {"num_ctx": pide, "num_gpu": 0}}
+    assert nucleo._sin_recargar({}, en_cpu) is en_cpu
+
+
+def test_una_tarea_de_fondo_no_le_quita_minutos_despierta(monkeypatch):
+    from datetime import datetime, timedelta
+    fin = (datetime.now().astimezone() + timedelta(minutes=8, seconds=30)).isoformat(timespec="microseconds")
+    fin = fin[:26] + "1" + fin[26:]  # Ollama da 7 decimales
+    monkeypatch.setattr(nucleo, "_llamar", lambda *a: {"models": [{"name": "m", "context_length": 8192, "expires_at": fin}]})
+    pide = lambda k: nucleo._sin_recargar({}, {"model": "m", "keep_alive": k, "options": {"num_ctx": 2048}})["keep_alive"]  # noqa: E731
+    assert pide("1m") == "8m" and pide(0) == 0 and pide("10m") == "10m"

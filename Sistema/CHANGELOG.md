@@ -1,5 +1,17 @@
 # Cambios
 
+## 1.5 — 2026-12-31: Moon diseña todo el escritorio según tu fondo
+
+- **Diseño según el fondo**: con un fondo nuevo, Ollama lo mira y Moon diseña widgets, reloj, letras, símbolos, barra de tareas y luces LED, sin tapar el dibujo. Lo que estorba se guarda en una orilla y sale al acercar el ratón.
+- **Cuatro propuestas por fondo**, y puedes pedir otras. También varios estilos para cada pieza, que se combinan en Construir.
+- **Tus gustos mandan**: lo que acomodas a mano o le dices en el chat se respeta en los diseños siguientes.
+- **Widgets sin límite de tamaño.**
+- **Luces LED diseñadas por partes** (placa, gráfica, teclado y lo que detecte), con varios juegos de luces para combinar. Al jugar o trabajar usan los efectos propios de cada aparato, para no gastar PC; con videos o música pueden cambiar.
+- **Menos carga** con un programa al frente: el video del fondo se detiene y los números se actualizan cada 5 segundos.
+- **Luna contesta antes**: Ollama ya no recarga el modelo en cada tarea y se va despertando mientras escribes en el chat.
+- Decir «no» a una propuesta la cancela; antes la volvía a proponer.
+- El centinela ya no reinicia Moon una y otra vez por el grosor del marco.
+
 ## 1.4 — 2026-12-29: Ollama decide las configuraciones y Luna cuida tu internet
 
 - **Decide Ollama, no Python**: Ollama elige qué tarea pediste y qué valores poner en juegos, OBS, escritorios, centinela y router. El código mide, pone límites y aplica. Se quitaron las tablas fijas.

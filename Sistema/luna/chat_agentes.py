@@ -32,6 +32,7 @@ MOSTRAR = 30
 CONTEXTO = 24
 TIEMPO_S = 240
 COMANDO_TERMINAL = re.compile(r"^/(ps|cd|salida|terminal|registros)(?:\s+([\s\S]*))?$", re.I)
+NO = re.compile(r"^\s*(no|nel|cancela(lo)?|mejor no|no lo hagas|d[ée]jalo( as[ií])?)(,? gracias)?[\s.!]*$", re.I)
 SI = re.compile(r"^\s*(s[ií]|sí, hazlo|hazlo|dale|ok|va|adelante|claro)\b[\s.!]*$", re.I)
 
 def _comando_grok(exe, prompt, _salida, modelo="auto"):
@@ -222,6 +223,8 @@ def responder_luna(cfg, h, texto, atender=None, charlar=None, repetir=None):
     ollama_es_luna = cerebro.activo(cfg)
     atender = atender or cadena.atender
     pend = h.get("pendiente")
+    if pend and NO.match(texto):  # 2026-12-30: lo tomaba como otro pedido y volvía a proponer lo mismo
+        return "Está bien, no hice nada.", None
     if pend and SI.match(texto):
         buf = io.StringIO()
         llamadas = {"n": 0}

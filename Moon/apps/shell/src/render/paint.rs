@@ -166,7 +166,7 @@ pub fn usar_letra(name: &str) {
     }
 }
 
-fn numero_de_letra(name: &str) -> u16 {
+pub fn numero_de_letra(name: &str) -> u16 {
     let busca = || {
         let letras = LETRAS.lock().ok()?;
         letras.iter().position(|l| l == name).map(|i| i as u16 + 1)
@@ -309,6 +309,74 @@ pub struct Painter<'a> {
     transforms: Vec<Matrix3x2>,
     clips: usize,
     pub opacity: f32,
+    /// Moon: a shadow of this colour under every text and icon, like subtitles: for what is written over a video.
+    pub filo: Option<Color>,
+    /// Moon: what is behind the letters, for what is written straight on the wallpaper.
+    pub tinta: Option<Tinta>,
+    /// Moon: the widget's own font, for its texts that do not ask for another (0 = the theme's).
+    pub letra: u16,
+    /// Moon: how round the widget's corners may be, down to its buttons.
+    pub radio: Option<f32>,
+    /// Moon: with what stroke the widget is drawn.
+    pub acabado: crate::modules::acabado::Acabado,
+    /// Moon: the symbols of the wallpaper's story.
+    pub motivos: crate::modules::motivos::Motivos,
+}
+
+/// Where the shadow falls.
+const FILO: [(f32, f32); 1] = [(0.0, 1.5)];
+
+/// Moon, 2026-12-30 ("las letras y numeros se ven raros"): each text takes the ink that reads over its own piece of
+/// wallpaper, or over the button it is in. No edges around the letters.
+pub struct Tinta {
+    pub fondo: std::sync::Arc<IconImage>,
+    /// Pixels of the desktop per pixel of `fondo`, and where `fondo` starts.
+    pub escala: f32,
+    pub origen: (f32, f32),
+    pub clara: Color,
+    pub oscura: Color,
+    /// What this widget has filled so far: letters over it are not over the wallpaper.
+    pub cajas: Vec<(Rect, Color)>,
+}
+
+impl Tinta {
+    /// The middle luminance behind `r`.
+    fn detras(&self, r: Rect) -> Option<f32> {
+        let (w, h) = (self.fondo.width as usize, self.fondo.height as usize);
+        if w == 0 || h == 0 || self.escala <= 0.0 {
+            return None;
+        }
+        let mut luces = Vec::with_capacity(27);
+        for i in 0..27 {
+            let (fx, fy) = ((i % 9) as f32, (i / 9) as f32);
+            let x = (r.x + r.w * (fx + 0.5) / 9.0 - self.origen.0) / self.escala;
+            let y = (r.y + r.h * (fy + 0.5) / 3.0 - self.origen.1) / self.escala;
+            let o = ((y.max(0.0) as usize).min(h - 1) * w + (x.max(0.0) as usize).min(w - 1)) * 4;
+            let p = self.fondo.bgra.get(o..o + 3)?;
+            let n = |v: u8| f32::from(v) / 255.0;
+            luces.push(moon_theme::luminancia(Color::rgba(n(p[2]), n(p[1]), n(p[0]), 1.0)));
+        }
+        luces.sort_by(f32::total_cmp);
+        Some(luces[luces.len() / 2])
+    }
+
+    /// `c`, or the ink that reads where `r` is.
+    pub fn para(&self, r: Rect, c: Color) -> Color {
+        use moon_theme::{contraste, luminancia};
+        let (cx, cy) = r.center();
+        if self.cajas.iter().any(|(b, _)| b.x <= cx && cx <= b.right() && b.y <= cy && cy <= b.bottom()) {
+            return c; // its own button: the palette already chose
+        }
+        let Some(fondo) = self.detras(r) else { return c };
+        let vivo = c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b) > 0.25;
+        if contraste(luminancia(c), fondo) >= if vivo { 2.6 } else { 2.2 } {
+            return c;
+        }
+        let de = |tinta: Color| contraste(luminancia(tinta), fondo);
+        let mejor = if de(self.clara) >= de(self.oscura) { self.clara } else { self.oscura };
+        // Faint on purpose stays a little fainter than the rest, but it reads.
+        mejor.with_alpha(c.a.max(0.75).min(1.0))
+    }
 }
 
 impl<'a> Painter<'a> {
@@ -321,7 +389,20 @@ impl<'a> Painter<'a> {
             transforms: Vec::new(),
             clips: 0,
             opacity: 1.0,
+            filo: None,
+            tinta: None,
+            letra: 0,
+            radio: None,
+            acabado: Default::default(),
+            motivos: Default::default(),
         }
+    }
+
+    /// The edge for letters of colour `c`. None when they are already like it: those are over their own colour (a chosen
+    /// button, today in the calendar) and an edge would only smudge them.
+    fn filo_de(&self, c: Color) -> Option<Color> {
+        use moon_theme::{contraste, luminancia};
+        self.filo.filter(|filo| contraste(luminancia(*filo), luminancia(c)) >= 2.0)
     }
 
     fn brush(&self, c: Color) -> Option<ID2D1SolidColorBrush> {
@@ -360,10 +441,21 @@ impl<'a> Painter<'a> {
         })
     }
 
+    /// Notes something filled, so that the letters over it do not look at the wallpaper.
+    pub fn anota_caja(&mut self, r: Rect, c: Color) {
+        if c.a >= 0.5 && r.w >= 14.0 && r.h >= 14.0
+            && let Some(t) = self.tinta.as_mut()
+        {
+            t.cajas.push((r, c));
+        }
+    }
+
     pub fn rect(&mut self, r: Rect, radius: f32, c: Color) {
         if c.a <= 0.0 || r.w <= 0.0 || r.h <= 0.0 {
             return;
         }
+        self.anota_caja(r, c);
+        let radius = self.radio.map_or(radius, |m| radius.min(m));
         let Some(brush) = self.brush(c) else { return };
         // SAFETY: Drawing between BeginDraw and EndDraw.
         unsafe {
@@ -381,6 +473,7 @@ impl<'a> Painter<'a> {
         if c.a <= 0.0 || radius <= 0.0 {
             return;
         }
+        self.anota_caja(Rect::new(cx - radius, cy - radius, radius * 2.0, radius * 2.0), c);
         let Some(brush) = self.brush(c) else { return };
         // SAFETY: As in `rect`.
         unsafe {
@@ -523,6 +616,8 @@ impl<'a> Painter<'a> {
     ) -> Option<IDWriteTextLayout> {
         let family = if style.face > 0 {
             Family::Face(style.face)
+        } else if self.letra > 0 && !style.mono {
+            Family::Face(self.letra)
         } else if style.mono {
             Family::Mono
         } else {
@@ -589,6 +684,15 @@ impl<'a> Painter<'a> {
         let Some(layout) = self.layout(text, style, rect.w, rect.h) else {
             return;
         };
+        let mut m = DWRITE_TEXT_METRICS::default();
+        // SAFETY: Out-pointer is a valid local.
+        let suyo = if self.tinta.is_some() && unsafe { layout.GetMetrics(&mut m) }.is_ok() {
+            let alto = m.height.min(rect.h.max(1.0));
+            Rect::new(rect.x + m.left, rect.y + (rect.h - alto) / 2.0, m.width.max(1.0), alto)
+        } else {
+            rect
+        };
+        let c = self.tinta.as_ref().map_or(c, |t| t.para(suyo, c));
         let Some(brush) = self.brush(c) else { return };
         // SAFETY: Drawing between BeginDraw and EndDraw.
         unsafe {
@@ -597,6 +701,20 @@ impl<'a> Painter<'a> {
             } else {
                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER
             });
+            if let Some(filo) = self.filo_de(c)
+                && let Some(detras) = self.brush(filo.with_alpha(filo.a * c.a))
+            {
+                for (dx, dy) in FILO {
+                    self.gpu.dc.DrawTextLayout(
+                        Vector2 { X: rect.x + dx, Y: rect.y + dy },
+                        &layout,
+                        &detras,
+                        D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                    );
+                }
+                // The brush is shared: back to the text's own colour.
+                let _ = self.brush(c);
+            }
             self.gpu.dc.DrawTextLayout(
                 Vector2 {
                     X: rect.x,
@@ -691,6 +809,7 @@ impl<'a> Painter<'a> {
         let Some(format) = self.format(Family::Icon, size, weight, fill.clamp(0.0, 1.0)) else {
             return;
         };
+        let c = self.tinta.as_ref().map_or(c, |t| t.para(Rect::new(cx - size / 2.0, cy - size / 2.0, size, size), c));
         let Some(brush) = self.brush(c) else { return };
         let mut buffer = [0u16; 2];
         let text = glyph.encode_utf16(&mut buffer);
@@ -706,6 +825,19 @@ impl<'a> Painter<'a> {
             };
             let _ = layout.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
             let _ = layout.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            if let Some(filo) = self.filo_de(c)
+                && let Some(detras) = self.brush(filo.with_alpha(filo.a * c.a))
+            {
+                for (dx, dy) in FILO {
+                    self.gpu.dc.DrawTextLayout(
+                        Vector2 { X: cx - box_size / 2.0 + dx, Y: cy - box_size / 2.0 + dy },
+                        &layout,
+                        &detras,
+                        D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                    );
+                }
+                let _ = self.brush(c);
+            }
             self.gpu.dc.DrawTextLayout(
                 Vector2 {
                     X: cx - box_size / 2.0,
@@ -988,6 +1120,7 @@ impl<'a> Painter<'a> {
         if r.w <= 0.0 || r.h <= 0.0 {
             return;
         }
+        self.anota_caja(r, to);
         let o = self.opacity;
         let (from, to) = (from.with_alpha(from.a * o), to.with_alpha(to.a * o));
         let Some(brush) = self.gradient((r.x, r.y), (r.x, r.bottom()), from, to) else {
@@ -1246,6 +1379,15 @@ impl<'a> Painter<'a> {
         let Some(layout) = self.layout(text, style, rect.w, rect.h) else {
             return;
         };
+        let mut m = DWRITE_TEXT_METRICS::default();
+        // SAFETY: Out-pointer is a valid local.
+        let suyo = if self.tinta.is_some() && unsafe { layout.GetMetrics(&mut m) }.is_ok() {
+            let alto = m.height.min(rect.h.max(1.0));
+            Rect::new(rect.x + m.left, rect.y + (rect.h - alto) / 2.0, m.width.max(1.0), alto)
+        } else {
+            rect
+        };
+        let (from, to) = self.tinta.as_ref().map_or((from, to), |t| (t.para(suyo, from), t.para(suyo, to)));
         let Some(brush) = self.gradient((rect.x, rect.y), (rect.x, rect.bottom()), from, to) else {
             return;
         };
