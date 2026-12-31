@@ -396,3 +396,22 @@ def test_un_solo_boton_en_la_barra(nb):
     assert [e["id"] for e in norbanner._juntas(solo_logo)] == ["power", "clock"]
     assert norbanner._validar_ajustes({"bar.userButton.shape": "square"}, d) is None
     assert norbanner._validar_ajustes({"bar.userButton.shape": "triangulo"}, d)
+
+
+def test_cambiar_de_escritorio_no_choca_con_lo_fijo(nb):
+    """2026-12-31: Limpio traía otro efecto de los iconos, el centinela regresaba el fijo y reiniciaba Moon."""
+    d = norbanner.leer()
+    norbanner.fijar(d, ["desktop.hoverEffect", "desktop.arrange", "bar.side"])
+    assert set(norbanner.fijos()["ajustes"]) == {"bar.side"}
+    viejo = norbanner.fijos()  # lo que ya quedó fijo en una PC con la 1.5 tampoco cuenta
+    viejo["ajustes"].update({"desktop.hoverEffect": "none", "desktop.arrange": "categories"})
+    norbanner._ruta_fijos().write_text(json.dumps(viejo), encoding="utf-8")
+    for nombre in norbanner.temas(d):
+        assert norbanner.cambiados(norbanner.con_escritorio(d, nombre)) == {}
+
+
+def test_el_registro_dice_que_ajuste_cambio(nb):
+    d = norbanner.leer()
+    norbanner.fijar(d, ["border.rounding"])
+    d["border"]["rounding"], d["bar"]["centered"] = 3.0, True
+    assert norbanner.nombres(norbanner.cambiados(d)) == "centrada, border.rounding"

@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.6 — 2026-12-31: Moon ya no se reinicia al cambiar de escritorio
+
+- El efecto de los iconos al pasar el ratón y su acomodo son de cada escritorio. Si quedaban fijos, el centinela los regresaba al entrar a Limpio o a Juego y reiniciaba Moon.
+- Cuando el centinela regresa un ajuste, el registro dice cuál fue.
+
 ## 1.5 — 2026-12-31: Moon diseña todo el escritorio según tu fondo
 
 - **Diseño según el fondo**: con un fondo nuevo, Ollama lo mira y Moon diseña widgets, reloj, letras, símbolos, barra de tareas y luces LED, sin tapar el dibujo. Lo que estorba se guarda en una orilla y sale al acercar el ratón.

@@ -462,7 +462,8 @@ CONSTRUIDOS = ("bar.logo", "bar.entries", "bar.statusIcons", "dashboard.sections
 
 
 # Usuario (2026-12-22): "el rendimiento lo decide ollama". Construir lo dejó fijo en max y la vigía y el centinela se peleaban.
-NO_FIJAR = ("appearance.performance",)
+# Los de desktop los trae cada escritorio (con_escritorio): fijos, el centinela reiniciaba Moon al entrar a Limpio (2026-12-31).
+NO_FIJAR = ("appearance.performance", "desktop.current", "desktop.arrange", "desktop.hoverEffect")
 
 
 def fijables(d):
@@ -555,6 +556,11 @@ def cambiados(d):
     if otros:
         salida["ajustes"] = otros
     return salida
+
+
+def nombres(cambio):
+    """Qué cambió, con el nombre exacto de cada ajuste: decir solo «ajustes» no dejaba saber cuál fue."""
+    return ", ".join([*(k for k in cambio if k != "ajustes"), *cambio.get("ajustes", {})])
 
 
 def con_claude(d):

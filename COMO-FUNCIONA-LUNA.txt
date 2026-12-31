@@ -1,7 +1,7 @@
 ================================================================================
   CÓMO FUNCIONA LUNA
   Qué es cada parte, qué programas usa y para qué
-  Actualizado: 31 de diciembre de 2026 (versión 1.5, en desarrollo)
+  Actualizado: 31 de diciembre de 2026 (versión 1.6, en desarrollo)
 ================================================================================
 
 CONTENIDO

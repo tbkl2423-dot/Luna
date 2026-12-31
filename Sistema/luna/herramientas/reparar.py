@@ -365,7 +365,7 @@ def diagnosticar(cfg):
             cambio = norbanner.cambiados(nb)  # los ajustes fijos valen en todos los escritorios
             if cambio:
                 problemas.append({"clave": "norbanner", "texto": "Norbanner ya no está como Luna lo dejó: "
-                                                                 f"cambió {', '.join(cambio)}."})
+                                                                 f"cambió {norbanner.nombres(cambio)}."})
     except Exception as ex:
         print(f"  [reparar] no pude revisar Norbanner: {ex}")
 
@@ -412,8 +412,8 @@ def reparar(cfg, claves):
         nb = norbanner.leer()
         if norbanner.con_claude(nb):
             log.append("Norbanner: quité el widget de Claude (ya no lee tu carpeta .claude).")
-        if norbanner.cambiados(nb):
-            log.append(f"Norbanner: volví a poner {', '.join(norbanner.cambiados(nb))} como Luna lo dejó.")
+        if cambio := norbanner.cambiados(nb):
+            log.append(f"Norbanner: volví a poner {norbanner.nombres(cambio)} como Luna lo dejó.")
         norbanner.guardar(norbanner.sostener(nb))
     if "fondo_tapado" in claves:
         from . import fondo
